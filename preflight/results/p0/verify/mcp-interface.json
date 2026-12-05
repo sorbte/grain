@@ -1,0 +1,423 @@
+{
+  "spec": "openspec/changes/p0-foundation/specs/mcp-interface/spec.md",
+  "verdict": "PASS_WITH_WARNINGS",
+  "summary": "P0 只读验收（capability mcp-interface）：5 条 ADDED Requirement、11 个 Scenario 全部映射到实现与测试，并真实运行了要求的全部 cargo test（grain-server mcp:: 8 passed、http:: 4 passed、stdio_proxy:: 2 passed、e2e_tests:: 9 passed/2 ignored；grain e2e_acceptance mcp_ 2 passed、stdio_proxy_mirrors_http 1 passed）；另用真实 daemon（临时目录+空闲端口 47821 规避 wslrelay 占用）和真实 stdio 子进程做了 ad-hoc 线级探针，验证了仓库测试未覆盖的 no-Mcp-Session-Id、旧 `_meta` 版本、旧头+无 `_meta`、Content-Type/Accept 强制、精确 supportedVersions、结构化返回形状等。0 个 CRITICAL；4 个 WARNING（stdio 未按架构 §6.14 步骤 1 自动 ensure daemon；关闭期 503 先于 Bearer 校验；HTTP 两个 Scenario 的产品级回归断言缺口）；4 个 SUGGESTION。任务 6.7/6.8/6.9/6.10/6.11 有可直接勾选的真实证据，6.6 为部分证据（实现/产品级等价 e2e 已过，但任务字面要求的 preflight/mcp-e2e 套件未重定向到产品 daemon 上运行），8.5 仅 MCP 子项有证据。环境：Windows 11 x64，rustup toolchain 1.100.1-x86_64-pc-windows-gnu，rmcp=3.12.1（Cargo.lock 固定），TEMP/TMP=.buildtmp，所有 daemon 测试使用临时数据目录与空闲端口；探针结束后确认无残留 grain 进程；验收期间其他人并发编辑 grain-core，出现一次瞬时编译错误（编辑中间态），等待后重试全部通过，不计入问题。生成时间 2026-12-05T11:27+08:00。",
+  "requirements": [
+    {
+      "id": "R1",
+      "name": "HTTP transport contract",
+      "status": "verified",
+      "implementation": [
+        "crates/grain-server/src/http.rs:31-38 (router: GET /health + POST /mcp, loopback 127.0.0.1)",
+        "crates/grain-server/src/http.rs:57-91 (app guard: 503 停止门 -> Bearer -> 版本门)",
+        "crates/grain-server/src/http.rs:93-107 (Bearer 解析 + TokenManager::verify)",
+        "crates/grain-server/src/http.rs:122-134 (旧版本 400 -32022)",
+        "crates/grain-server/src/mcp.rs:51-69 (StreamableHttpServerConfig: legacy_session_mode=false, json_response=true, sse_keep_alive/retry=None, allowed_hosts, max_request_body_bytes, stateless_protocol_metadata_required=true)",
+        "crates/grain-server/src/mcp.rs:339-342 (supported_protocol_versions = [V_2026_07_28])",
+        "crates/grain-server/src/http.rs:155-165 (只 bind 127.0.0.1，端口不递增)"
+      ],
+      "tests": [
+        "crates/grain-server/src/e2e_tests.rs:624-781 http_mcp_auth_version_gate_and_tool_errors (401/400/-32022/缺 Mcp-Method/缺 Mcp-Name/GET 405/DELETE 405/8 工具/kb_man/零命中)",
+        "crates/grain/tests/e2e_acceptance.rs:818-978 mcp_http_tools_auth_version_and_crud (真实 binary+daemon：8 工具、CJK CRUD、401 不执行、缺版本头 400、旧版本头 400、GET/DELETE 不服务)",
+        "ad-hoc 探针 .buildtmp/mcp-probe-result.json: tools_list_status=200、has_session_header=false、has_content_type_json=true、old_header_status=400/old_header_code=-32022、old_header_no_meta_status=400/old_header_no_meta_code=-32022、old_meta_status=400/old_meta_code=-32020、no_content_type_status=415、no_accept_status=406、get_status=405(Allow: POST)、delete_status=405(Allow: POST)、discover supportedVersions=[\"2026-07-28\"]"
+      ],
+      "scenarios": [
+        {
+          "name": "Valid HTTP tool call",
+          "status": "partially_verified",
+          "evidence": "200 JSON + content + structuredContent 由 e2e_acceptance.rs:882-890（kb_search 命中）与 ad-hoc 探针（kb_search/kb_get/kb_list/kb_store… 均 200 + structuredContent）验证；无 session id 仅由 ad-hoc 探针验证（响应头无 Mcp-Session-Id），仓库内没有任何测试断言该头缺失 -> 见 WARNING W3。"
+        },
+        {
+          "name": "Old protocol version",
+          "status": "partially_verified",
+          "evidence": "旧 MCP-Protocol-Version 头 -> 400 -32022 有 e2e_tests.rs:653-665、e2e_acceptance.rs:954-971 与探针覆盖；旧头 + 无 per-request `_meta`（preflight http.compat.old_version_header_only 的偏差场景）由探针验证 400 -32022，不再走 legacy 200；但仅旧 `_meta`（条款中的 per-request metadata 路径）没有仓库测试，探针结果为 400 -32020（头/`_meta` 版本不一致），见 WARNING W4。"
+        },
+        {
+          "name": "Missing mandatory headers",
+          "status": "verified",
+          "evidence": "缺 MCP-Protocol-Version -> 400（e2e_tests.rs:667-677、e2e_acceptance.rs:935-952）；缺 Mcp-Method/缺 Mcp-Name -> 400 -32020（e2e_tests.rs:679-689、探针 no_mcp_method_code=-32020）；Content-Type 缺失 -> 415、Accept 缺失 -> 406（探针），均在 rmcp 分发前拒绝。"
+        }
+      ],
+      "notes": "GET/DELETE 依赖 LocalSessionManager 无 event store + json_response，实测 405 Allow: POST。Host allowlist 行为只在 preflight 探针服务上验证过（403），产品 daemon 未做 403 探针，见 unverifiable。"
+    },
+    {
+      "id": "R2",
+      "name": "stdio transport contract",
+      "status": "verified",
+      "implementation": [
+        "crates/grain/src/main.rs:11 (Mode::StdioProxy -> grain_server::stdio_proxy::run)",
+        "crates/grain-server/src/stdio_proxy.rs:37-46 (成功返回 0；错误只写 stderr)",
+        "crates/grain-server/src/stdio_proxy.rs:48-80 (DataDir resolve、daemon 运行检查、wait_until_ready、读 token、tokio runtime)",
+        "crates/grain-server/src/stdio_proxy.rs:82-135 (rmcp StreamableHttpClientTransport 连 daemon /mcp；list_all_tools 快照；rmcp::transport::stdio() 服务；waiting() 等 EOF；connected.cancel() 关连接；stderr 诊断)",
+        "crates/grain-server/src/stdio_proxy.rs:156-159 (supported_protocol_versions 仅 [V_2026_07_28])",
+        "crates/grain-server/src/stdio_proxy.rs:173-183 (tools/call 原样转发 content/structuredContent/isError)"
+      ],
+      "tests": [
+        "crates/grain-server/src/stdio_proxy.rs:195-215 proxy_advertises_only_the_stateless_revision / stdout_is_not_used_for_diagnostics（源码级禁止 println!）",
+        "crates/grain-server/src/e2e_tests.rs:880-1022 stdio_proxy_round_trips_ndjson_and_exits_zero_on_eof（真实子进程：discover/tools/list 8 工具/kb_man/旧 initialize 拒绝/EOF exit 0/stdout 只允许 JSON-RPC 帧）",
+        "crates/grain/tests/e2e_acceptance.rs:1073-1240 stdio_proxy_mirrors_http_and_exits_zero（真实 grain 二进制：stdio 与 HTTP tools/list、kb_list 完全一致；EOF exit 0；stdout 无日志污染）",
+        "ad-hoc stdio 探针 .buildtmp/stdio-probe-result.txt：supportedVersions=[\"2026-07-28\"]（仅此一项）、8 工具、旧 initialize -> -32022、EOF EXIT_CODE=0、EXTRA_STDOUT_LINES=0、NON_PROTOCOL_LINES=0，诊断全在 stderr"
+      ],
+      "scenarios": [
+        {
+          "name": "stdio tool call",
+          "status": "verified",
+          "evidence": "每个请求恰好回一帧由 e2e 读取模型与 ad-hoc 探针共同验证；stdout 仅协议帧（EXTRA_STDOUT_LINES=0、NON_PROTOCOL_LINES=0），诊断仅 stderr。"
+        },
+        {
+          "name": "stdin EOF",
+          "status": "verified",
+          "evidence": "e2e_tests.rs:1005-1021 与 e2e_acceptance.rs:1206-1231 断言 exit 0；代理为纯客户端、不 spawn 子进程，探针确认无残留 grain 进程。"
+        }
+      ],
+      "notes": "架构 §6.14 步骤 1 要求 stdio 代理先 ensure daemon；实现只检查并在未运行时退出 3（见 WARNING W1）。preflight/mcp-e2e 的 stdio 用例未字面重跑到产品 daemon，但产品级 e2e + 探针覆盖了同样的线级行为。"
+    },
+    {
+      "id": "R3",
+      "name": "P0 tool surface",
+      "status": "verified",
+      "implementation": [
+        "crates/grain-core/src/constants.rs:75-84 (KB_TOOLS 恰好 8 个)",
+        "crates/grain-core/src/constants.rs:87-88 (FORBIDDEN_P0_TOOLS)",
+        "crates/grain-server/src/mcp.rs:372-483 (tools() 按契约顺序构建 8 个工具及 inputSchema additionalProperties=false)",
+        "crates/grain-server/src/mcp.rs:82-104 (dispatch 仅处理 8 个名字，其它返回 invalid_params)",
+        "crates/grain-server/src/mcp.rs:227,272,302,313 (所有写操作 state.writer.submit(WriteOp::*)，与 IPC 维护写共用 writer.rs 单写线程)",
+        "crates/grain-server/src/writer.rs:111-122,395-399 (WriterClient::submit 入队，单一 writer 线程执行 Store/Update/Rename/Delete)",
+        "crates/grain-core/src/notes/mod.rs:138-159,329,381 (engine 侧 project 白名单/标题 slug 化，写前校验)",
+        "crates/grain-server/src/mcp.rs:610-822 (参数在数据访问前校验：未知字段、类型、limit/title/body/控制字符/path 穿越)"
+      ],
+      "tests": [
+        "crates/grain-server/src/mcp.rs:829-932（工具面恰好 8 个、schema 形状、path 穿越、参数校验、body 校验、零命中映射、isError 包装）",
+        "crates/grain-server/src/e2e_tests.rs:709-726（tools/list 恰好 8 个且无 secret_list/secret_get/staging_list/kb_status）",
+        "crates/grain/tests/e2e_acceptance.rs:824-842（真实 daemon tools/list 与 KB_TOOLS 排序后全等；并断言无 secret_*/staging_*/kb_status）",
+        "crates/grain/tests/e2e_acceptance.rs:844-890（kb_store -> kb_get/kb_list/kb_search 数据一致；非法参数无副作用）",
+        "ad-hoc 探针：tools=8 个 kb_*；kb_store/update/rename/delete 的 action=created/updated/renamed/deleted 形状；kb_man 无 structuredContent 由 e2e_tests.rs:728-744 覆盖"
+      ],
+      "scenarios": [
+        {
+          "name": "P0 tool list",
+          "status": "verified",
+          "evidence": "HTTP 与 stdio 两种传输均返回同一 8 个 kb_* 工具（e2e_acceptance.rs:1179-1187 断言 stdio tools/list 与 HTTP 完全一致）。"
+        },
+        {
+          "name": "Knowledge write via MCP",
+          "status": "verified",
+          "evidence": "kb_store 后再 kb_get/kb_list/kb_search 读到同一笔记（e2e_acceptance.rs:844-890）；8 MiB 用例中同一正文再经 IPC notes.get 读取一致（e2e_acceptance.rs:1011-1019），即 IPC 读面与 MCP 读面一致；CLI 读面经 IPC 同一路径。"
+        }
+      ],
+      "notes": "写路径与单写线程测试 writer.rs:474-494 证明串行无重叠。docs/architecture.md §7.2 表按 v2.1 全量 16 工具编写，P0 只暴露 8 个，建议在文档加 P0 子集说明（SUGGESTION S4）。"
+    },
+    {
+      "id": "R4",
+      "name": "Errors and structured content",
+      "status": "verified",
+      "implementation": [
+        "crates/grain-server/src/mcp.rs:521-575 (成功带 structuredContent；错误统一 HTTP 200 + isError:true + `错误 [E_XXX]: ...`)",
+        "crates/grain-server/src/mcp.rs:535-565 (零命中 honest 契约：hits=[]/indexStale/substringScan/totalHits=0)",
+        "crates/grain-core/src/error.rs:300-333 (SearchReason 文案固定：只有 no_results 说“知识库没有”，其它 reason 说可能不完整/漏检)",
+        "crates/grain-core/src/types.rs:34-64,153-168,196-204,227-267 (StoreOutcome/DeleteOutcome/ListResult/SearchHit/SearchResult camelCase 序列化形状)",
+        "crates/grain-server/src/mcp.rs:610-822 (E_INVALID 校验先于数据访问)"
+      ],
+      "tests": [
+        "crates/grain-server/src/mcp.rs:891-932（zero_hit_mapping_is_honest 覆盖 4 种 reason 的 isError/hits/totalHits/substringScan；isError/E_INVALID 文本；success structuredContent）",
+        "crates/grain-server/src/e2e_tests.rs:746-779（非法参数与零命中的 HTTP 200 + isError + E_INVALID/E_NOT_FOUND + structuredContent）",
+        "crates/grain/tests/e2e_acceptance.rs:892-903,1021-1067（非法参数无副作用；8MiB+1 与 U+0007 被 E_INVALID 拒绝）",
+        "ad-hoc 探针：zero_hit isError=true、E_NOT_FOUND 文案、structuredContent={\"hits\":[],\"indexStale\":false,\"substringScan\":\"scanned\",\"totalHits\":0}；成功形状 search/get/list/store/update/rename/delete 与 §7.2 表一致（action/trashId 齐全）"
+      ],
+      "scenarios": [
+        {
+          "name": "Zero-hit search",
+          "status": "verified",
+          "evidence": "HTTP 200 + isError:true + E_NOT_FOUND + 文案“知识库没有相关内容” + hits=[]/totalHits=0/substringScan=scanned（探针与测试一致）；index_stale/fallback_* 的文案映射有单元测试，有 structuredContent.indexStale/substringScan 语义映射。"
+        },
+        {
+          "name": "Invalid arguments",
+          "status": "verified",
+          "evidence": "缺必填字段/未知字段/超限/控制字符都返回 E_INVALID 且无数据改动（e2e_acceptance.rs:892-903、1021-1052）；错误文本不含内部绝对路径或堆栈。"
+        }
+      ],
+      "notes": "kb_get/kb_list 的 `type` 字段在笔记无 type 时被 skip_serializing_if 省略（探针实测 get structuredContent 无 type），与 §7.2 表中列出的字段不完全一致（SUGGESTION S2，P0 无 secret，因此“无明文 secrets/token 泄漏”由该能力外部保证）。"
+    },
+    {
+      "id": "R5",
+      "name": "MCP access control and limits",
+      "status": "verified",
+      "implementation": [
+        "crates/grain-server/src/token.rs:25-34,88-91 (constant_time_eq + TokenManager::verify)",
+        "crates/grain-server/src/http.rs:59-69,93-120 (Bearer 缺失/错误 -> 401 + WWW-Authenticate: Bearer，且发生在任何 tool 分发之前)",
+        "crates/grain-server/src/mcp.rs:54,61 (with_max_request_body_bytes(state.settings.mcp_body_max_bytes()))",
+        "crates/grain-core/src/config.rs:108-114 (mcp.bodyMaxBytes 默认 20 MiB、范围 16-64 MiB)",
+        "crates/grain-core/src/constants.rs:68,71-72 (MCP_BODY_MAX_BYTES=20 MiB，MIN=16 MiB，MAX_ALLOWED=64 MiB)",
+        "crates/grain-server/src/http.rs:42-54,184-222 (/health 无鉴权且只输出 version/protocolVersion/ready/indexReady/state/host)"
+      ],
+      "tests": [
+        "crates/grain-server/src/token.rs:191-197 constant_time_eq_handles_lengths；164-179 轮换立即失效",
+        "crates/grain-server/src/e2e_tests.rs:630-651（无/错 Bearer -> 401）；820-856（rotateToken 后旧 token 立即 401、新 token 200）",
+        "crates/grain/tests/e2e_acceptance.rs:904-933（401 后 kb_list total 不变，证明未执行任何工具）",
+        "crates/grain-server/src/e2e_tests.rs:783-818 mcp_body_limit_is_enforced_before_data_access（配置为最小 16 MiB，16 MiB+4096 -> 413）",
+        "crates/grain-core/src/config.rs:455-462（默认 mcp_body_max_bytes=20 MiB 单测）",
+        "crates/grain-server/src/e2e_tests.rs:372-388（/health 无鉴权 200，body 不含 token/pid）；ad-hoc 探针：health_status=200，health_leaks_token=false，wrong_bearer_status=401，WWW-Authenticate=Bearer"
+      ],
+      "scenarios": [
+        {
+          "name": "Unauthenticated request",
+          "status": "verified",
+          "evidence": "缺/错 Bearer 均 401 且无副作用（e2e_acceptance.rs:904-933）；ad-hoc 探针同结果。注意 daemon 关闭期 503 先于 401（WARNING W2）。"
+        },
+        {
+          "name": "Oversized body",
+          "status": "verified",
+          "evidence": "16 MiB+4096 请求体在 rmcp 分发前返回 413（e2e_tests.rs:783-818）；20 MiB 默认值由配置单测与 settings 范围校验保证（config.rs:108-114,455-462）。"
+        }
+      ],
+      "notes": "constant_time_eq 把长度异或截断为 u8（token.rs:26），候选长度差为 256 倍数时长度差异不会在 difference 上体现；由于 token 为 64 个非零 ASCII 十六进制字符、HTTP header 不能含 NUL，当前不可利用，但建议按 SUGGESTION S1 改为 usize。"
+    }
+  ],
+  "critical": [],
+  "warnings": [
+    {
+      "issue": "W1: `grain mcp stdio` 未按 docs/architecture.md §6.14 步骤 1 先 ensure/启动 daemon：main.rs 直接调用 stdio_proxy::run（crates/grain/src/main.rs:11），run_inner 只在 daemon 未运行时返回 E_NOT_FOUND 并退出 3（crates/grain-server/src/stdio_proxy.rs:50-55），不调用 CLI 的自动启动路径（grain-cli commands/mod.rs:182-197 connect()/stage_daemon）。实测临时数据目录下无 daemon 时 `grain --data-dir <tmp> mcp stdio` 输出“错误 [E_NOT_FOUND]: daemon 未运行…”、EXIT=3，且未创建 daemon.json。MCP 客户端（如 Claude Desktop）把该命令作为 stdio server 启动时，若 daemon 未运行则整个传输不可用；spec delta 未强制自动启动，但与架构设计决策不一致。",
+      "location": "crates/grain/src/main.rs:11; crates/grain-server/src/stdio_proxy.rs:50-55; docs/architecture.md:1030-1033 (§6.14 步骤 1)",
+      "recommendation": "在 stdio_proxy::run_inner 开头复用 CLI 的 daemon ensure/start 逻辑（把 stage_daemon/ensure 提到可复用位置或先调用 `grain daemon ensure` 等价路径，再 wait_until_ready，等待上限 daemon.startTimeoutSeconds）；若产品决定不自动启动，则更新 docs/architecture.md §6.14 与 mcp-interface spec 明确“daemon 必须已运行”，并把这个前提写入错误文案/手册。"
+    },
+    {
+      "issue": "W2: 关闭期 `/mcp` 的 503 停止门先于 Bearer 校验，与 spec R5“Every /mcp request MUST verify the bearer token in constant time; invalid/missing tokens SHALL return 401”在关闭窗口内不一致：http.rs guard 先判定 state.shutting_down 并返回 503 E_BUSY（crates/grain-server/src/http.rs:59-63），之后才看 Authorization（64-69）。规范场景“Unauthenticated request”只在正常运行期验证过；关闭窗口内未鉴权请求得到 503 而非 401（不执行任何工具、不泄漏 token，无实际安全影响）。docs/architecture.md:237 的关闭流程确实规定 `/mcp` 返回 503，因此这是 spec 与架构对同一问题措辞不一致。",
+      "location": "crates/grain-server/src/http.rs:59-69; docs/architecture.md:237 (§4.3 步骤 1)",
+      "recommendation": "把 Bearer 校验移到停止门之前（先 401 再 503），或在 spec/architecture 中显式写出“关闭期 503 优先于鉴权、且不执行工具”的例外；并补一条关闭期请求的测试锁定顺序。"
+    },
+    {
+      "issue": "W3: Scenario“Valid HTTP tool call”的“no session id”子条件在仓库内没有回归断言：现有产品级测试只解析状态码/JSON body（e2e_tests.rs 的 read_http_reply 丢弃响应头，HttpReply 只有 status/body；e2e_acceptance.rs 的 HttpReply 同），没有任何测试断言响应缺少 `Mcp-Session-Id`（也没有断言 `content-type: application/json` / `resultType`）。该条件目前只由本次 ad-hoc 探针验证（has_session_header=false、has_content_type_json=true），缺少可复跑的自动化证据。",
+      "location": "crates/grain-server/src/e2e_tests.rs:171-215,624-781; crates/grain/tests/e2e_acceptance.rs:492-601,818-978; crates/grain-server/src/mcp.rs:55-62",
+      "recommendation": "在 HttpReply 保留响应头，并在 http_mcp_auth_version_gate_and_tool_errors / mcp_http_tools_auth_version_and_crud 的 200 响应上断言：无 `Mcp-Session-Id` 头、`content-type` 为 application/json、body 为 JSON-RPC result 且无 SSE 帧。"
+    },
+    {
+      "issue": "W4: Scenario“Old protocol version”的 per-request metadata 分支没有产品级测试：仓库测试只覆盖旧 `MCP-Protocol-Version` 头（含旧头 + 当前 `_meta`，e2e_tests.rs:653-665、e2e_acceptance.rs:954-971）；“旧版本只写在 per-request `_meta`（头为 2026-07-28）”以及任务 6.7 字面场景“旧版本头 + 无 per-request `_meta`”都只由本次 ad-hoc 探针验证：前者 400 -32020（头/`_meta` 版本不一致），后者 400 -32022（应用层版本门先拒，未走 preflight 记录的 rmcp legacy 200 回退）。preflight `http.compat.old_version_header_only` 记录的偏差已在产品 daemon 上关闭，但缺少回归测试防退化。",
+      "location": "crates/grain-server/src/http.rs:70-88; crates/grain-server/src/e2e_tests.rs:653-665; crates/grain/tests/e2e_acceptance.rs:954-971; preflight/results/MCP_SUMMARY.md:115-119",
+      "recommendation": "增加两个产品级用例：① 头=2026-07-28、`_meta` 版本=2025-11-25 -> 400（记录 -32020，头/`_meta` 必须一致）；② 旧头 + 无 `_meta` -> 400 -32022；并断言响应不是 legacy 形状的 200。"
+    }
+  ],
+  "suggestions": [
+    {
+      "issue": "S1: token.rs 的常量时间比较把长度异或结果截断为 u8：`let mut difference: u8 = (expected.len() ^ candidate.len()) as u8;`（crates/grain-server/src/token.rs:26），当候选长度与期望长度相差 256 的整数倍时，长度差不会体现在 difference 上（随后逐字节比较仍能拒绝非零字节差异；token 为 64 个非零十六进制字符且 HTTP header 不能含 NUL，故当前不可利用）。",
+      "location": "crates/grain-server/src/token.rs:25-34",
+      "recommendation": "把 difference 改为 usize（`let mut difference: usize = expected.len() ^ candidate.len();` 并把 `(left ^ right) as usize` 或进 difference），或单独 `if expected.len() != candidate.len() { return false; }` 后再做常量时间内容比较；补一条“长度相差 256 倍数”的单元测试。"
+    },
+    {
+      "issue": "S2: 成功 structuredContent 会省略可选字段，与 docs/architecture.md §7.2 表中列出的字段不完全一致：Note/NoteMeta 的 `type` 在笔记无 type 时被 `skip_serializing_if = Option::is_none` 省略（crates/grain-core/src/types.rs:38,55；探针实测 kb_get/kb_list 的 structuredContent 无 `type`），StoreOutcome 的 `indexStale?` 也是可选缺失。若客户端按表中字段做 schema 校验会失败。",
+      "location": "crates/grain-core/src/types.rs:34-64,153-160; docs/architecture.md:1140-1157",
+      "recommendation": "在 §7.2 表中标注哪些字段可选/可能缺失（`type`、`indexStale?`），或决定始终输出 null 并在开放契约前固定；补充一个“无 type 笔记的 kb_get/kb_list 形状”测试。"
+    },
+    {
+      "issue": "S3: FORBIDDEN_P0_TOOLS 只枚举了 4 个名字（secret_list/secret_get/staging_list/kb_status，crates/grain-core/src/constants.rs:87-88），而 spec 要求不得暴露 `secret_*`、`staging_*` 与 `kb_status`。当前实际不暴露的保证来自“tools/list 必须恰好等于 KB_TOOLS”的精确集合断言（mcp.rs:844-853、e2e_acceptance.rs:824-842），所以没有泄漏；但常量本身不能表达 `secret_*`/`staging_*` 全族，未来新增工具时该不变量不够显式。",
+      "location": "crates/grain-core/src/constants.rs:86-88; crates/grain-server/src/mcp.rs:836-841; crates/grain/tests/e2e_acceptance.rs:836-842",
+      "recommendation": "把 P0 规划的 secret_set/secret_delete/secret_resolve/staging_read 也加入 FORBIDDEN_P0_TOOLS（或断言所有工具名 `starts_with(\"secret_\"|\"staging_\")` 都不得出现），让禁止面与 spec 文字一一对应。"
+    },
+    {
+      "issue": "S4: docs/architecture.md §7.2 标题与表格按 v2.1 全量 16 工具撰写（含 kb_status/secret_*/staging_*），P0 spec delta 只暴露 8 个；实现与 spec 一致，但架构文档没有标出 P0 子集，读者容易把 §7.2 的 16 工具/11 种 structuredContent 形状当作 P0 验收面。",
+      "location": "docs/architecture.md:1115-1158",
+      "recommendation": "在 §7.2 加一行“P0 仅实现 1-8 号工具，9-16 号属 P1”的说明，并链接 openspec/changes/p0-foundation/specs/mcp-interface/spec.md；或在 P0 任务/交付证据中引用该子集说明。"
+    }
+  ],
+  "tests_run": [
+    {
+      "command": "cargo test -p grain-server mcp::（并发编辑后重跑）",
+      "result": "pass",
+      "passed": 8,
+      "failed": 0,
+      "ignored": 0,
+      "notes": "mcp::tests 全部通过（surface_is_exactly_the_eight_p0_tools / tool_schemas_are_objects_without_extra_properties / path_validation_rejects_traversal / argument_validation / body_validation / zero_hit_mapping_is_honest / completion_helper / success_result）。RUSTUP_TOOLCHAIN=1.100.1-x86_64-pc-windows-gnu，TEMP/TMP=.buildtmp。并发编辑（其他 agent 于 11:24-11:29 修改 grain-core config/engine/notes）完成后 11:31 重跑仍全通过。"
+    },
+    {
+      "command": "cargo test -p grain-server http::",
+      "result": "pass",
+      "passed": 4,
+      "failed": 0,
+      "ignored": 0,
+      "notes": "unauthorized_response_is_401_with_www_authenticate / version_gate_returns_400 / health_type_is_serializable_without_secret_fields / bearer_parsing_accepts_case_insensitive_scheme。"
+    },
+    {
+      "command": "cargo test -p grain-server stdio_proxy::",
+      "result": "pass",
+      "passed": 2,
+      "failed": 0,
+      "ignored": 0,
+      "notes": "proxy_advertises_only_the_stateless_revision / stdout_is_not_used_for_diagnostics。"
+    },
+    {
+      "command": "cargo test -p grain-server e2e_tests:: -- --test-threads=1 --nocapture",
+      "result": "pass",
+      "passed": 9,
+      "failed": 0,
+      "ignored": 2,
+      "notes": "覆盖 http_mcp_auth_version_gate_and_tool_errors、mcp_body_limit_is_enforced_before_data_access(413)、stdio_proxy_round_trips_ndjson_and_exits_zero_on_eof、token_rotation_immediately_invalidates_old_token、daemon_lifecycle_health_ipc_and_clean_exit 等；stderr 里出现的 E_IO 端口占用是 startup_fails_actionably_when_port_is_occupied 的预期输出。真实 temp daemon 线程 + 子进程，耗时 28.17s；11:33 在并发编辑后的树上重跑仍 9 passed/2 ignored。"
+    },
+    {
+      "command": "cargo test -p grain --test e2e_acceptance mcp_ -- --test-threads=1 --nocapture",
+      "result": "pass",
+      "passed": 2,
+      "failed": 0,
+      "ignored": 0,
+      "notes": "真实 grain 二进制 + `daemon start` 子进程 + 临时数据目录：mcp_http_tools_auth_version_and_crud E2E_CASE pass 11935ms（8 tools; CJK note notes/知识库/缓存穿透与连接池.md; 401/400 gates; CRUD 一致）；mcp_http_8mib_round_trip_and_limits E2E_CASE pass 30568ms（len=8388608 fnv1a=c124480f73cbba0d 经 MCP kb_get 与 IPC notes.get 完整往返；8MiB+1/U+0007 被 E_INVALID 拒绝）；11:32 首次重跑遇他人并发编辑中间态导致 grain-core 编译错误（engine/mod.rs truncate_utf8），按并发编辑规则等待后 11:34 重试通过（2 passed），非稳定问题。"
+    },
+    {
+      "command": "cargo test -p grain --test e2e_acceptance stdio_proxy_mirrors_http -- --test-threads=1 --nocapture",
+      "result": "pass",
+      "passed": 1,
+      "failed": 0,
+      "ignored": 0,
+      "notes": "E2E_CASE pass 10813ms：8 个工具、kb_list 结果与 HTTP 一致；stdin EOF 退出 0；stdout 无日志污染；11:33 在并发编辑后的树上重跑 1 passed。"
+    },
+    {
+      "command": "ad-hoc 线级探针（.buildtmp/mcp-probe.ps1，真实 daemon，临时数据目录 + 空闲端口）",
+      "result": "pass",
+      "passed": 1,
+      "failed": 0,
+      "ignored": 0,
+      "notes": "结果文件 .buildtmp/mcp-probe-result.json。覆盖仓库测试缺口：tools/list 200 + 8 工具；无 Mcp-Session-Id（tools/list 与 tools/call）；content-type application/json；server/discover supportedVersions 恰为 [\"2026-07-28\"]、serverInfo.name=grain；kb_search 零命中 200 + isError + E_NOT_FOUND + {hits:[],indexStale:false,substringScan:\"scanned\",totalHits:0}；kb_store/update/rename/delete 返回 action=created/updated/renamed/deleted（delete 带 trashId），删除后 kb_get E_NOT_FOUND；旧头 400 -32022；旧头+无 _meta 400 -32022；仅旧 _meta 400 -32020；缺 Content-Type 415；缺 Accept 406；缺 Mcp-Method 400 -32020；GET/DELETE 405 Allow: POST；错 Bearer 401 + WWW-Authenticate: Bearer；/health 200 且不含 token；legacy initialize(2026-07-28) 返回 -32022、initialize(2025-11-25) 400 -32600。探针结束 LEFTOVER_PIDS 为空。"
+    },
+    {
+      "command": "ad-hoc stdio 探针（.buildtmp/stdio-probe.ps1，真实 stdio 子进程 + 真实 daemon）",
+      "result": "pass",
+      "passed": 1,
+      "failed": 0,
+      "ignored": 0,
+      "notes": "结果文件 .buildtmp/stdio-probe-result.txt。server/discover supportedVersions 恰为 [\"2026-07-28\"]、serverInfo.name=grain-stdio-proxy；tools/list 8 工具与 HTTP 相同顺序；legacy initialize -> -32022；stdin EOF 后 EXIT_CODE=0、EXTRA_STDOUT_LINES=0、NON_PROTOCOL_LINES=0；诊断全部 stderr。"
+    },
+    {
+      "command": "cargo test -p grain-server e2e_tests::http_mcp_auth_version_gate_and_tool_errors 等效负向行为 + ad-hoc 无 daemon 场景",
+      "result": "pass",
+      "passed": 1,
+      "failed": 0,
+      "ignored": 0,
+      "notes": "无 daemon 时 `grain --data-dir <tmp> mcp stdio` 返回 EXIT=3 与 E_NOT_FOUND“daemon 未运行”（用作 WARNING W1 证据），没有创建 daemon.json；该行为本身不是测试套件中的用例。"
+    }
+  ],
+  "task_evidence": [
+    {
+      "task": "6.6",
+      "title": "接入 rmcp 3.12.1 stateless Streamable HTTP（JSON 响应、无 session/event store、仅声明 2026-07-28），验证 preflight/mcp-e2e 的 HTTP 用例在产品 daemon 上通过",
+      "status": "partial",
+      "can_check": false,
+      "evidence": [
+        "crates/grain-server/src/mcp.rs:51-69 配置 legacy_session_mode=false/json_response=true/无 event store/allowed_hosts/max_request_body_bytes/stateless_protocol_metadata_required=true；mcp.rs:339-342 仅声明 2026-07-28；Cargo.toml:26-34 固定 rmcp =3.12.1、Cargo.lock rmcp 3.12.1",
+        "产品级 HTTP e2e 通过：crates/grain-server/src/e2e_tests.rs:624-781、crates/grain/tests/e2e_acceptance.rs:818-978（真实 daemon）；探针确认无 Mcp-Session-Id、JSON 响应、discover supportedVersions 恰 [\"2026-07-28\"]",
+        "preflight/mcp-e2e 的 HTTP 用例未被重定向到 Grain daemon：preflight/mcp-e2e/README.md 明确该 crate 的 server 是探针服务（serverInfo grain-mcp-e2e），“产品级 MCP e2e 在 P0 补测”；本仓库的补测是 e2e_acceptance/e2e_tests，不是 preflight 套件本身"
+      ],
+      "caveat": "实现与行为有真实证据；但任务字面要求的“preflight/mcp-e2e HTTP 用例在产品 daemon 上通过”没有执行（preflight 套件只对探针服务跑过），因此不能凭现有证据直接勾选。若接受“产品级等价 e2e”替代，则可勾选并注明。"
+    },
+    {
+      "task": "6.7",
+      "title": "实现应用层版本门，拒绝“旧版本头 + 无 per-request _meta”的 legacy 路径（或明确记录不可行并更新架构/预检结论），验证旧客户端/旧头请求不再以 2026-07-28 成功",
+      "status": "evidence_available",
+      "can_check": true,
+      "evidence": [
+        "crates/grain-server/src/http.rs:70-88：任何非 2026-07-28 的 MCP-Protocol-Version 头在 rmcp 分发前 400 -32022",
+        "e2e_tests.rs:653-665、e2e_acceptance.rs:954-971：旧头 -> 400，不是 legacy 200",
+        "ad-hoc 探针：旧头 + 无 per-request `_meta` -> 400 -32022（关闭 preflight http.compat.old_version_header_only 的 legacy 200 偏差）；仅旧 `_meta` -> 400 -32020"
+      ],
+      "caveat": "旧头+无 `_meta` 与仅旧 `_meta` 两种精确场景没有仓库测试（探针已验证），建议补测防退化（见 W4）。"
+    },
+    {
+      "task": "6.8",
+      "title": "实现 grain mcp stdio 代理（NDJSON、stdout 仅协议帧、EOF 退出 0），验证 preflight/mcp-e2e 的 stdio 用例通过且无子进程残留",
+      "status": "evidence_available",
+      "can_check": true,
+      "evidence": [
+        "crates/grain-server/src/stdio_proxy.rs:37-135,156-159,173-183；crates/grain/src/main.rs:11；单测 stdio_proxy.rs:195-215",
+        "产品级 e2e：e2e_tests.rs:880-1022（真实子进程、stdout 只允许 JSON-RPC、EOF exit 0）、e2e_acceptance.rs:1073-1240（真实二进制与 HTTP 结果一致、EOF exit 0）",
+        "ad-hoc stdio 探针：EOF exit 0、EXTRA_STDOUT_LINES=0、NON_PROTOCOL_LINES=0、diagnostics stderr-only、8 工具、仅声明 2026-07-28；探针后无残留 grain 进程",
+        "preflight/mcp-e2e 的 stdio 用例未字面对产品 daemon 重跑（探针服务与该 crate 的边界同 6.6 说明），但产品级 e2e 覆盖了同样的 NDJSON/stdout/EOF 契约；stdout 协议帧断言比 preflight 在该项上更细（无残留行）"
+      ],
+      "caveat": "代理本身不 spawn 子进程；“无子进程残留”由设计+测试（子进程退出监控）+探针（无残留 grain 进程）共同支持，没有单独的 orphan 扫描断言。"
+    },
+    {
+      "task": "6.9",
+      "title": "实现 P0 八个 kb_* 工具及输入校验/输出 structuredContent/错误映射，验证工具清单恰好 8 个且 secret/staging/status 不存在",
+      "status": "evidence_available",
+      "can_check": true,
+      "evidence": [
+        "crates/grain-server/src/mcp.rs:82-104,372-483（8 个工具、schema、dispatch）；mcp.rs:610-822 输入校验；mcp.rs:521-575 错误/structuredContent 映射",
+        "单测 mcp.rs:829-932；e2e_tests.rs:709-744（tools/list 8 个、无 secret_list/secret_get/staging_list/kb_status、kb_man 无 structuredContent）；e2e_acceptance.rs:824-842 与 KB_TOOLS 排序全等",
+        "探针：kb_store/update/rename/delete 的 structuredContent action/trashId 形状，kb_get/kb_list/search 形状；非法参数 E_INVALID 无副作用（e2e_acceptance.rs:892-903）"
+      ],
+      "caveat": "kb_update/kb_rename/kb_delete 的 structuredContent 形状与数据副作用只有探针/间接证据，仓库没有专门的 e2e 用例；无 CRITICAL 风险。"
+    },
+    {
+      "task": "6.10",
+      "title": "实现 MCP body 上限（20 MiB）、8 MiB 正文往返与控制字符拒绝，验证超限 413/错误、合法大正文完整读写",
+      "status": "evidence_available",
+      "can_check": true,
+      "evidence": [
+        "crates/grain-server/src/mcp.rs:54,61 读取 settings.mcp_body_max_bytes() 并传给 with_max_request_body_bytes；crates/grain-core/src/config.rs:108-114 默认 20 MiB、范围 16-64 MiB；config.rs:459 默认值单测",
+        "e2e_acceptance.rs:983-1068：8 MiB 合法正文经 MCP kb_get 与 IPC notes.get 完整往返（len=8388608、fnv1a c124480f73cbba0d），8 MiB+1 与 U+0007 -> E_INVALID 且无新笔记",
+        "e2e_tests.rs:783-818：配置 mcp.bodyMaxBytes=16 MiB（下界）时 16 MiB+4096 -> 413，早于数据访问"
+      ],
+      "caveat": "20 MiB 默认值没有被端到端打到上限（测试用 16 MiB 下界以保证速度）；默认值/范围由 settings 单测保证。"
+    },
+    {
+      "task": "6.11",
+      "title": "添加 HTTP/stdio 产品级 e2e（真实 daemon、真实子进程、错误/零命中/鉴权），验证两传输结果一致且用例可复跑",
+      "status": "evidence_available",
+      "can_check": true,
+      "evidence": [
+        "crates/grain/tests/e2e_acceptance.rs:818-978（HTTP：鉴权 401、强制头 400、旧版本 400、8 工具、CJK CRUD、零命中、5xx/错误映射）",
+        "crates/grain/tests/e2e_acceptance.rs:1073-1240（stdio：与 HTTP tools/list+结构化结果一致、EOF exit 0、stdout 仅协议帧）",
+        "crates/grain-server/src/e2e_tests.rs:624-1022（同进程真实 daemon + 真实子进程的另一层 e2e）；本次均以 --test-threads=1 复跑通过"
+      ],
+      "caveat": "“可复跑”以本次单次运行 + 测试自身的临时目录/空闲端口设计证明；没有做多次重复运行统计。"
+    },
+    {
+      "task": "8.5",
+      "title": "验收 10–15：MCP 双传输/旧客户端/强制头、Windows ACL/长路径/非 ASCII/doctor --fix-acl、双平台 clippy/test、Tantivy positions 报错、段合并、双字 CJK/标识符命中",
+      "status": "partial",
+      "can_check": false,
+      "evidence": [
+        "MCP 子项：双传输 e2e 通过（见 6.11）；旧客户端 rejection 由 stdio e2e（e2e_tests.rs:977-1003 legacy initialize -> 错误）与 HTTP 探针（initialize -> -32022）覆盖；强制头缺省 400 覆盖（e2e_tests.rs:667-689）；CJK 双字/标识符命中有 e2e_acceptance.rs:881-890（kb_search 汉字）",
+        "其余验收项（Windows ACL/长路径/非 ASCII/doctor --fix-acl、双平台 clippy/test、Tantivy positions、段合并、标识符命中）不属 mcp-interface capability，本报告未覆盖"
+      ],
+      "caveat": "8.5 是汇总验收项，只有 MCP 子项在本 capability 证据范围内；不能凭本报告整体勾选 8.5。"
+    }
+  ],
+  "unverifiable": [
+    {
+      "item": "Bearer 比较的常量时间性质（timing side channel）",
+      "reason": "无法用功能测试证明时序；只能做代码审查。代码使用无早退循环比较（crates/grain-server/src/token.rs:25-34），但长度异或截断 u8 的潜在缺陷只能静态发现（见 SUGGESTION S1）。",
+      "evidence_attempted": "token.rs 代码审查 + constant_time_eq 单元测试（只验证结果正确，不验证时序）。"
+    },
+    {
+      "item": "preflight/mcp-e2e 套件本身在产品 daemon 上重跑（任务 6.6/6.8 字面要求）",
+      "reason": "该 crate 是独立探针服务（serverInfo grain-mcp-e2e），README 明确说明不是 Grain daemon，且其运行环境为 WSL2；本仓库没有把套件指向产品 daemon 的 driver/参数。",
+      "evidence_attempted": "阅读 preflight/mcp-e2e/README.md 与其结果 MCP_SUMMARY.md；改用产品级 e2e_acceptance/e2e_tests 覆盖同类行为。"
+    },
+    {
+      "item": "20 MiB 默认 MCP body 上限的端到端 413（默认配置下）",
+      "reason": "自动化测试为控制耗时把 mcp.bodyMaxBytes 设为下界 16 MiB 再打 16 MiB+4096；20 MiB 默认值只有 settings 单测（config.rs:459）与范围校验（config.rs:108-114）。",
+      "evidence_attempted": "e2e_tests.rs:783-818（16 MiB 下界 413）+ config.rs 单测。"
+    },
+    {
+      "item": "no-session-id / JSON 响应头 / resultType 的自动化回归断言",
+      "reason": "产品级 e2e 的 HTTP helper 不保留响应头（e2e_tests.rs:199-215、e2e_acceptance.rs:532-601），仓库测试没有断言这些响应头字段；本次仅用 ad-hoc 探针验证。",
+      "evidence_attempted": "ad-hoc 探针 .buildtmp/mcp-probe-result.json（has_session_header=false、has_content_type_json=true）；建议补测试（W3）。"
+    },
+    {
+      "item": "仅 per-request `_meta` 声明旧版本的仓库回归测试",
+      "reason": "仓库测试只发旧 header 的请求；探针验证了头=当前、`_meta`=旧 -> 400 -32020，但没有自动化用例。",
+      "evidence_attempted": "ad-hoc 探针 old_meta_status=400/old_meta_code=-32020；建议补测试（W4）。"
+    },
+    {
+      "item": "产品 daemon 的 Host allowlist（evil Host -> 403）",
+      "reason": "preflight 探针服务验证过 rmcp 的 403 行为，本仓库测试与本次探针都没有向产品 daemon 发送 evil Host；配置侧只审查到 mcp.rs:60 with_allowed_hosts([\"127.0.0.1\",\"localhost\"])。",
+      "evidence_attempted": "代码审查 + preflight/MCP_SUMMARY.md:151-161 的探针证据。"
+    },
+    {
+      "item": "MCP 写与 IPC/CLI 写并发交错时的端到端单写者行为",
+      "reason": "MCP 写确实走 writer.submit；writer 串行性由 writer.rs:474-494 单测证明，但没有“MCP 与 IPC 同时写”的产品级并发用例。",
+      "evidence_attempted": "代码审查（mcp.rs:227,272,302,313 与 ipc.rs:551-644 同用 state.writer）+ writer 单测。"
+    },
+    {
+      "item": "超限 body 的“无部分执行”副作用断言",
+      "reason": "413 测试使用的是只读 tools/list 请求，因此无法证明超限写请求不会部分落盘；超限由 rmcp 在分发前按流式字节上限拒绝（mcp.rs:61），没有专门的写请求超限测试。",
+      "evidence_attempted": "e2e_tests.rs:783-818（413 状态）+ rmcp 前置拒绝路径代码审查。"
+    }
+  ]
+}

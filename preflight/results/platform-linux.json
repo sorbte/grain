@@ -1,0 +1,50 @@
+{
+  "generatedAt": "2026-12-05T07:14:00+0800",
+  "host": {
+    "uname": {
+      "system": "Linux",
+      "node": "root",
+      "release": "5.15.167.4-microsoft-standard-WSL2",
+      "version": "#1 SMP Tue Nov 5 00:21:55 UTC 2024",
+      "machine": "x86_64",
+      "processor": "x86_64"
+    },
+    "distro": "Ubuntu 22.04.5 LTS",
+    "cpuLogical": 4,
+    "memTotalKb": "8137592",
+    "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+    "cargo": "cargo 1.100.1 (3acc79c0c 2026-11-05)",
+    "git": "git version 2.34.1",
+    "python": "3.10.12",
+    "dbusSessionBus": "unix:path=/run/user/0/bus",
+    "dbusSocketExists": false,
+    "inotifyMaxUserWatches": "1048576",
+    "inotifyMaxUserInstances": "8192",
+    "filesystems": "Filesystem     Type  1K-blocks     Used Available Use% Mounted on\n/dev/sde       ext4 1055762868 13908012 988151384   2% /\n/dev/sde       ext4 1055762868 13908012 988151384   2% /\nE:\\            9p    500089852 66748952 433340900  14% /mnt/e",
+    "rustTargets": "x86_64-pc-windows-gnu\nx86_64-unknown-linux-gnu\nx86_64-unknown-linux-musl"
+  },
+  "ext4": {
+    "tag": "ext4",
+    "dir": "/tmp/grain-platform-probe-ext4",
+    "afUnixBind": "OK",
+    "flock": "OK",
+    "caseInsensitiveLowerVisible": false,
+    "lfBytesHex": "610a620a",
+    "inotify": "event=True",
+    "dirFsync": "OK",
+    "renameOverOpenTarget": "OK",
+    "chmod600StatMode": "0o600"
+  },
+  "drvfs": {
+    "tag": "drvfs",
+    "dir": "/mnt/e/grain-platform-probe-drvfs",
+    "afUnixBind": "FAIL: OSError: [Errno 95] Operation not supported",
+    "flock": "OK",
+    "caseInsensitiveLowerVisible": true,
+    "lfBytesHex": "610a620a",
+    "inotify": "event=False",
+    "dirFsync": "OK",
+    "renameOverOpenTarget": "OK",
+    "chmod600StatMode": "0o777"
+  }
+}

@@ -1,0 +1,6 @@
+generated 10000/50000 notes
+generated 20000/50000 notes
+generated 30000/50000 notes
+generated 40000/50000 notes
+generated 50000/50000 notes
+{"docs": 50000, "seed": 20261205, "notesDir": "E:\\M\\Rust\\grain\\.buildtmp\\rss-50k-windows\\notes", "contentBytes": 30610257, "bytesPerNote": 612.2, "elapsedMs": 77916}

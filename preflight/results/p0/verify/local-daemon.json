@@ -1,0 +1,354 @@
+{
+  "spec": "openspec/changes/p0-foundation/specs/local-daemon/spec.md（capability local-daemon；5 ADDED Requirements / 11 Scenarios；对照 docs/architecture.md §4.3/§4.4/§4.6/§7.3/§7.4/§8.3/§8.4/§10.4/附录 A、tasks.md 2.4-2.6/6.1-6.5/6.11/8.2/8.8）",
+  "verdict": "PASS_WITH_WARNINGS",
+  "summary": "Iteration-2 只读复验（代码冻结快照：2026-12-05T12:44:25+08:00，核心文件 mtime 稳定；target/debug/grain.exe 12:44:42 构建；未修改产品代码/tasks/docs，只写本报告）。结论：iteration-1 的 CRITICAL（Windows 敏感路径 ACL 未真正收紧/校验）已解除——platform::verify_private 的 Windows 分支现在用 GetNamedSecurityInfoW/GetAclInformation/GetAce 读真实 DACL（缺 DACL/NULL/非 {当前用户,SYSTEM,Administrators} 的 ACCESS_ALLOWED ACE → E_IO permissions_not_private，带 SID 与 grain doctor --fix-acl 提示），数据根目录创建、CLI 预建 .grain 改为 ensure_private_dir、daemon.lock 写后收紧等也已落地；真实探测：直连 daemon 遇宽 .grain 立即 exit 3 + E_IO，继承型 legacy 宽 ACL 被 CLI 自动修复后启动成功，缺失数据根目录被创建且只建 .grain/、无 notes/secrets。CRITICAL=0；仍有 7 个 WARNING（Windows AF_UNIX 未实现、维护门/降级/退出排水缺 daemon 级测试、既有 token/daemon.lock 文件不校验 DACL 的残余边缘、doctor --fix-acl 无法清除显式外来 ACE、Linux IPC 零覆盖、submit_maintenance 绕过启动维护门），6 个 SUGGESTION；iteration-1 的 W1（数据根目录创建）与 W5（5s 退出预算）已修复。真实运行：cargo test -p grain-core platform:: = 18 passed/0 failed；cargo test -p grain-server = 50 passed/0 failed/2 ignored（35.24s）；cargo test -p grain-core ipc_client:: = 7 passed；e2e_acceptance daemon_lifecycle pass（27.91s）、crash_recovery_restart_and_second_instance_lock pass（16.13s）；另有 8 组手工 ACL/daemon 探针。注意：探测期间另一 verifier 的 grain bench --docs 50000 在跑，启动延迟一度达 20–30s（环境负载，非产品缺陷），探针以更长超时复测。收尾无遗留 grain 进程，临时探测目录已删除。",
+  "requirements": [
+    {
+      "id": "R1",
+      "name": "Data directory and configuration",
+      "status": "pass_with_warnings",
+      "implementation": [
+        "数据目录解析 --data-dir > GRAIN_HOME > 默认不变：crates/grain-core/src/layout.rs:22-61；默认主目录 layout.rs:224-233",
+        "首次运行：ensure_runtime 在数据根目录不存在时创建根目录（crates/grain-core/src/layout.rs:173-185），随后只创建 `.grain/` 运行期目录（authority/objects/index/drift/shares/backup-restore，layout.rs:186-200），从不创建 notes/secrets（用户骨架仅首次写路径 layout.rs:204-215）",
+        "权限校验（Windows 真正实现）：verify_private 的 Windows 分支调用 verify_windows_dacl（crates/grain-core/src/platform/mod.rs:230-272 → :470-522 → inspect_windows_dacl :525-612）：DACL 缺失/NULL → E_IO permissions_not_private；任一 ACCESS_ALLOWED ACE 的 trustee 非 {当前用户,SYSTEM,Builtin\\Administrators} → E_IO 并给出 SID 与 grain doctor --fix-acl 提示；DACL 不可读 → E_IO acl_verify；Linux 仍 stat 0700/0600 复核（platform/mod.rs:232-250）",
+        "daemon.lock 收紧：acquire_lock 取得锁后 set_private_perms(daemon.lock)（platform/mod.rs:157-164）",
+        "CLI 不再留下继承宽 ACE：spawn_background 先创建数据根目录、再用 platform::ensure_private_dir 创建/收紧 `.grain`（crates/grain-cli/src/commands/daemon.rs:168-205）",
+        "CLI doctor --fix-acl bootstrap：daemon 因 ACL 起不来时本地修复 `.grain`/子目录/敏感文件后重试 IPC（crates/grain-cli/src/commands/mod.rs:357-398，local_acl_repair :400-433）"
+      ],
+      "tests": [
+        "cargo test -p grain-core platform:: → 18 passed/0 failed（5.99s），含 windows_verify_private_rejects_broad_dacl / rejects_null_dacl / rejects_inherited_broad_acl / accepts_hardened_paths / acquire_lock_restricts_lock_file_permissions（platform/mod.rs:1219-1298, :967-977）",
+        "cargo test -p grain-server → 50 passed/0 failed/2 ignored（35.24s），daemon 启动依赖的 ensure_runtime/启动验证随之通过",
+        "手工探针：Case A 直连 daemon 遇宽 `.grain` → exit 3 + `错误 [E_IO]: 路径权限过宽 ...存在允许非授权主体的 ACE（S-1-5-32-545）；...（可用 grain doctor --fix-acl 修复）`；Case B 宽 authority+宽 token 经 CLI daemon start → exit 3 + 同一 E_IO（日志 tail 可见）；Case C 缺失数据根目录 → 创建根+.grain（ACL 仅当前用户）且 notes/secrets=False，写入临时 settings 后启动 ready=true；Case D 显式宽 `.grain` → fail-closed E_IO；Case E 继承型 legacy 宽 ACL → CLI start 自动修复 `.grain`/authority 为仅当前用户并启动成功（exit 0）"
+      ],
+      "scenarios": [
+        {
+          "name": "First start",
+          "status": "pass",
+          "evidence": "challenge 目录不存在时 CLI daemon start 创建数据根与 `.grain/`（icacls 仅当前用户），不创建 notes/secrets；写入临时 settings 后 daemon ready=true/indexReady=true；正常首次启动后 `.grain`、token、daemon.lock 均仅当前用户。"
+        },
+        {
+          "name": "Permission cannot be enforced",
+          "status": "pass",
+          "evidence": "直连 daemon 在宽 `.grain` 上立即 exit 3 + E_IO（含 SID 与修复提示），不会以放宽权限运行；CLI start 亦 fail-closed；继承型 legacy 宽 ACL 被自动收紧后才启动。残余：预置宽 ACL 的既有 token/daemon.lock 文件加载路径未校验，见 WARNING W4；显式外来 ACE 无法用 doctor --fix-acl 修复，见 W5。"
+        }
+      ],
+      "notes": "iteration-1 CRITICAL 与 WARNING「数据根目录不存在→E_IO 而非创建」均已在代码中修复并由真实探针确认。"
+    },
+    {
+      "id": "R2",
+      "name": "Single instance",
+      "status": "pass",
+      "implementation": [
+        "OS 独占锁：Windows LockFileEx（platform/mod.rs:63-92）、Linux fs2/flock（platform/mod.rs:53-61）；acquire_lock platform/mod.rs:112-165，在打开 Engine 之前取得锁（daemon.rs:125-160），失败 E_LOCKED 且不启动第二个 writer",
+        "E_LOCKED 带持有者 pid：锁文件偏移 8 写 pid（platform/mod.rs:20-23,150-157），read_lock_pid platform/mod.rs:167-186 无需取锁即可读；daemon.rs:131-159 优先锁文件 pid、回退 daemon.json",
+        "崩溃自动释放与残留：OS 文件锁随进程死亡释放；残留 daemon.lock/daemon.json/ipc.json 由下次启动覆盖/清理（daemon.rs:300/313、daemon.rs:262-267、daemon.rs:409）；Linux socket 残留探测删除 ipc.rs:159-175（本会话未在 Linux 运行）"
+      ],
+      "tests": [
+        "cargo test -p grain-server 内 e2e second_instance_is_locked_with_pid（463-511）与 crashed_daemon_lock_is_released_for_next_start（513-529）均 pass",
+        "grain e2e_acceptance crash_recovery_restart_and_second_instance_lock pass（16.13s；kill pid=21376 → restart pid=49320、2 篇笔记一致、第二实例 E_LOCKED=49320）",
+        "手工探针 Case E3：daemon 运行中第二实例 exit 3 + `错误 [E_LOCKED]: ...（pid 8312）`；stop 后 daemon.json pid 显式缺失、进程退出、ipc.json 删除"
+      ],
+      "scenarios": [
+        {
+          "name": "Concurrent start",
+          "status": "pass",
+          "evidence": "跨进程 e2e + acceptance + 手工探针：恰好一个成功，另一个 exit 3 + E_LOCKED + 持有者 pid。"
+        },
+        {
+          "name": "Crash residue",
+          "status": "pass",
+          "evidence": "kill -9/TerminateProcess 后残留 daemon.lock/daemon.json/ipc.json，重启成功替换 pid 并保持健康；Windows 无 AF_UNIX socket 残留。Linux 残留 socket 清理仅静态核对（见 unverifiable）。"
+        }
+      ],
+      "notes": "跨会话（RDP/服务会话）未本机实测；Windows LockFileEx 为系统级语义。"
+    },
+    {
+      "id": "R3",
+      "name": "Startup and shutdown readiness",
+      "status": "pass_with_warnings",
+      "implementation": [
+        "启动顺序：daemon.rs:110-185（解析配置→ensure_runtime→settings→logger→锁→token→Engine→writer），run_body daemon.rs:187-422（recovery 197-234→绑定 HTTP/IPC 236-273→daemon.json 295-301→ready 310-318→startup_reconcile 320-349→watch 350-366）",
+        "ready 与 indexReady 分离：engine/mod.rs:170-182（ready=lifecycle==Ready；indexReady=state.index_ready&&index 健康）、mark_ready engine/mod.rs:191-193、set_index_ready :195-197、startup_reconcile 末尾 maintenance.rs:370",
+        "退出：daemon.rs:384-422；本轮已按 5s 预算收敛：HTTP 等待 500ms（daemon.rs:394-398）+ writer 排水 3s（:408-411）+ runtime shutdown 500ms（:419）合计 ≤4s < SHUTDOWN_BUDGET_SECONDS=5（constants.rs:152-153）；drain 超时仍记录 shutdown.drain_timeout（daemon.rs:404-409）",
+        "daemon start/ensure 等待：ipc_client.rs:425-459（按 daemon.startTimeoutSeconds 轮询 /health.ready，超时 E_IO+日志提示），CLI 包装 commands/daemon.rs:128-166"
+      ],
+      "tests": [
+        "grain-server e2e daemon_lifecycle_health_ipc_and_clean_exit pass（ready/indexReady、daemon.json、IPC、writer settings.set、退出清理）",
+        "grain e2e_acceptance daemon_lifecycle_start_health_record_stop pass（27.91s；真实 CLI start→/health→daemon.json→stop→pid null→进程退出→可再启动）",
+        "手工探针 Case C/E：/health ready=true indexReady=true、daemon.json pid/port/protocolVersion/state、stop 后 pid 缺失+进程消失+ipc.json 删除",
+        "writer 单测 shutdown_drains_queued_probe_jobs（writer.rs:518-545）pass；CLI 启动超时/失败消息已有真实 E_IO 探针（Case A/B）"
+      ],
+      "scenarios": [
+        {
+          "name": "Normal start",
+          "status": "pass",
+          "evidence": "e2e + acceptance + 手工探针：ready 先 true、indexReady 对账后 true；daemon.json state starting→ready→stopping。"
+        },
+        {
+          "name": "Start with long recovery",
+          "status": "partial",
+          "evidence": "startTimeoutSeconds 默认 120/config 生效有单测（ipc_client.rs:600-616）与 CLI 失败路径探针；未构造 50k 重建/长恢复场景（本会话未造 50k 数据）。"
+        },
+        {
+          "name": "Shutdown with queued writes",
+          "status": "partial",
+          "evidence": "优雅退出顺序、pid:null、进程退出均有真实 e2e/探针；5s 预算已收敛；但仍无「stop 到达时真实业务写已入队」的 daemon 级测试，shutdown.drain_timeout 路径未触发（SUGGESTION S5）。"
+        }
+      ],
+      "notes": "iteration-1 的 5.5s 预算问题已修复（HTTP 等待 2s→500ms），此前的 WARNING 降级为 SUGGESTION。"
+    },
+    {
+      "id": "R4",
+      "name": "Local IPC and HTTP surfaces",
+      "status": "pass_with_warnings",
+      "implementation": [
+        "HTTP 仅 127.0.0.1：http.rs bind 仍硬编码 loopback、端口占用为致命可操作错误；/health 未认证 http.rs:45-57；/mcp 守卫顺序 = Bearer→shutdown→协议版本（http.rs:59-90, check_mcp_request :113-149），无/错 Bearer 恒 401（daemon 停止期也先 401，已鉴权请求停止期 503）、旧协议头 400 -32022",
+        "IPC：Windows 仍回退 127.0.0.1 随机端口 + 首行 token 握手，`ipc.mode=socket` 在 Windows E_UNSUPPORTED（ipc.rs:97-139，Windows 分支 :111-120）；Linux AF_UNIX 0600 + SO_PEERCRED 仅在 cfg(unix) 分支（ipc.rs:141-203,297-322）",
+        "32 MiB 行上限：constants.rs:64-65、ipc.rs:445-497（单测覆盖）；未知方法 E_UNSUPPORTED ipc.rs:647-653、畸形输入 E_INVALID 且连接不崩 ipc.rs:335-375",
+        "token：64 hex、原子写 + write path 私有权限 + 读回校验（token.rs:61-135），轮换立即失效旧 token（token.rs:95-103、ipc.rs:514-524）"
+      ],
+      "tests": [
+        "cargo test -p grain-server 50 passed 内：ipc_rejects_unknown_methods_and_malformed_lines_without_crashing、http_mcp_auth_version_gate_and_tool_errors、mcp_body_limit、token_rotation_immediately_invalidates_old_token 全 pass",
+        "新增 http 单测 stopping_mcp_rejects_missing_and_invalid_tokens_with_401、stopping_mcp_returns_503_for_authenticated_request、version_gate_runs_after_auth_when_not_stopping 均 pass",
+        "手工探针（Case E）：/health 200、daemon.json/ipc.json 字段正确；正常启动后 token 64 hex、daemon.lock/token ACL 仅当前用户"
+      ],
+      "scenarios": [
+        {
+          "name": "Loopback-only",
+          "status": "pass",
+          "evidence": "http.rs bind 仅 127.0.0.1；iteration-1 实测 netstat 仅 127.0.0.1 两个监听，本轮代码未改 bind 路径；Windows IPC 走回环 TCP + token 握手。"
+        },
+        {
+          "name": "Missing bearer",
+          "status": "pass",
+          "evidence": "grain-server e2e 无/错 Bearer 401、/health 可访问；停止期 401/503 顺序有专门单测。"
+        }
+      ],
+      "notes": "Windows AF_UNIX 仍未实现（WARNING W1）；所有 e2e 仍强制 ipc.mode=http（e2e_tests.rs:49-53），Linux AF_UNIX 路径零自动化覆盖（WARNING W6）。http.rs 的 401-first 顺序符合 mcp-interface R5；architecture §4.3 的 503 现仅对已鉴权请求成立，属跨 capability 的文档口径差异，非本 spec 违反。"
+    },
+    {
+      "id": "R5",
+      "name": "Write lock, maintenance gate and health",
+      "status": "partial",
+      "implementation": [
+        "单 writer、维护门实现未变：writer.rs:180-215,296-363；业务写在维护/退出期快速 E_BUSY（writer.rs:108-151,306-316）；rebuild 作为 Maintenance 整段持门（writer.rs:318-329）；读走 spawn_blocking 不受门影响（writer.rs:434-447、ipc.rs:674-684）",
+        "daemon 启动 recovery/对账期间 begin_maintenance/end_maintenance（daemon.rs:168,323-331），降级时门不释放→业务写 E_BUSY（daemon.rs:340-363）",
+        "/health 字段 engine/mod.rs:170-182 + http.rs:45-57；daemon.json 字段 daemon.rs:425-475；降级路径 daemon.rs:218-234,340-363；doctor 报告 degraded/index_degraded（doctor.rs:271-276,66-67）"
+      ],
+      "tests": [
+        "writer 单测：串行无交错、维护门拒写 E_BUSY、shutdown 排水（writer.rs:473-545）均 pass；真实 daemon 经 writer 执行 settings.set（e2e_tests.rs:422-434）pass",
+        "daemon.json/health 字段单测与真实 e2e pass（grain-server 50-test run）",
+        "仍无真实 rebuild 期间并发写/读的 daemon 级测试，也无降级注入测试"
+      ],
+      "scenarios": [
+        {
+          "name": "Write during rebuild",
+          "status": "partial",
+          "evidence": "只有 writer 层 probe 单测证明门抬起时业务写 E_BUSY；无真实 index.rebuild+并发 notes.* 写/读的 daemon 测试（WARNING W2）。"
+        },
+        {
+          "name": "Degraded health",
+          "status": "partial",
+          "evidence": "代码路径存在（recovery 失败 daemon.rs:218-234；对账/监听失败 daemon.rs:340-363；doctor 报告 reasons，index_degraded 提示 grain index rebuild），但无注入失败的真实启动测试；engine 级 degraded 的 doctor 文案仍无具体修复命令（WARNING W3）。"
+        }
+      ],
+      "notes": "与 iteration-1 相同：R5 的 daemon 级行为验证仍不足，属测试缺口而非已证违反。"
+    }
+  ],
+  "critical": [],
+  "warnings": [
+    {
+      "issue": "Windows AF_UNIX 仍未实现：ipc::bind 在 Windows 直接回退 127.0.0.1+token，ipc.mode=socket 报 E_UNSUPPORTED（ipc.rs:97-139，Windows 分支 :111-120），客户端 cfg(unix) 才走 socket（ipc_client.rs:117-148）。与 architecture §7.4:1177/§8.4:1350 及设计 D8「Windows 优先 AF_UNIX（Win11 可收紧 socket ACL），不可用才回退」仍不一致；真实探测 daemon.json.ipcMode=http、ipc.json 指向回环 TCP。",
+      "location": "crates/grain-server/src/ipc.rs:97-139,111-120；crates/grain-core/src/ipc_client.rs:117-148；docs/architecture.md:1177,1350；openspec/changes/p0-foundation/design.md:58",
+      "recommendation": "实现 Windows std AF_UNIX（socket 文件 ACL 收紧 + 残留 socket 探测/清理/重试），auto 失败再回退 loopback+Bearer；若确定不做，先在 architecture/design 记录偏离理由并更新 tasks.md 6.4 与预检结论。"
+    },
+    {
+      "issue": "Scenario「Write during rebuild」仍只有 writer probe 单测（writer.rs:499-516），没有真实 daemon index.rebuild 执行期间并发 notes.* 写返回 E_BUSY、读仍可用、/health 反映维护状态的测试（tasks.md 6.2 的「重建期间并发写测试」仍未满足）。",
+      "location": "crates/grain-server/src/writer.rs:499-516；crates/grain-server/src/e2e_tests.rs（无对应用例）；spec local-daemon §R5 Scenario 1",
+      "recommendation": "增加可放慢/暂停的 rebuild 测试 hook 或大批数据 e2e，在 rebuild 期间断言写 E_BUSY、读成功、health 状态；补齐 tasks 6.2 证据。"
+    },
+    {
+      "issue": "Scenario「Degraded health」仍无端到端验证：降级代码路径存在（daemon.rs:218-234,340-363；doctor.rs:271-276），但没有注入 recovery/索引修复失败的真实 daemon 测试来断言 /health.state=degraded、ready=false、写 E_BUSY；engine 级 degraded 的 doctor issue 仍只说「健康状态不会自动恢复」，未给出具体修复动作。",
+      "location": "crates/grain-server/src/daemon.rs:218-234,340-363；crates/grain-core/src/doctor.rs:271-276",
+      "recommendation": "增加降级注入 e2e 并断言 health/写/doctor 三处行为；为 doctor 的 degraded issue 增加 suggestedAction（如修复后重启/对应 rebuild 命令）。"
+    },
+    {
+      "issue": "既有敏感文件（token、daemon.lock）在加载/加锁路径不校验 DACL，显式外来 ACE 不会被清除：token 只在写入路径 set_private_perms+verify_private（token.rs:129-135），load_or_create 读取既有 token 直接返回（token.rs:61-75）；acquire_lock 只 set_private_perms 不回读（platform/mod.rs:157-164）；且 icacls `/inheritance:r /grant:r` 不移除显式外来 ACE。实测：干净安装后把 `.grain/token` 或 `.grain/daemon.lock` 显式加 `BUILTIN\\Users:(RX)`，daemon 仍 exit 0 启动成功且文件 ACL 未变（token/daemon.lock 保持 Users RX）。父目录 `.grain` 已被强制私有（无 Users ACE），其他用户无法穿越目录，实际暴露受限；但 spec R1「Sensitive paths SHALL be restricted to the current user」对这些文件未逐文件满足，属 iteration-1 CRITICAL 的残余边缘。",
+      "location": "crates/grain-server/src/token.rs:61-75,129-135；crates/grain-core/src/platform/mod.rs:112-165；spec local-daemon §R1；docs/architecture.md:1343",
+      "recommendation": "启动时对既有 token 与 daemon.lock 调用 verify_private 并 fail-closed（E_IO）；set_private_perms 改为用 SetNamedSecurityInfoW 重建 DACL（只保留 user/SYSTEM/Administrators，移除全部显式外来 ACE）后再 verify；补 Windows 单测。"
+    },
+    {
+      "issue": "`grain doctor --fix-acl`（含 CLI bootstrap）无法清除显式外来 ACE，检测到的 E_IO 无法用它建议的命令修复：E_IO 消息提示「可用 grain doctor --fix-acl 修复」，但 local_acl_repair（commands/mod.rs:400-433）与 daemon doctor 修复都走 ensure_private_dir/set_private_perms → icacls `/inheritance:r /grant:r`，对显式 `BUILTIN\\Users:(RX)` 无效。实测 Case B（宽 `.grain`+宽 authority，显式 ACE）：daemon start exit 3 + E_IO；接着 `grain --data-dir <tmp> doctor check --fix-acl --json` exit 3，仍重复同一 E_IO（bootstrap 修复后 daemon 仍拒绝启动），用户陷入「提示用 fix-acl、fix-acl 修不好」的伪死锁。继承型宽 ACL（真实 legacy 场景）可被自动修复（Case E：CLI start 直接成功，ACL 收紧为仅当前用户）。",
+      "location": "crates/grain-cli/src/commands/mod.rs:372-433；crates/grain-core/src/platform/mod.rs:207-228,285-338（icacls 实现）；探针 Case B/B2",
+      "recommendation": "修复路径改为用 SetNamedSecurityInfoW 创建只含白名单 ACE 的新 DACL（或 icacls /reset 后重设 + 清除显式 ACE），修复后再 verify_private 复核；补 e2e：显式宽 ACL → doctor --fix-acl → daemon start 成功（覆盖当前无法修复的场景）。"
+    },
+    {
+      "issue": "Linux IPC 路径仍零自动化覆盖：grain-server 全部 e2e 仍强制 ipc.mode=http（e2e_tests.rs:49-53），Linux AF_UNIX 分支（bind、0600、SO_PEERCRED 同 uid、路径过长/残留 socket：ipc.rs:141-203,297-322）在 Windows 与 Linux 测试中都不会执行；tasks.md 2.6/6.4 的双平台 IPC 证据仍缺。",
+      "location": "crates/grain-server/src/e2e_tests.rs:49-53；crates/grain-server/src/ipc.rs:141-203,297-322",
+      "recommendation": "增加 Linux-gated 用例（ipc.mode=auto/socket，断言 socket 0600、同 uid 可连、崩溃残留 socket 清理后重建成功），纳入 Linux CI，并与 tasks 2.6 的双平台证据一起记录。"
+    },
+    {
+      "issue": "`submit_maintenance` 仍绕过启动维护门：writer.rs:121-135 只检查 rejecting，不检查 daemon 级 maintenance；daemon 启动时 writer.begin_maintenance()（daemon.rs:168）后 IPC/HTTP 任务在 startup_reconcile 之前就开始服务（daemon.rs:295-349），index.rebuild 可在 /health 已 ready 但对账未完成时被接受，在 writer 线程与主线程 startup_reconcile 并发操作同一 Engine/索引；退出早期同样有窗口（rejecting 在 writer.shutdown 才置位）。",
+      "location": "crates/grain-server/src/writer.rs:121-135；crates/grain-server/src/daemon.rs:168,295-349；crates/grain-server/src/ipc.rs:548-556",
+      "recommendation": "submit_maintenance 同样检查 daemon maintenance/rejecting 并快速 E_BUSY；或 /health ready 前置放 IPC 写/维护方法；补启动窗口回归测试。"
+    }
+  ],
+  "suggestions": [
+    {
+      "issue": "token 仍在「第一次成功启动」之前写入：daemon.rs:155-157 在取得锁后立即 load_or_create，若后续端口绑定等失败，`.grain/token` 已留在磁盘（architecture §4.6:269 表述为第一次成功启动时生成）。",
+      "location": "crates/grain-server/src/daemon.rs:155-157；crates/grain-server/src/token.rs:61-75",
+      "recommendation": "把 token 生成推迟到监听绑定成功之后，或在启动失败清理中删除本次新建 token；补断言（现有 port-occupied e2e 注释提到但未断言）。"
+    },
+    {
+      "issue": "atomic_write 临时文件权限窗口：platform/mod.rs:630-650 先以默认权限 create_new 临时文件，写完才 rename + set_private_perms（token.rs:129-135）；Windows 下 token 临时文件位于已验证私有的 `.grain` 中会继承用户 ACE，风险已降低；Unix 仍受 umask 影响（临时文件可能短暂 0644）。",
+      "location": "crates/grain-core/src/platform/mod.rs:630-650；crates/grain-server/src/token.rs:129-135",
+      "recommendation": "敏感文件写入使用 0600 创建的临时文件（Windows 先对临时文件应用受限 DACL 再替换），或在 rename 前收紧临时文件。"
+    },
+    {
+      "issue": "陈旧 .grain/ipc.json 仍可能导致 CLI 握手挂起：ipc_client.rs 对 TCP 回退只设写超时，authenticate/read_response 无读超时（ipc_client.rs:194-204,237-291），若崩溃残留端口被无关监听者复用，读首行可能无限阻塞；本轮未复测该边缘。",
+      "location": "crates/grain-core/src/ipc_client.rs:194-204,237-291",
+      "recommendation": "握手/鉴权阶段设置短读超时，成功后再清除；连接前校验 ipc.json.pid 存活。"
+    },
+    {
+      "issue": "日志脱敏仍会吞掉 Bearer 后的中文括号与原因文案：logging.rs:274-297 的 redact_prefixed_values 到空白/逗号/引号为止整体替换，中文日志出现「（bearer <redacted>」并截断括号。",
+      "location": "crates/grain-server/src/logging.rs:274-297",
+      "recommendation": "只对长度/字符集像 token 的值脱敏，遇到中文/全角标点即停止吸收。"
+    },
+    {
+      "issue": "退出排水仍缺真实排队写测试：5s 预算已收敛（daemon.rs:394-419 合计 ≤4s），但「stop 到达时业务写已入队」的 daemon 级测试与 shutdown.drain_timeout 触发路径仍未覆盖（现仅 writer probe 单测 writer.rs:518-545）。",
+      "location": "crates/grain-server/src/daemon.rs:404-409；crates/grain-server/src/writer.rs:518-545",
+      "recommendation": "加慢速 writer 测试 hook 与真实 daemon 排队写+stop e2e，验证排水与超时记录。"
+    },
+    {
+      "issue": "verify_windows_dacl 只把 ACCESS_ALLOWED_ACE_TYPE 视为允许 ACE 并逐个拒绝非白名单 trustee，其他 ACE 类型直接 continue（platform/mod.rs:588-607）；ACCESS_ALLOWED_OBJECT_ACE / callback 等允许型 ACE 若出现在文件 DACL 中会被忽略，理论上可能让「无法完全确认」的 DACL 通过。",
+      "location": "crates/grain-core/src/platform/mod.rs:588-607",
+      "recommendation": "对未知/对象/回调类允许 ACE 采取 fail-closed（E_IO acl_verify）或显式解析 ACCESS_ALLOWED_OBJECT_ACE；补单测（可通过 Win32 API 手工构造验证）。"
+    }
+  ],
+  "tests_run": [
+    {
+      "command": "cargo test -p grain-core platform:: -- --test-threads=1",
+      "result": "pass",
+      "detail": "18 passed; 0 failed; 240 filtered out; 5.99s。含新增 Windows DACL 用例：windows_verify_private_rejects_broad_dacl / rejects_null_dacl / rejects_inherited_broad_acl / accepts_hardened_paths / acquire_lock_restricts_lock_file_permissions，及 held-handle/ReplaceFileW/fsync 等既有用例。"
+    },
+    {
+      "command": "cargo test -p grain-server -- --test-threads=1",
+      "result": "pass",
+      "detail": "50 passed; 0 failed; 2 ignored（daemon_child/stdio_child 子进程 harness）；35.24s。含 http 新增 stopping_mcp_rejects_missing_and_invalid_tokens_with_401 / stopping_mcp_returns_503_for_authenticated_request / version_gate_runs_after_auth_when_not_stopping，以及 daemon/ipc/token/writer e2e。"
+    },
+    {
+      "command": "cargo test -p grain-core ipc_client:: -- --test-threads=1",
+      "result": "pass",
+      "detail": "7 passed; 0 failed; 251 filtered out; 9.20s（期间另一 verifier 的 50k bench 在跑，耗时高于常态）。"
+    },
+    {
+      "command": "cargo test -p grain --test e2e_acceptance daemon_lifecycle -- --test-threads=1 --nocapture",
+      "result": "pass",
+      "detail": "1 passed；E2E_CASE daemon_lifecycle_start_health_record_stop pass 27912ms（pid=43388，stop 后 pid=null、进程退出、可再次启动）。"
+    },
+    {
+      "command": "cargo test -p grain --test e2e_acceptance crash_recovery_restart_and_second_instance_lock -- --test-threads=1 --nocapture",
+      "result": "pass",
+      "detail": "1 passed；E2E_CASE pass 16129ms（kill pid=21376 → restart pid=49320，2 篇笔记一致；第二实例 E_LOCKED=49320）。"
+    },
+    {
+      "command": "手工探针（真实 target/debug/grain.exe，临时目录 .buildtmp\\verify2-daemon，临时 settings 指定空闲端口）",
+      "result": "pass_with_issues",
+      "detail": "Case A：直连 daemon + 宽 `.grain` → exit 3 + E_IO（SID S-1-5-32-545 + fix-acl 提示）。Case B：显式宽 authority+token 经 CLI start → exit 3 + E_IO；B2：doctor check --fix-acl 对显式 ACE 无法修复（exit 3，仍 E_IO）。Case C：缺失数据根 → 自动创建根+.grain（仅当前用户），无 notes/secrets，写 settings 后启动 ready。Case D：显式宽 `.grain` → fail-closed E_IO。Case E：继承型 legacy 宽 `.grain`/authority → CLI start 自动收紧并成功，doctor --fix-acl exit 0（fixed 列表），/health ready、daemon.json 正常、E_LOCKED+pid、token 64 hex、stop 后 pid 缺失/进程退出/ipc.json 删除。Case F2/G：预置显式宽 ACL 的 daemon.lock/token → daemon 仍启动且文件 ACL 未变（残余 W4/W5）。期间另一 verifier 的 `grain bench --docs 50000` 占负载，启动延迟一度 20–30s（环境因素，非产品缺陷），相应探针用更长超时复测；临时目录已删除，无遗留 grain 进程。"
+    }
+  ],
+  "task_evidence": [
+    {
+      "task": "2.4 跨进程单实例锁（Windows share-mode/LockFileEx、Linux flock；并发启动恰好一个成功、另一个 E_LOCKED 且能读到 pid）",
+      "status": "evidenced_on_windows",
+      "evidence": "grain-server e2e second_instance_is_locked_with_pid、crashed_daemon_lock_is_released_for_next_start；grain e2e_acceptance crash_recovery_restart_and_second_instance_lock（本轮 pass 16.13s）；手工探针 E_LOCKED+pid、stop 清理。",
+      "note": "Linux flock 分支未在本会话运行；跨会话未测。"
+    },
+    {
+      "task": "2.5 daemon.json 字段 + 陈旧锁/socket 残留清理（崩溃后下次启动可恢复且不误杀活实例）",
+      "status": "partial",
+      "evidence": "daemon.json 字段/pid/port/protocolVersion/state 有真实 e2e+acceptance+探针；崩溃残留 daemon.lock/daemon.json/ipc.json 后重启成功（e2e+acceptance）；本轮新增：数据根目录首次创建、daemon.lock 写后收紧、CLI 预建 .grain 受限。",
+      "note": "Linux 陈旧 socket 删除路径（ipc.rs:159-175）仍无运行证据。"
+    },
+    {
+      "task": "2.6 Windows/Linux 双平台单实例测试（两进程并发、残留锁、RDP/跨会话模拟）",
+      "status": "not_evidenced",
+      "evidence": "测试是平台通用代码但本会话只实测 Windows；Linux 未跑；无 RDP/跨会话模拟。",
+      "note": "建议 Linux CI 复跑并补跨会话验证。"
+    },
+    {
+      "task": "6.1 writer 队列与单 writer 线程（并发写无交错、读延迟可控）",
+      "status": "partial",
+      "evidence": "writer 串行/维护门/排水单测 pass；真实 daemon settings.set 经 writer pass。",
+      "note": "无真实 daemon 高并发写压测/读延迟测量。"
+    },
+    {
+      "task": "6.2 维护门/写锁（重建/恢复/长任务期间写 E_BUSY、读可用；重建期间并发写测试）",
+      "status": "not_evidenced",
+      "evidence": "仅 writer probe 单测；无真实 rebuild 期间并发写/读的 daemon 测试（WARNING W2）；submit_maintenance 绕过启动维护门（WARNING W7）。",
+      "note": "需补 daemon 级 E_BUSY+读可用+health 用例。"
+    },
+    {
+      "task": "6.3 启动/退出顺序（ready/indexReady 分离、drain、5s 超时记录），启动超时与排队写停止测试",
+      "status": "partial",
+      "evidence": "ready/indexReady 分离与干净退出有真实 e2e/acceptance；5s 预算已收敛（HTTP 2s→500ms）；startTimeout 单测+CLI 失败探针。",
+      "note": "仍缺真实排队写的 drain 测试与 shutdown.drain_timeout 触发测试（SUGGESTION S5）。"
+    },
+    {
+      "task": "6.4 本机 IPC（Linux AF_UNIX 对端身份、Windows AF_UNIX/回退）、line-delimited JSON-RPC、未知方法 E_UNSUPPORTED、畸形输入 E_INVALID",
+      "status": "partial",
+      "evidence": "Windows TCP+token 实测通过；未知方法 E_UNSUPPORTED、畸形行 E_INVALID、连接不崩有 e2e；32 MiB 行上限有单测。",
+      "note": "Windows AF_UNIX 未实现（W1）；Linux AF_UNIX/SO_PEERCRED 无测试（W6）。"
+    },
+    {
+      "task": "6.5 HTTP /health 与 /mcp（仅 127.0.0.1、Bearer、token 文件权限、rotate-token；未授权 401、轮换后旧 token 失效）",
+      "status": "evidenced",
+      "evidence": "grain-server e2e 401/轮换（820-856）pass；新增停止期 401/503 单测 pass；/health 字段、token 64 hex 与正常路径 token/daemon.lock ACL 由探针确认。",
+      "note": "既有 token/daemon.lock 被外部改为显式宽 ACL 时加载路径不校验（W4）。"
+    },
+    {
+      "task": "6.11 HTTP/stdio 产品级 e2e（真实 daemon、真实子进程、错误/零命中/鉴权；两传输一致）",
+      "status": "evidenced",
+      "evidence": "grain-server e2e stdio_proxy_round_trips_ndjson_and_exits_zero、http_mcp_auth_version_gate_and_tool_errors、mcp_body_limit 均 pass；iteration-1 acceptance stdio_proxy_mirrors_http_and_exits_zero 曾 pass（本轮未重跑，代码无相关变更）。",
+      "note": "HTTP/stdio 一致性由 acceptance 用例覆盖。"
+    },
+    {
+      "task": "8.2 Linux 原生（ext4）cargo test --workspace + CLI/MCP/daemon 冒烟",
+      "status": "not_evidenced",
+      "evidence": "本会话为 Windows 主机，未在 Linux/WSL 运行任何 cargo 命令。",
+      "note": "需 Linux 执行者补跑并记录。"
+    },
+    {
+      "task": "8.8 P0 额外验证：Windows ACL/长路径/单实例、rmcp stdio/HTTP 产品级 e2e、Tantivy 增量 commit p95；未闭环项标 ⚠️",
+      "status": "partial",
+      "evidence": "Windows 单实例+ACL 主链路已实测通过（fail-closed E_IO、继承型 legacy 自动修复、根目录创建、CLI bootstrap）；rmcp stdio/HTTP 产品级 e2e 有真实通过证据；残余：显式 ACE 的 fix-acl 无效、既有 token/daemon.lock 加载不校验（W4/W5）。",
+      "note": "长路径/ACL 修复真实用户目录、commit p95 本会话未测；按 8.8 上述残余应继续标 ⚠️。"
+    }
+  ],
+  "unverifiable": [
+    {
+      "item": "Linux 原生实现：flock 单实例、AF_UNIX socket 0600 + SO_PEERCRED、陈旧 socket 清理、ext4 数据目录、Linux 下 cargo test/e2e",
+      "reason": "本会话环境为 Windows 11 主机（工具链 x86_64-pc-windows-gnu）；WSL 存在但未在 Linux 运行 cargo/daemon；相关代码仅静态核对（platform/mod.rs:53-61、ipc.rs:141-203,297-322）。"
+    },
+    {
+      "item": "跨会话（RDP/服务会话）单实例与 holder pid 可见性",
+      "reason": "无第二个 Windows 会话可用；依据 LockFileEx 系统级字节范围锁的 OS 语义推断，未实测。"
+    },
+    {
+      "item": "启动时必须重建 50k 索引/完成 recovery 的 120s 等待行为（Scenario Start with long recovery、验收 26）",
+      "reason": "本会话未构造 50k 数据目录触发长重建；仅有 startTimeout 单元/CLI 失败路径证据。"
+    },
+    {
+      "item": "32 MiB IPC 行上限端到端（含 8 MiB 正文 JSON 转义膨胀）",
+      "reason": "只有 read_line_limited 单测（16/64 字节阈值）与客户端上限检查；未构造 32 MiB 级真实 IPC 请求（成本高，8 MiB 往返在 acceptance/mcp 侧覆盖）。"
+    },
+    {
+      "item": "Windows 用户主目录默认数据目录的真实 ACL、长路径与 `doctor --fix-acl` 对真实用户目录的修复",
+      "reason": "为不触碰真实用户数据，探针只在 .buildtmp 临时数据目录进行；未对用户默认目录复测（这也是 W4/W5 修复回归测试应覆盖的场景）。"
+    },
+    {
+      "item": "ACCESS_ALLOWED_OBJECT_ACE / callback 类允许 ACE 的 DACL 行为",
+      "reason": "未在运行时构造对象/回调 ACE；仅静态审查发现其会被 verify_windows_dacl 忽略（SUGGESTION S6）。"
+    }
+  ]
+}

@@ -1,0 +1,44 @@
+# 文档索引（渐进式阅读）
+
+本仓库的文档**不是平铺的**：从 5 分钟概览开始，按任务逐层深入；需要细节时再打开完整章节或证据。
+
+## 阅读层级
+
+| 层级 | 文档 | 时长 | 适合 |
+|---|---|---|---|
+| **L0** | [../README.md](../README.md) → 本页 | 2 分钟 | 所有人，先知道项目是什么、文档在哪 |
+| **L1** | [00-overview.md](00-overview.md) | 5–10 分钟 | 了解定位、架构轮廓、当前状态与关键限制 |
+| **L2** | [architecture.md](architecture.md) | 按需（§编号跳读） | 实现者、评审者、维护者；完整设计事实源 |
+| **L3** | [feasibility-report.md](feasibility-report.md)、[dual-platform-report.md](dual-platform-report.md)、[preflight-report.md](preflight-report.md) | 按需 | 想知道“能不能落地 / 哪些做不到 / 已验什么” |
+| **L4** | `../preflight/`（代码 + JSON/Markdown 证据） | 按需 | 复跑验证、查原始证据；不是产品代码 |
+
+## 按任务选读
+
+| 任务 | 先读 | 再读 |
+|---|---|---|
+| 了解项目价值/边界 | 本页 → `00-overview.md` | `architecture.md` §1–2 |
+| 实现某个模块 | `architecture.md` 对应章节 + `../AGENTS.md` | 相关报告、`../preflight/` 对应验证 |
+| 评审契约/安全 | `architecture.md` §5–8 | `feasibility-report.md` §4/§6 |
+| 评估落地风险 | `feasibility-report.md` | `dual-platform-report.md`、`preflight-report.md` |
+| 跑验证/复核数字 | `preflight-report.md` | `../preflight/results/`、`../preflight/bench/`、`../preflight/mcp-e2e/` |
+| 了解“不能承诺什么” | `feasibility-report.md` §6 | `dual-platform-report.md` §6、`architecture.md` §14 |
+
+## 文档清单
+
+| 文件 | 内容 | 权威性 |
+|---|---|---|
+| `architecture.md` | Grain 完整架构设计 v2.1：范围、存储、流程、接口、安全、性能、可靠性、测试、风险、附录 A–E | **唯一设计事实源** |
+| `feasibility-report.md` | 外部事实核查、研究证据复核、问题清单、不可达项、P0 验证计划 | 评估记录（非事实源） |
+| `dual-platform-report.md` | Windows 11 / Linux x64 能力矩阵、现场探针、双平台验收/CI 矩阵 | 评估记录（非事实源） |
+| `preflight-report.md` | P0 前置验证执行报告：Go/No-Go #1/#2、工具链、双平台探针、结论与下一步 | 验证记录（非事实源） |
+| `p0-acceptance-report.md` | P0 本体验收报告：验收编号 → 测试/命令/结果/证据路径 | 验证记录（非事实源） |
+| `00-overview.md` | 5–10 分钟项目概览 | 导读（细节以 architecture 为准） |
+
+## 约定
+
+- **文档优先级**：用户指令 > `../AGENTS.md` > `architecture.md` > 其余报告；报告与架构冲突时以架构为准并修正。
+- **证据等级**：报告必须区分 ✅ 已验证（有运行证据）/ 📄 报告文字 / 🧮 推算 / ❌ 未验证；原型 schema 的数字不能当设计 schema 的实测。
+- **渐进式**：新增文档先登记到本页；根目录放 `AGENTS.md`、`README.md`、`docs/`（文档）、`openspec/`（变更管理）与 `preflight/`（验证工程）；文档在 `docs/` 下，可复跑代码与原始证据在 `preflight/`。
+- **变更管理**：功能/契约变更走 OpenSpec（`openspec/config.yaml` 的 context/rules/operations 已按本目录约束配置）；提案/规格/设计/任务必须与 `architecture.md` 对齐。
+- **路径迁移**：旧文件名 → 新位置：`ARCHITECTURE.md` → `docs/architecture.md`；`FEASIBILITY_REPORT.md` → `docs/feasibility-report.md`；`DUAL_PLATFORM_REPORT.md` → `docs/dual-platform-report.md`；`PREFLIGHT_REPORT.md` → `docs/preflight-report.md`；`preflight/` 仍在根目录（验证工程，不是文档）。
+- 跨文档引用用相对路径；改文档契约后同步更新本索引与 `../AGENTS.md` 的入口。

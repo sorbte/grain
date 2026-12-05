@@ -1,0 +1,70 @@
+# search-index Specification
+
+## Purpose
+
+Defines the observable contract for the Tantivy-backed search index: design schema, generation/rebuild, incremental consistency, query semantics, fallback completeness, list pagination, and the design-schema benchmark.
+
+## Requirements
+
+### Requirement: Index generation and rebuild
+The index SHALL be a rebuildable cache with generation directories and an atomic current pointer, using the design schema in `docs/architecture.md` §5.6. A rebuild MUST verify document count and MUST keep the previous generation usable on failure.
+#### Scenario: Initial build
+- **WHEN** no usable index generation exists and the daemon starts
+- **THEN** it builds a generation from authoritative notes and only then reports `indexReady=true`
+
+#### Scenario: Failed rebuild
+- **WHEN** a rebuild fails partway
+- **THEN** the previous generation remains readable and the health state reports a rebuild failure; no partial generation becomes current
+
+### Requirement: Incremental index consistency
+Every content write, rename and delete MUST update the index document and the scan sidecar before the intent is cleared, or leave a recoverable pending state. The system MUST NOT leave stale or duplicate documents for a path after a successful operation. If index maintenance fails after file/authority commit, the operation MUST remain successful with `indexStale=true`, and recovery/doctor MUST be able to repair the affected path.
+
+#### Scenario: Write updates search
+- **WHEN** a note is created, updated, renamed or deleted and the operation succeeds
+- **THEN** a subsequent search reflects the new title/body/path and no longer returns the old path as a current note
+
+#### Scenario: Recover missing index entry
+- **WHEN** an intent proves the file/authority commit but the index entry is missing
+- **THEN** recovery restores the Tantivy document and scan-sidecar row for the path and clears the intent
+
+### Requirement: Query construction and filters
+Queries SHALL be built only from normalized tokens and MUST NOT pass user input to a query parser. CJK SHALL use overlapping bigrams with phrase semantics, and a single bigram MUST use a term query. ASCII identifiers SHALL support whole-token, camelCase and separator forms; `project` SHALL be exact and `tags` any-match; limits SHALL reject with `E_INVALID`.
+#### Scenario: Two-character CJK query
+- **WHEN** a client searches for a two-character CJK term such as `连接`
+- **THEN** the query is executed as a single-term query, returns matching notes without panicking, and becomes a phrase only when the normalized query has at least two tokens
+
+#### Scenario: Identifier query
+- **WHEN** a client searches for `kb_store` or `HTTP/2`
+- **THEN** the separator-split terms are matched in order via a phrase query and do not require an impossible whole-token field value
+
+### Requirement: Honest result completeness and fallback
+Zero-hit responses MUST NOT claim the knowledge is absent unless the index is not stale and fallback completed. `E_NOT_FOUND` SHALL carry `no_results`, `index_stale`, `fallback_skipped` or `fallback_truncated`, and results SHALL report `indexStale`, `substringScan` and main-path-only `totalHits`.
+#### Scenario: Truly absent knowledge
+- **WHEN** a query returns no hits, the index is not stale, and the fallback completed over the permitted scope
+- **THEN** the result is `E_NOT_FOUND` with `reason=no_results` and the fixed "知识库没有" wording
+
+#### Scenario: Stale or disabled fallback
+- **WHEN** the index is stale, the fallback was skipped by scale/configuration, or the fallback budget was truncated
+- **THEN** the result uses the corresponding reason and says retrieval may be incomplete; it MUST NOT claim the knowledge is absent
+
+### Requirement: List pagination and filters
+`notes list` and `kb_list` MUST return notes sorted by path ascending with `limit` default 100/max 1000, `offset` default 0, `total`, and `indexStale`. Filters MUST be `project` exact and `tags` any-match. When the index is unavailable, the system MUST fall back to authoritative object metadata page-by-page and still return a correct page and `indexStale=true`; when the index is corrupt, list/search MUST return `E_IO` rather than partial results presented as complete.
+
+#### Scenario: Pagination
+- **WHEN** a client requests page 2 of 100 with offset 100
+- **THEN** the response contains the next 100 paths in path order and the total count
+
+#### Scenario: Index unavailable fallback
+- **WHEN** the index cannot be used for a list request
+- **THEN** the page is served from authoritative objects and is marked `indexStale=true`
+
+### Requirement: Design-schema benchmark
+The system SHALL provide `grain bench` with a deterministic synthetic corpus and temporary data directory, measuring at least 2k/10k/50k document builds, index bytes, query p50/p95, segment count and process RSS. The benchmark MUST use the §5.6 design schema and MUST state its measurement conditions; budget comparisons MUST follow §9.1's pre-declared targets and calibration policy. Prototype-schema results (for example 0.358×) MUST NOT be accepted as the design-schema result.
+
+#### Scenario: Baseline run
+- **WHEN** `grain bench --docs 50000` is executed
+- **THEN** it produces a JSON/markdown report with build, index, query, segment and RSS metrics and exits successfully
+
+#### Scenario: Budget comparison
+- **WHEN** a benchmark result exceeds a §9.1 target
+- **THEN** the result is reported against the measured baseline and the calibration policy; it is not silently relabeled as passing

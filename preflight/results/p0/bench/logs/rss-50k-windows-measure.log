@@ -1,0 +1,6 @@
+[10:45:07] previous run backed up to E:\M\Rust\grain\preflight\results\p0\bench\logs\rss-50k-windows.previous-run.json (status=failed, generatedAt=12/05/2026 10:35:14)
+[10:45:15] corpus: 50000 notes, 30610257 bytes (reused, not regenerated)
+[10:45:15] data dir: E:\M\Rust\grain\.buildtmp\rss-50k-windows
+[10:45:15] settings: E:\M\Rust\grain\.buildtmp\rss-50k-windows\.grain\settings.json (daemon.port=54679, startTimeoutSeconds=300)
+[10:45:15] starting daemon on existing 50k index...
+[10:50:17] daemon start exit=3 elapsed=302095ms: 正在启动 daemon… / 错误 [E_IO]: daemon 未能在 300 秒内就绪：等待 daemon 就绪超时（300 秒，最后状态：degraded）；请运行 grain daemon logs 查看日志，或调大 daemon.startTimeoutSeconds；可运行 `grain daemon logs` 查看日志（E:\M\Rust\grain\.buildtmp\rss-50k-windows\.grain\daemon.log） / 最近 daemon 日志： /   2026-12-05T02:45:19.577Z INFO pid=27268 IPC 回退通道 127.0.0.1:61544（bearer <redacted> /   2026-12-05T02:45:19.577Z INFO pid=27268 监听就绪：HTTP 127.0.0.1:54679，IPC 模式 http /   2026-12-05T02:45:19.606Z INFO pid=27268 daemon.json 已更新 pid=Some(27268) state=degraded port=54679 /   2026-12-05T02:45:19.606Z WARN pid=27268 daemon 以降级状态启动：health.state=degraded，ready=false，写操作 E_BUSY /   2026-12-05T02:45:19.606Z WARN pid=27268 降级模式下跳过启动对账与文件监听

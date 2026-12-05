@@ -1,0 +1,204 @@
+//! Shared constants that form the stable Grain contract.
+//!
+//! Values are taken from `docs/architecture.md` §5, §7, §8.6 and appendix A.
+//! Changing any of these is a contract change and must go through the
+//! architecture document and the matching capability spec first.
+
+/// Only MCP protocol revision served by Grain (stateless, no `initialize`).
+pub const PROTOCOL_VERSION: &str = "2026-07-28";
+
+/// Data-directory format version stored in `authority.db.meta.format_version`.
+pub const FORMAT_VERSION: u32 = 1;
+
+/// Authority database schema version (`authority.db.meta.schema_version`).
+pub const AUTHORITY_SCHEMA_VERSION: u32 = 1;
+
+/// Index sidecar (`meta.db`) format version.
+pub const INDEX_META_FORMAT_VERSION: u32 = 1;
+
+/// Binary / crate version, injected by Cargo.
+pub const VERSION: &str = env!("CARGO_PKG_VERSION");
+
+/// Default HTTP port bound on 127.0.0.1 only.
+pub const DEFAULT_PORT: u16 = 47821;
+
+/// Default data-directory name below the user profile on Windows.
+pub const DEFAULT_DATA_DIR_NAME_WINDOWS: &str = "Grain";
+/// Default data-directory name below `$HOME` on Linux.
+pub const DEFAULT_DATA_DIR_NAME_LINUX: &str = "Grain";
+
+/// Required fields for a note.
+pub const NOTE_REQUIRED_FIELDS: [&str; 3] = ["title", "project", "keywords"];
+
+/// Fixed frontmatter field order used when serializing.
+pub const FRONTMATTER_FIELD_ORDER: [&str; 7] = [
+    "title", "project", "type", "tags", "keywords", "created", "updated",
+];
+
+/// Maximum body size accepted by every write surface: 8 MiB.
+pub const MAX_BODY_BYTES: usize = 8 * 1024 * 1024;
+
+/// Maximum title length in characters.
+pub const MAX_TITLE_CHARS: usize = 200;
+
+/// Maximum number of tags and of keywords.
+pub const MAX_LIST_ITEMS: usize = 32;
+
+/// Maximum length of a single tag / keyword in characters.
+pub const MAX_LIST_ITEM_CHARS: usize = 200;
+
+/// Maximum query length in characters.
+pub const MAX_QUERY_CHARS: usize = 1024;
+
+/// Default / maximum number of search hits.
+pub const SEARCH_LIMIT_DEFAULT: usize = 20;
+pub const SEARCH_LIMIT_MAX: usize = 100;
+
+/// Default / maximum page size for list commands.
+pub const LIST_LIMIT_DEFAULT: usize = 100;
+pub const LIST_LIMIT_MAX: usize = 1000;
+
+/// Default maximum number of query tokens (`search.maxQueryTerms`).
+pub const MAX_QUERY_TERMS: usize = 64;
+
+/// IPC line limit: one JSON object per line, at most 32 MiB.
+pub const IPC_LINE_MAX_BYTES: usize = 32 * 1024 * 1024;
+
+/// MCP request body limit default: 20 MiB.
+pub const MCP_BODY_MAX_BYTES: usize = 20 * 1024 * 1024;
+
+/// MCP request body limit minimum / maximum (appendix A).
+pub const MCP_BODY_MIN_BYTES: usize = 16 * 1024 * 1024;
+pub const MCP_BODY_MAX_BYTES_ALLOWED: usize = 64 * 1024 * 1024;
+
+/// P0 MCP tool surface, exactly these eight tools (§7.2).
+pub const KB_TOOLS: [&str; 8] = [
+    "kb_search",
+    "kb_get",
+    "kb_list",
+    "kb_store",
+    "kb_update",
+    "kb_delete",
+    "kb_rename",
+    "kb_man",
+];
+
+/// Tools that must NOT be exposed in P0.
+pub const FORBIDDEN_P0_TOOLS: [&str; 4] =
+    ["secret_list", "secret_get", "staging_list", "kb_status"];
+
+/// Default HTTP token length: 32 random bytes => 64 hex characters.
+pub const TOKEN_BYTES: usize = 32;
+
+/// Drift evidence directory name below `.grain/`.
+pub const DRIFT_DIR_NAME: &str = "drift";
+
+/// Content object storage directory name below `.grain/authority/`.
+pub const OBJECTS_DIR_NAME: &str = "objects";
+
+/// `authority.db` file name.
+pub const AUTHORITY_DB_NAME: &str = "authority.db";
+
+/// `meta.db` file name inside each index generation.
+pub const INDEX_META_DB_NAME: &str = "meta.db";
+
+/// `health.json` file name inside each index generation.
+pub const INDEX_HEALTH_NAME: &str = "health.json";
+
+/// Current-generation pointer file name below `.grain/index/`.
+pub const INDEX_CURRENT_NAME: &str = "current";
+
+/// `daemon.json` file name below `.grain/`.
+pub const DAEMON_JSON_NAME: &str = "daemon.json";
+
+/// `daemon.lock` file name below `.grain/`.
+pub const DAEMON_LOCK_NAME: &str = "daemon.lock";
+
+/// `token` file name below `.grain/`.
+pub const TOKEN_FILE_NAME: &str = "token";
+
+/// `settings.json` file name below `.grain/`.
+pub const SETTINGS_FILE_NAME: &str = "settings.json";
+
+/// `daemon.log` file name below `.grain/`.
+pub const DAEMON_LOG_NAME: &str = "daemon.log";
+
+/// `notes/` directory name in the data directory.
+pub const NOTES_DIR_NAME: &str = "notes";
+
+/// `secrets/` directory name in the data directory.
+pub const SECRETS_DIR_NAME: &str = "secrets";
+
+/// `.grain/` directory name in the data directory.
+pub const GRAIN_DIR_NAME: &str = ".grain";
+
+/// Filesystem-safe maximum filename length in bytes (slug target).
+pub const MAX_SLUG_BYTES: usize = 120;
+
+/// Maximum number of `-N` suffix attempts before `E_CONFLICT`.
+pub const MAX_SLUG_SUFFIX: u32 = 999;
+
+/// Fixed `notes_scan` fallback budget defaults (appendix A).
+pub const SUBSTRING_BUDGET_MS_DEFAULT: u64 = 150;
+pub const SUBSTRING_ALWAYS_BUDGET_MS_DEFAULT: u64 = 600;
+pub const SUBSTRING_AUTO_MAX_DOCS_DEFAULT: u64 = 15_000;
+
+/// Default index `maxSegments` before maintenance merges.
+pub const INDEX_MAX_SEGMENTS_DEFAULT: u64 = 8;
+
+/// Default daemon startup timeout in seconds.
+pub const DAEMON_START_TIMEOUT_SECONDS: u64 = 120;
+
+/// Graceful shutdown budget (seconds) from §4.3.
+pub const SHUTDOWN_BUDGET_SECONDS: u64 = 5;
+
+/// Bounded filesystem retry count (Windows sharing violations).
+pub const FS_RETRY_ATTEMPTS: u32 = 5;
+pub const FS_RETRY_MIN_MS: u64 = 50;
+pub const FS_RETRY_MAX_MS: u64 = 1000;
+
+/// `notes_scan` sidecar sample cap kept in `health.json`.
+pub const HEALTH_SAMPLE_CAP: usize = 1000;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn protocol_version_is_the_stateless_revision() {
+        assert_eq!(PROTOCOL_VERSION, "2026-07-28");
+    }
+
+    #[test]
+    fn p0_tool_surface_is_exactly_eight() {
+        assert_eq!(KB_TOOLS.len(), 8);
+        for name in KB_TOOLS {
+            assert!(name.starts_with("kb_"));
+        }
+        for forbidden in FORBIDDEN_P0_TOOLS {
+            assert!(!KB_TOOLS.contains(&forbidden));
+        }
+    }
+
+    #[test]
+    fn limits_match_architecture() {
+        assert_eq!(MAX_BODY_BYTES, 8 * 1024 * 1024);
+        assert_eq!(MAX_TITLE_CHARS, 200);
+        assert_eq!(MAX_LIST_ITEMS, 32);
+        assert_eq!(MAX_LIST_ITEM_CHARS, 200);
+        assert_eq!(IPC_LINE_MAX_BYTES, 32 * 1024 * 1024);
+        assert_eq!(MCP_BODY_MAX_BYTES, 20 * 1024 * 1024);
+        assert_eq!(SEARCH_LIMIT_DEFAULT, 20);
+        assert_eq!(SEARCH_LIMIT_MAX, 100);
+        assert_eq!(LIST_LIMIT_DEFAULT, 100);
+        assert_eq!(LIST_LIMIT_MAX, 1000);
+    }
+
+    #[test]
+    fn frontmatter_order_is_fixed() {
+        assert_eq!(
+            FRONTMATTER_FIELD_ORDER,
+            ["title", "project", "type", "tags", "keywords", "created", "updated"]
+        );
+    }
+}

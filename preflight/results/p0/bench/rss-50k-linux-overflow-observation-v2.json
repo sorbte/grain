@@ -1,0 +1,168 @@
+{
+  "v": 2,
+  "kind": "diagnostic-watch-overflow-observation",
+  "label": "post-fix",
+  "platform": "linux-wsl2",
+  "status": "pass",
+  "purpose": "30 s quiescent observation after the Linux watcher/logging fix (watch CORE mask + Engine event sink -> rotating Logger): check that daemon RSS is flat, daemon.log* stays inside the rotation policy, and watch.overflow/reconcile.unregistered no longer flood.",
+  "dataDir": "/root/grain-rss-50k",
+  "generatedAt": "2026-12-05T11:49:33.088524+08:00",
+  "daemonPid": 146649,
+  "daemonStartElapsedMs": 154,
+  "binary": {
+    "path": "/root/grain-bench/target/release/grain",
+    "bytes": 18415992,
+    "timestamp": "2026-12-05 11:45:03.417892171 +0800"
+  },
+  "observations": [
+    {
+      "tSeconds": 5.0,
+      "at": "2026-12-05T11:49:02+08:00",
+      "vmRssKb": 84760,
+      "vmRssMb": 82.77,
+      "vmHwmKb": 84760,
+      "vmHwmMb": 82.77,
+      "vmPeakKb": 1162492,
+      "vmPeakMb": 1135.25,
+      "rssAnonKb": 74612,
+      "rssFileKb": 10148,
+      "daemonLog": {
+        "files": [
+          {
+            "name": "daemon.log",
+            "bytes": 1270
+          }
+        ],
+        "totalBytes": 1270,
+        "eventCounts": {
+          "recovery.completed": 1
+        },
+        "watchOverflowEvents": 0,
+        "reconcileUnregisteredEvents": 0
+      }
+    },
+    {
+      "tSeconds": 20.1,
+      "at": "2026-12-05T11:49:17+08:00",
+      "vmRssKb": 84776,
+      "vmRssMb": 82.79,
+      "vmHwmKb": 84776,
+      "vmHwmMb": 82.79,
+      "vmPeakKb": 1162492,
+      "vmPeakMb": 1135.25,
+      "rssAnonKb": 74628,
+      "rssFileKb": 10148,
+      "daemonLog": {
+        "files": [
+          {
+            "name": "daemon.log",
+            "bytes": 1270
+          }
+        ],
+        "totalBytes": 1270,
+        "eventCounts": {
+          "recovery.completed": 1
+        },
+        "watchOverflowEvents": 0,
+        "reconcileUnregisteredEvents": 0
+      }
+    },
+    {
+      "tSeconds": 35.0,
+      "at": "2026-12-05T11:49:32+08:00",
+      "vmRssKb": 84776,
+      "vmRssMb": 82.79,
+      "vmHwmKb": 84776,
+      "vmHwmMb": 82.79,
+      "vmPeakKb": 1162492,
+      "vmPeakMb": 1135.25,
+      "rssAnonKb": 74628,
+      "rssFileKb": 10148,
+      "daemonLog": {
+        "files": [
+          {
+            "name": "daemon.log",
+            "bytes": 1270
+          }
+        ],
+        "totalBytes": 1270,
+        "eventCounts": {
+          "recovery.completed": 1
+        },
+        "watchOverflowEvents": 0,
+        "reconcileUnregisteredEvents": 0
+      }
+    }
+  ],
+  "derived": {
+    "windowSeconds": 30.0,
+    "vmRssAtStartMb": 82.77,
+    "vmRssAtEndMb": 82.79,
+    "vmRssMinMb": 82.77,
+    "vmRssMaxMb": 82.79,
+    "vmRssGrowthKbPerSecond": 0.5,
+    "logTotalBytesAtStart": 1270,
+    "logTotalBytesAtEnd": 1270,
+    "watchOverflowEventsTotal": 0,
+    "reconcileUnregisteredEventsTotal": 0
+  },
+  "daemonLog": {
+    "files": [
+      {
+        "name": "daemon.log",
+        "bytes": 1270
+      }
+    ],
+    "totalBytes": 1270,
+    "eventCounts": {
+      "recovery.completed": 1
+    },
+    "watchOverflowEvents": 0,
+    "reconcileUnregisteredEvents": 0,
+    "maxBytesSetting": 10485760,
+    "keepFilesSetting": 5,
+    "largestFileWithinMaxSetting": true,
+    "eventFloodDetected": false,
+    "note": "daemon.log* cleared at observation start; measured after the daemon stopped"
+  },
+  "beforeAfter": {
+    "note": "pre-fix observation is the previous run's rss-50k-linux-overflow-observation.json; post-fix observation is this file",
+    "prefixObservation": {
+      "file": "rss-50k-linux-overflow-observation.json",
+      "vmRssGrowthKbPerSecond": 5792.2,
+      "vmRssAtStartMb": 110.66,
+      "vmRssAtEndMb": 223.79,
+      "samples": [
+        {
+          "tSeconds": 5,
+          "vmRssKb": 113316,
+          "logBytes": 1424,
+          "events": "      2 \"event\":\"watch.overflow\";      1 \"event\":\"recovery.completed\";"
+        },
+        {
+          "tSeconds": 15,
+          "vmRssKb": 172728,
+          "logBytes": 1809,
+          "events": "      7 \"event\":\"watch.overflow\";      1 \"event\":\"recovery.completed\";"
+        },
+        {
+          "tSeconds": 25,
+          "vmRssKb": 229160,
+          "logBytes": 2271,
+          "events": "     13 \"event\":\"watch.overflow\";      1 \"event\":\"recovery.completed\";"
+        }
+      ]
+    }
+  },
+  "checks": {
+    "rssNoGrowth": true,
+    "rssAtEndUnder80Mb": false,
+    "noWatchOverflow": true,
+    "daemonLogWithinRotationPolicy": true
+  },
+  "limitations": [
+    "30 s observation on a synthetic 50k corpus; not a 24 h soak.",
+    "WSL2 (4 vCPU), not native Linux; VmRSS includes mmap'd Tantivy index pages (§9.4).",
+    "daemon.log* was cleared at the start to isolate this observation window; the full-flow/restart rounds recorded their own daemonLog metrics before this script ran."
+  ]
+}

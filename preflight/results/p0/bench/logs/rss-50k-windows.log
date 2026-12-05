@@ -1,0 +1,35 @@
+[10:27:34] data dir: E:\M\Rust\grain\.buildtmp\rss-50k-windows
+[10:27:34] settings: E:\M\Rust\grain\.buildtmp\rss-50k-windows\.grain\settings.json (daemon.port=63361, startTimeoutSeconds=300)
+[10:27:34] generating 50000 notes (existing=0)...
+[10:28:54] corpus: 50000 notes, 30610257 bytes
+[10:28:54] starting daemon...
+[10:28:56] daemon start exit=0 elapsed=1953ms: 正在启动 daemon… / daemon 已就绪（http://127.0.0.1:63361/mcp） / pid: 36964 / port: 63361
+[10:28:56] daemon pid=36964 port=63361 state=ready
+[10:28:56] health: ready=True indexReady=True state=ready
+[10:28:56] startup reconcile status: initialized=False unindexed=0 indexReady=True state=ok elapsed=40ms
+[10:33:56] rebuild exit=3 attempts=1 wall=300027ms accepted=0 rows= serverDurationMs=
+[10:33:56] rebuild failed output tail: 正在重建索引（不阻塞读；未确认的外部修改会返回 E_CONFLICT，需要 --accept-external）… | 错误 [E_IO]: 读取本机 IPC 响应失败（daemon 可能已停止）：由于连接方在一段时间后没有正确答复或连接的主机没有反应，连接尝试失败。 (os error 10060) | 
+[10:35:00] index after rebuild: rows=50000 indexReady=True unindexed=0 segments=1 state=ok waited=63744ms
+[10:35:04] RSS post-rebuild steady: workingSetMedian=25.93MB privateMedian=16.75MB
+[10:35:04] running 20 notes search queries (2 x 10)...
+[10:35:04] queries: 20 runs, wall min/p50/max = 19.17/22.66/39.81 ms
+[10:35:08] RSS post-query steady: workingSetMedian=30.55MB privateMedian=23.97MB peakWorkingSet=105.27MB
+[10:35:13] daemon stop exit=0 processExited=True
+[10:35:15] wrote E:\M\Rust\grain\preflight\results\p0\bench\rss-50k-windows.json
+[10:59:02] data dir: E:\M\Rust\grain\.buildtmp\rss-50k-windows
+[10:59:02] settings: E:\M\Rust\grain\.buildtmp\rss-50k-windows\.grain\settings.json (daemon.port=56786, startTimeoutSeconds=300)
+[10:59:05] corpus: 50000 notes, 30610257 bytes
+[10:59:05] starting daemon...
+[10:59:08] daemon start exit=0 elapsed=2459ms: 正在启动 daemon… / daemon 已就绪（http://127.0.0.1:56786/mcp） / pid: 3708 / port: 56786
+[10:59:08] daemon pid=3708 port=56786 state=ready
+[10:59:08] health: ready=True indexReady=True state=ready
+[10:59:19] startup reconcile status: initialized=False unindexed=50000 indexReady=True state=ok elapsed=10980ms
+[10:59:19] rebuild attempt 1 started (pid 2340)
+[11:06:04] rebuild ok=True attempts=1 cliExit=0 cliWall=392106 ms daemonCompletion=392106 ms accepted=50000 rows=50000 serverDurationMs=391843
+[11:06:04] index after rebuild: rows=50000 indexReady=True unindexed=0 segments=1 state=ok
+[11:06:08] RSS post-rebuild steady: workingSetMedian=37.7MB privateMedian=30.16MB
+[11:06:08] running 20 notes search queries (2 x 10)...
+[11:06:08] queries: 20 runs, wall min/p50/max = 18.03/21.39/27.22 ms
+[11:06:12] RSS post-query steady: workingSetMedian=40.73MB privateMedian=31.79MB peakWorkingSet=109.39MB
+[11:06:17] daemon stop exit=0 processExited=True
+[11:06:19] wrote E:\M\Rust\grain\preflight\results\p0\bench\rss-50k-windows.json

@@ -1,0 +1,13 @@
+[package]
+name = "grain-bench"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+description = "Grain built-in deterministic benchmark (design-schema corpus, metrics, baseline compare)"
+
+[dependencies]
+grain-core.workspace = true
+serde.workspace = true
+serde_json.workspace = true

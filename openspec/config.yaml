@@ -1,0 +1,79 @@
+schema: spec-driven
+
+# 项目上下文：只放“读代码/读文档也不容易推断、但会改变 OpenSpec 产物写法”的约束。
+# 完整设计见 docs/architecture.md；索引见 docs/README.md。
+context: |
+  Grain 是单用户、本地优先、面向 AI 的个人知识库：Markdown 是唯一事实源，常驻 daemon 是唯一写者；
+  人只读，AI 通过 MCP 写入。产品形态是单二进制 CLI + daemon，MCP 只支持 Streamable HTTP + stdio。
+
+  平台：仅 Windows 11 x64 与 Linux x64（测试环境为 WSL2/ext4）；不做 GUI/macOS/云服务/多人协作/
+  向量检索/本地 LLM/MCP SSE 长连接/自研 git 协议。Linux 数据目录布局不得依赖 /mnt/*（drvfs）。
+
+  事实源与证据：docs/architecture.md（v2.1）是唯一设计事实源；docs/feasibility-report.md、
+  docs/dual-platform-report.md、docs/preflight-report.md 是评估/验证记录，不是新的事实源。
+  与架构冲突时先改架构文档；不得手改 preflight/results 下的 JSON/日志等生成证据。
+  证据等级必须区分：已验证（有运行证据）/ 报告文字 / 推算 / 未验证；原型 schema 的 0.358× 等数字
+  不能当作设计 schema 的实测。
+
+  必须保持的架构不变量（任何提案/规格/设计/任务都要检查是否触碰）：
+  - Markdown（notes/*.md）是唯一事实源；检索索引与扫描侧车可重建；权威库/回收站/审计/分享不可重建。
+  - 每个数据目录一个 daemon、单一 writer 串行；写入先落 intent，崩溃可前滚/回滚；监听不得把未完成事务当外部改动。
+  - 检索是 Tantivy + 应用层 CJK bigram；查询必须手工构造 Term/Phrase 查询，禁止 QueryParser。
+  - 密码条目 AES-256-GCM 信封加密，AAD 绑定 vaultId + 规范化相对路径；密钥不落日志/索引/备份/git/分享。
+  - MCP 只服务 2026-07-28 stateless（无 initialize/session；HTTP 与 stdio handler 都只声明该版本）。仅带旧版本头且无 per-request `_meta` 时 rmcp 会走 legacy 兼容路径，严格 2026-07-28-only 门面需应用层版本门（见 docs/preflight-report.md §4 偏差 1）。
+  - 错误码/退出码/限额/数据格式是稳定契约；CLI、MCP、IPC 必须同源，变更需先更新架构文档与测试。
+  - 双平台是硬约束：涉及文件、权限、锁、IPC、监听、git/EOL、目录 fsync 的规格必须同时说明 Windows 与 Linux 行为。
+
+  当前状态：设计 v2.1 定稿；尚无产品代码。P0 前置 Go/No-Go #1 有条件通过、#2 通过（见
+  docs/preflight-report.md），但以下仍未闭环（非穷尽，相关规格/任务必须标为待验证）：
+  daemon 50k 稳态 RSS、notes_scan 侧车体积、Windows 同口径 bench、真实语料、MCP SSE/分页/20 MiB body、
+  旧版本头 legacy 兼容路径（应用层版本门）、ASCII 前缀扩张、tags 过滤、Origin/TLS/并发。
+  P0 实现范围内不做非目标功能；不确定的设计决定先提 proposal，不要静默扩大范围。
+
+  验证与安全：使用临时数据目录，不读写真实用户 vault/notes/secrets；验证命令与目标见
+  docs/architecture.md §11、docs/preflight-report.md；Rust stable 1.100.1、单二进制。
+
+# 按 artifact 的附加规则（与 schema 内置 guidance 叠加）。
+rules:
+  proposal:
+    - 明确写出“本次不做/不属于 V1”的范围；必须区分它是 V1 范围、非目标，还是 P0–P4 里程碑内的能力（见 docs/architecture.md §13）。
+    - 列出受影响的架构不变量（Markdown 事实源/单写者 daemon/intent 恢复/索引可重建/密钥不落地/MCP 2026-07-28 stateless），并引用 docs/architecture.md 的具体 §。
+    - 说明双平台影响：涉及文件/权限/锁/IPC/监听/git/EOL/fsync 时必须分别说明 Windows 与 Linux；无差异则说明“两平台共同行为”。
+    - 给出可验证方式：映射到 docs/architecture.md §11.2 的验收条目或 docs/feasibility-report.md §7 的 P0 验证项；明确哪些属于“未验证/待 P0 实测”。
+    - 若会改变对外契约（CLI/MCP/IPC/错误码/数据格式/安全边界），先说明将如何先更新 docs/architecture.md 再实现，不得只改代码。
+  specs:
+    - 每条需求用 MUST/SHOULD/MAY 明确强制程度；至少一个 Scenario，使用 WHEN/THEN，覆盖正常路径与关键失败路径。
+    - 涉及错误时写出稳定错误码（E_*）/退出码/context.reason；涉及限额时写出数值或引用 docs/architecture.md 附录 A（可配置限额）或 §7.3/§8.6（硬上限）；不得发明未在架构中定义的契约。
+    - 平台相关行为必须分别给出 Windows 与 Linux 场景（或明确写明共同行为）；数据目录必须说明 Linux 用 ext4、不得用 /mnt/*。
+    - 安全/密钥/密码库相关需求必须包含失败语义（fail-closed、AAD 不匹配、未解锁、凭据无效）且不得泄露明文。
+    - 性能/内存/索引体积需求必须引用 §9.1 的目标与测量口径；不得用原型 schema 的实测数字作为设计 schema 的验收依据。
+    - 行为需求不写实现细节（文件名、内部表结构、库 API），除非该细节本身是外部契约（例如 CLI/MCP 字段、错误码、数据格式）。
+  design:
+    - 必须包含 Context、Goals/Non-Goals、Decisions、Risks/Trade-offs；明确与 docs/architecture.md 的对应 § 和任何偏离。
+    - 必须覆盖失败模式与恢复：崩溃点、intent 状态、幂等重试、回滚/前滚、监听/同步窗口；涉及写路径时说明单写者/写锁/维护门。
+    - 涉及存储/格式/加密时必须写清 AAD、版本、迁移/兼容、限额与损坏处理；涉及检索时必须写清 schema/分词/查询形态/兜底与 totalHits。
+    - 双平台方案必须写清 Windows 与 Linux 的差异（ACL/长路径/原子替换/目录 fsync/AF_UNIX/inotify/git EOL/钥匙串），以及不可达时的降级或残余风险。
+    - 性能设计必须写 §9.1 预算、测量方法与基线来源；未验证项标为 ❌ 并列入验证计划，不能把“预计”写成“已验证”。
+    - 明确 Non-Goals，避免把 GUI/云/向量检索/MCP SSE 等非目标带入设计。
+  tasks:
+    - 任务必须可独立验证：每项给出运行命令/验收条目/预期结果；涉及契约的变更先列“更新 docs/architecture.md 与 docs/README 索引”的任务。
+    - 按 docs/architecture.md §13 的 P0–P4 里程碑分组；跨平台工作分开列 Windows/Linux 验证任务；不得把非目标功能混入 P0。
+    - 涉及写入/恢复/删除/分享/备份的任务必须包含崩溃注入或幂等测试；涉及检索/性能的任务必须包含设计 schema bench 或 §9.1 对照。
+    - 完成标准是真实运行证据（cargo fmt/clippy/test、MCP e2e、平台探针、bench 结果或文档验证），不得以“代码已改”代替验证。
+    - 未完成/未验证项要在任务或任务组里显式保留，不要勾选为完成；P0 Go/No-Go 未闭环项不得标为 done。
+
+# apply/archive 是操作层指导，不是 artifact 规则。
+operations:
+  apply:
+    guidance:
+      - 开工前读 docs/README.md、AGENTS.md 与对应 docs/architecture.md 章节；只实现当前 change，不顺手扩大范围。
+      - 若实现中发现契约需要变化，先停下更新 docs/architecture.md 并说明影响，再继续代码/测试；不要静默改契约。
+      - 使用临时数据目录验证；不得读写真实用户 vault/notes/secrets，不得把 Linux 数据目录放到 /mnt/*。
+      - 提交前按 AGENTS.md 跑 cargo fmt/clippy/test；涉及检索/性能跑 preflight/bench 同口径，涉及 MCP 以 preflight/mcp-e2e 为 rmcp 行为基线并在 P0 补产品级 MCP e2e；双平台相关跑 preflight/platform 或对应 Windows/Linux 验证。
+      - 不手改 preflight/results 下的生成 JSON/日志；报告只引用它们，必要时新增运行记录。
+      - 实现结果要区分已验证/未验证；失败或未覆盖的路径如实记录，不把未验证标成通过。
+  archive:
+    guidance:
+      - 归档前确认任务 checkbox 与实现一致，且对应验收/验证命令真实通过；未闭环的 P0 项保留在报告中，不得用归档掩盖。
+      - 检查 specs 是否已覆盖实现的稳定契约（错误码、限额、平台差异、失败语义、数据格式），并把新增限制/残余风险写回 docs 或报告。
+      - 归档后更新 docs/README.md 索引（如新增/重命名文档），并确认生成证据与报告中的路径/数字仍对得上。

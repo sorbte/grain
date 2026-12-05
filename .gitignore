@@ -1,0 +1,13 @@
+/target/
+**/*.rs.bk
+*.pdb
+
+# Grain runtime data when a data directory is created inside the repo for testing.
+/.grain/
+/test-tmp/
+.buildtmp/
+
+# Python helper caches for preflight scripts
+__pycache__/
+*.pyc
+

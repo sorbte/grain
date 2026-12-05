@@ -1,0 +1,23 @@
+[package]
+name = "grain"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+description = "Grain single binary: CLI + daemon + MCP stdio proxy"
+
+[[bin]]
+name = "grain"
+path = "src/main.rs"
+
+[dependencies]
+grain-core.workspace = true
+grain-server.workspace = true
+grain-cli.workspace = true
+grain-bench.workspace = true
+tokio.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+serde_json.workspace = true

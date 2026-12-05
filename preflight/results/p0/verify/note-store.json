@@ -1,0 +1,228 @@
+{
+  "spec": "openspec/changes/p0-foundation/specs/note-store/spec.md",
+  "verdict": "READY_WITH_WARNINGS",
+  "summary": "迭代 2 复验（基于当前已修复代码的增量复核）：本 spec 的 5 条 Requirement 现均为 implemented。第一轮指出的 6 类 warning 中 5 类已修并由代码/测试证实：object 完整性读取现在 mark_object_integrity_degraded 并降级 lifecycle（engine/read.rs:60-88，新增 get_note_object_integrity_degrades_health、list_authority_fallback_marks_object_integrity_degraded）；trash.maxBytes=0 / drift.maxBytes=0 改为“只按 keepDays、不按容量”（engine/maintenance.rs:292-305、watch/drift.rs:321-345，新增 trash_max_bytes_zero_disables_capacity_eviction、purge_evidence(3650,0)==0）；SETTING_KEYS 补 watch.pollFallbackSeconds 并新增与附录 A 的 46 键对照测试（config.rs:82,130,521-589）；keywords 改为 normalize_keywords 保留原文大小写（notes/mod.rs:164-195，write.rs:38/134，测试 notes/tests.rs:118-128、write.rs:893-928）；list/search limit 越界在引擎层返回 E_INVALID（engine/read.rs:49-57,222-235，测试 read.rs:848+），MCP 层原本已拒绝；watch/rebuild 竞态在 reconcile_paths/startup_reconcile 增加维护门跳过（engine/maintenance.rs:312-373，回归测试 reconcile_is_skipped_while_the_maintenance_gate_is_held:1573-1615）；Windows 原子替换改为 ReplaceFileW+共享冲突有界重试（platform/mod.rs:669-762，新增 held-handle/ReplaceFileW 测试）；cargo fmt --all --check 已通过（0 diff）。崩溃矩阵（task 3.8）与 Windows 句柄重试（3.9）已有新增测试（recovery/mod.rs:1841-2860；platform/mod.rs:1300-1436），修复后由 sibling verifier 实际跑过 recovery:: 33 passed（crash-recovery.json，12:52）与 platform::tests 18 passed（watch-drift.json，13:00）。仍剩余 WARNING：p0 验收报告/daemon e2e 证据未按修复后代码重新生成（docs/p0-acceptance-report.md 仍全部“待执行”，preflight/results/p0/e2e 仍是 10:29 旧快照，task 8.6 暂不能勾选）；R2 “durably committed” 措辞与架构 synchronous=NORMAL/Windows 无目录 fsync 的掉电窗口不一致；“mcp.bodyMaxBytes=16 MiB 下限与最坏 2× 转义 8 MiB 正文”边界仍存在（新 e2e 最坏转义用例只在默认 20 MiB 下写）；Linux rename 后目录 fsync 失败仍在 atomic_write 中静默忽略（platform/mod.rs:651-655）。本轮 0 CRITICAL。",
+  "requirements": [
+    {
+      "name": "Note representation and path rules",
+      "status": "implemented",
+      "evidence": "路径规则 notes/mod.rs:91-116/428-435/492-516（NFC slug、NFC+casefold 冲突键），store 路径冲突自动 -2..-999 / 耗尽 E_CONFLICT：engine/write.rs:530-545，常量 constants.rs:139；必填字段校验 notes/mod.rs:294-308 + MCP required_* mcp.rs:629-658（缺失返回 E_INVALID）；keywords 现保留原文大小写（notes/mod.rs:164-195、write.rs:38/134；测试 notes/tests.rs:118-128、write.rs:893-928），kb_get 返回原始 keywords。测试：cargo test -p grain-core notes::（29 passed，含 note_path_matrix_accepts/rejects、collision_key_ignores_case_and_nfc_form、slugify_*）；engine::write 25 passed（store_auto_suffixes_case_and_nfc_collisions、rename_target_conflict_returns_conflict_without_auto_suffix）。第一轮现场 MCP 探针：DemoCase→democase-2.md、Café/Café(NFD)→Café-2.md、缺字段 E_INVALID。仍缺 -2..-999 耗尽与双平台 NFC 端到端用例（见 suggestions）。"
+    },
+    {
+      "name": "Write atomicity and visibility",
+      "status": "implemented",
+      "evidence": "原子写：platform/mod.rs:618-657（temp+file fsync+rename，Linux fsync 父目录，Windows 已有 ReplaceFileW:669-719），对象写入 objects.rs:44-94，files upsert+intent 同事务提交 engine/write.rs:82-101、authority/mod.rs:291-309；索引失败不回滚、成功+indexStale：write.rs:103-114/769-809 + index_failure_keeps_the_write_and_reports_stale（write.rs:1487-1509）；恢复状态机 recovery/mod.rs:361-444 与完整 kind×state 崩溃矩阵测试（recovery/mod.rs:1841-2860，新增 write/prepared、write/authority_committed、delete/file_written+authority_committed、rename/prepared+authority_committed、restore/*、accept-external/prepared 等）；sibling verifier 记录 cargo test -p grain-core recovery:: 33 passed（preflight/results/p0/verify/crash-recovery.json，修复后 12:52）。e2e crash_recovery 系列在 crash-recovery.json 记录 6 passed（含 mid-write kill）。"
+    },
+    {
+      "name": "Read source and integrity",
+      "status": "implemented",
+      "evidence": "读路径只读权威对象：engine/read.rs:20-46（get_note 经 read_authoritative_object，不读工作区文件）；缺失路径 E_NOT_FOUND（read.rs:23-28，测试 :330-334）；对象缺失/哈希不符 E_IO+object_integrity 且现在降级：read_authoritative_object 在 object_integrity 时调用 mark_object_integrity_degraded（read.rs:60-88，mark_degraded + lifecycle=Degraded + 事件日志），测试 get_note_object_integrity_degrades_health（read.rs:770-797）与 list_authority_fallback_marks_object_integrity_degraded（:799-819）；外部改写不改读结果：e2e watch_drift_restore_and_evidence 第一轮 pass（10.04s），代码路径不变。第一轮现场探针曾证明修复前 /health 仍 ready，现已按上述实现修正（本轮未重跑 daemon 探针，见 unverifiable）。"
+    },
+    {
+      "name": "Update, rename, delete and trash",
+      "status": "implemented",
+      "evidence": "kb_update 只改允许字段、updated=today_utc、路径不变：write.rs:118-225；kb_rename 重写 frontmatter/新字节/新对象、删旧文件、目标占用 E_CONFLICT：write.rs:229-345 + 测试 write.rs:1107-1179；kb_delete 入回收站、restore 校验对象与目标占用 E_CONFLICT：write.rs:348-493 + 测试 write.rs:1181-1300；trash 保留期清理 maintenance.rs:277-310（maxBytes=0 语义已修正）与测试 trash_max_bytes_zero_disables_capacity_eviction（maintenance.rs:1464+）。第一轮现场 MCP 探针：只改 title 后 path 不变、kb_search 命中新标题；rename 后旧路径 E_NOT_FOUND/新路径可搜、notes_scan 兜底只命中新路径；delete→trash restore 成功；再删+同路径重建后 restore 返回 E_CONFLICT(exit3) 且占位内容未被覆盖。"
+    },
+    {
+      "name": "Input limits and normalization",
+      "status": "implemented",
+      "evidence": "常量与架构一致 constants.rs:39-48/139；title 校验 notes/mod.rs:66-84，body 8 MiB+控制字符 notes/mod.rs:269-291（\\r 归一化），lists 32/200 notes/mod.rs:165-195（keywords 现保留原文大小写、tags 仍 NFKC+小写），project 白名单 notes/mod.rs:138-157，错误带 context.field（error.rs:164-169）；list/search 越界 limit 在引擎层返回 E_INVALID（read.rs:49-57,222-235，测试 :848+），MCP 层已拒绝（mcp.rs optional_limit）。测试：notes/tests.rs、engine/write.rs 25 passed；第一轮 e2e mcp_http_8mib_round_trip_and_limits pass（8 MiB 经 MCP kb_get 与 IPC notes.get 完整往返，8MiB+1 与 U+0007 E_INVALID）；e2e 现已新增“全换行最坏 2× JSON 转义”8 MiB 用例（e2e_acceptance.rs:1171-1321），但本轮未重跑（见 warning 3 与 unverifiable）。"
+    }
+  ],
+  "critical": [],
+  "warnings": [
+    {
+      "issue": "验收证据未按修复后代码重新生成，task 8.6 暂不能勾选：docs/p0-acceptance-report.md 仍是 08:57 的“执行中/待执行”（含验收 18–21、24），preflight/results/p0/e2e 的 product-e2e.json/cargo-test.log/summary.md 仍是 10:29 旧快照，而修复发生在 11:24–13:02（read/config/notes 11:24-11:28；platform 11:51；recovery 12:36；maintenance 12:53；e2e 测试 13:02）。第一轮复跑中 index_rebuild_conflict_and_accept_external 曾 2/5 次失败（watcher/rebuild 竞态，12.5–13.0s），代码已用维护门跳过 reconcile/startup_reconcile 修复并有单测（maintenance.rs:312-373、1573-1615；sibling 记录 engine::maintenance 17 passed），但修复后的 daemon e2e 未重跑，不能声称 9/9 稳定。",
+      "location": "docs/p0-acceptance-report.md:3,20-48；preflight/results/p0/e2e/product-e2e.json（10:29）；crates/grain-core/src/engine/maintenance.rs:312-373；crates/grain/tests/e2e_acceptance.rs:2477+；openspec/changes/p0-foundation/tasks.md:90（8.6）",
+      "recommendation": "用当前代码重跑完整 e2e 验收套件（必须 --test-threads=1）与 note-store/验收 18–21 定向命令，把命令/结果/证据路径写回 docs/p0-acceptance-report.md，并在报告中保留构建时间与版本；确认 index_rebuild_conflict_and_accept_external 连续多次通过后再勾 task 8.6。"
+    },
+    {
+      "issue": "R2 的“durably committed”措辞与架构掉电语义不一致：spec 要求成功返回前 note bytes 与 authority record durably committed，但 authority 用 SQLite synchronous=NORMAL（architecture §5.4:436、§10.1:1468），主机掉电可能丢失最后若干已提交事务；Windows 也没有目录 fsync（§5.11:563）。实现按架构取舍（文件 fsync、WAL 进程崩溃一致），但 spec 的绝对措辞会让人按“掉电也不丢”验收。",
+      "location": "openspec/changes/p0-foundation/specs/note-store/spec.md:23-24；docs/architecture.md:436,1468,563；openspec/changes/p0-foundation/design.md:38",
+      "recommendation": "把 spec 的 durably committed 明确限定为“进程崩溃/文件 fsync 持久化，主机掉电按 §5.4/§10.1 窗口处理”，或提升 synchronous=FULL（需先改架构并评估延迟）；不要在归档文本中留下绝对保证。"
+    },
+    {
+      "issue": "mcp.bodyMaxBytes 最小允许值 16 MiB 与“8 MiB 正文最坏 2× JSON 转义 + 信封”存在边界冲突：全换行 8 MiB 正文的 JSON 串约 16 MiB，再加键/信封会超过 16 MiB；新 e2e 最坏转义用例（e2e_acceptance.rs:1171-1321）只在默认 20 MiB 下写，未验证把 mcp.bodyMaxBytes 配到下限时仍可传输合法 8 MiB 正文，也没有启动/设置时的安全下限告警。",
+      "location": "crates/grain-core/src/constants.rs:68-72；crates/grain-core/src/config.rs:108-117；crates/grain/tests/e2e_acceptance.rs:1171-1321；docs/architecture.md:1170；docs/feasibility-report.md（P1-27）",
+      "recommendation": "把 mcp.bodyMaxBytes 的最小值提高到足以容纳最坏转义 + 信封（例如 18 MiB），或在 config 校验/启动时明确拒绝低于安全值的设置并给出可操作错误；补“配置为最小安全值 + 最坏转义 8 MiB 正文”的 HTTP 往返验收。"
+    },
+    {
+      "issue": "Linux rename 后目录 fsync 失败仍被静默忽略：atomic_write 在替换成功后执行 `let _ = fsync_dir(parent)`（platform/mod.rs:651-655），fsync_dir 的错误不传播、不记日志、不降级；platform 新增 fsync_dir_failure_is_best_effort_ok 把该行为固化为 best-effort，但 architecture §5.11 对 Linux 父目录 fsync 用的是 MUST，失败语义未在架构/契约中同步说明。",
+      "location": "crates/grain-core/src/platform/mod.rs:618-657,793-810,996-1001；docs/architecture.md:563",
+      "recommendation": "二选一：目录 fsync 失败时写 daemon.log 并 mark_degraded（至少让失败可观测），或在 docs/architecture.md §5.11/§10.1 明确“Linux 目录 fsync 失败按 best-effort 处理、不撤销已成功写入”，保持代码与契约一致。"
+    }
+  ],
+  "suggestions": [
+    {
+      "issue": "replace_with_retry 的错误文案仍写“（临时文件已保留以便重试）”，但 atomic_write 在替换失败后会删除临时文件（platform/mod.rs:651-652 vs :743），错误信息与真实状态不符，会误导排障。",
+      "location": "crates/grain-core/src/platform/mod.rs:651-652,739-762",
+      "recommendation": "删除该文案或改为“临时文件已清理”；若确实想保留临时文件供重试/诊断，则不要在失败分支删除并补启动清理策略。"
+    },
+    {
+      "issue": "rename 在 authority/index 已提交后删除旧文件失败会向调用方返回 E_IO（engine/write.rs:325-343 的 `self.remove_file(&source)?`），而新路径已经生效；调用方无法区分“未生效”与“已生效但旧文件残留”，旧文件要等下次启动 recovery 才清理。",
+      "location": "crates/grain-core/src/engine/write.rs:325-344；crates/grain-core/src/recovery/mod.rs:536-544",
+      "recommendation": "明确 rename 旧文件清理失败的对外语义：建议视为可恢复的后续清理（返回成功 + 留 authority_committed intent 给 recovery/doctor），或至少在错误上下文/文档里标“已生效”；补 Windows 共享冲突下 rename 的测试。"
+    },
+    {
+      "issue": "MCP 工具错误仍只返回 `错误 [E_XXX]: message` 文本（mcp.rs:527-533），不携带 data.context（field/reason），因此 R5 的“E_INVALID with context.field”在 AI 客户端主入口（MCP）不可观察；只有 CLI/IPC 的 JSON 错误能带 context。",
+      "location": "crates/grain-server/src/mcp.rs:527-533；crates/grain-core/src/error.rs:77-95",
+      "recommendation": "若 MCP 契约允许，在错误文本中附上 field/reason（不泄密即可），或把 context 放进失败结果的 structuredContent；至少补一个断言覆盖 invalid 参数的 context.field 可观察性。"
+    },
+    {
+      "issue": "日期解析仍接受架构未声明的格式：normalize_date 额外接受 `%Y%m%d`、无时区 `%Y-%m-%dT%H:%M:%S` 等（notes/mod.rs:234-270），而架构 §5.2:348 只声明 YYYY-M-D、YYYY/M/D、ISO 8601；输入校验口径比文档宽。",
+      "location": "crates/grain-core/src/notes/mod.rs:234-270；docs/architecture.md:348",
+      "recommendation": "要么收紧到文档格式并补非法格式测试，要么在架构补充允许的无时区/紧凑日期语义；不要保留未声明的隐式格式。"
+    },
+    {
+      "issue": "冲突后缀耗尽的 E_CONFLICT 与 NFC/NFD 端到端仍没有自动化测试：-2..-999 全占用的路径分支只有实现（write.rs:530-545），NFC 只有 collision_key 单测（notes/tests.rs:69-85），第一轮现场探针覆盖了 Windows 实际后缀行为但没有双平台自动化用例（验收 20 要求双平台同判定）。",
+      "location": "crates/grain-core/src/engine/write.rs:530-545；crates/grain-core/src/notes/tests.rs:69-85；crates/grain-core/src/constants.rs:139",
+      "recommendation": "加一个低成本的后缀耗尽测试（用临时小上限或预置多个合法文件名），并在双平台 CI 跑 NFC/NFD、大小写、Windows 保留名/尾点空格的路径冲突矩阵。"
+    },
+    {
+      "issue": "grain-cli/tests/cli_contract.rs 仍有 4 个 #[ignore] 用例，理由写着“requires grain-server/ipc_client (daemon workstream)”，但该依赖已落地且 grain-server e2e 已在跑真实 daemon；这些用例覆盖 notes 读路径与错误退出码，长期 ignore 会让 CLI 读契约缺少常规回归。",
+      "location": "crates/grain-cli/tests/cli_contract.rs:507,717,758,787",
+      "recommendation": "启用这些用例（或改成可并行的独立 daemon 测试）并更新 ignore 理由；若确实要保留 ignore，需在验收报告中记录原因与手工验证证据。"
+    }
+  ],
+  "tests_run": [
+    {
+      "command": "cargo test -p grain-core notes::",
+      "result": "当前代码 PASS：29 passed; 0 failed; 230 filtered out; finished in 0.31s（比第一轮 28 增加 keywords 保留原文用例）"
+    },
+    {
+      "command": "cargo test -p grain-core authority::",
+      "result": "当前代码 PASS：10 passed; 0 failed; 249 filtered out; finished in 1.62s"
+    },
+    {
+      "command": "cargo test -p grain-core objects::",
+      "result": "当前代码 PASS：8 passed; 0 failed; 251 filtered out; finished in 0.95s"
+    },
+    {
+      "command": "cargo test -p grain-core engine::write",
+      "result": "当前代码 PASS：25 passed; 0 failed; 234 filtered out; finished in 2.54s（比第一轮 24 增加 keywords 相关断言）"
+    },
+    {
+      "command": "cargo test -p grain-core notes:: authority:: objects:: engine::write（按 lead 原样一次性传入多个 filter）",
+      "result": "FAIL（命令用法错误，不是产品失败）：error: unexpected argument 'authority::' found；cargo test 只接受单个 TESTNAME，已改为上面 4 条分别执行。"
+    },
+    {
+      "command": "cargo fmt --all --check",
+      "result": "当前代码 PASS：0 个 Diff 段，exit 0（第一轮曾失败：crates/grain/tests/e2e_acceptance.rs 29 处 Diff，已修复）"
+    },
+    {
+      "command": "（第一轮快照）cargo test -p grain-core",
+      "result": "PASS：196 passed; 0 failed; 0 ignored; finished in 32.31s；修复后 sibling verifier 记录全量 258 passed（crash-recovery.json，12:52）"
+    },
+    {
+      "command": "（第一轮快照）cargo clippy -p grain-core --all-targets -- -D warnings；cargo clippy --workspace --all-targets -- -D warnings",
+      "result": "PASS：两次均 Finished dev profile，无 warning（本轮未重跑 clippy）"
+    },
+    {
+      "command": "（第一轮快照）cargo test -p grain --test e2e_acceptance -- --test-threads=1 --nocapture mcp_http_tools_auth_version_and_crud",
+      "result": "PASS（10.70s）：8 个 kb_* 工具；CJK 笔记 kb_store→kb_get/kb_list/kb_search 一致；缺字段 E_INVALID；401/400 头门禁"
+    },
+    {
+      "command": "（第一轮快照）cargo test -p grain --test e2e_acceptance -- --test-threads=1 --nocapture mcp_http_8mib_round_trip_and_limits",
+      "result": "PASS（38.13s）：8 MiB 正文经 MCP kb_get 与 IPC notes.get 完整往返；8MiB+1 与 U+0007 E_INVALID 且无新笔记（当时尚未含新增最坏 2× 转义用例）"
+    },
+    {
+      "command": "（第一轮快照）cargo test -p grain --test e2e_acceptance -- --test-threads=1 --nocapture crash_recovery_restart_and_second_instance_lock",
+      "result": "PASS（36.77s）：taskkill /F 杀 daemon，重启后 2 篇笔记一致；第二实例 E_LOCKED 并给出持有者 pid"
+    },
+    {
+      "command": "（第一轮快照）cargo test -p grain --test e2e_acceptance -- --test-threads=1 --nocapture watch_drift_restore_and_evidence",
+      "result": "PASS（10.04s）：外部修改先留证 .grain/drift/<ts>/notes/...，磁盘原子还原权威字节，kb_get 仍返回权威内容"
+    },
+    {
+      "command": "（第一轮快照）cargo test -p grain --test e2e_acceptance -- --test-threads=1 --nocapture index_rebuild_conflict_and_accept_external",
+      "result": "当时不稳定：2 次 fail（12.54s/12.97s，第二次 --accept-external 仍 E_CONFLICT、文件 drifted）+ 1 次 pass（9.67s）；根因是 watcher reconcile/全量扫描与 rebuild accept 竞态，现已在 engine/maintenance.rs:312-373 用维护门跳过 reconcile/startup_reconcile 修复，并有单测 reconcile_is_skipped_while_the_maintenance_gate_is_held；修复后的 e2e 未重跑"
+    },
+    {
+      "command": "（第一轮快照）cargo test -p grain-cli --test cli_contract",
+      "result": "PASS：16 passed; 4 ignored（ignored 理由仍写 requires grain-server/ipc_client，见 suggestion）；退出码/--json/未知命令等用例通过"
+    },
+    {
+      "command": "（第一轮快照）cargo test -p grain-server",
+      "result": "PASS：42 passed; 2 ignored（daemon 生命周期、单实例锁、MCP 头/body 限制、token 轮换、IPC 错误方法等通过）"
+    },
+    {
+      "command": "（第一轮现场探针）target/debug/grain.exe --data-dir <临时目录> daemon set-port/start + PowerShell Invoke-RestMethod 调 MCP tools/call（.buildtmp/nsverify-*）",
+      "result": "kb_store→kb_get/kb_search 一致；kb_update 只改 title 路径不变、搜索命中新标题；kb_rename 后旧路径 E_NOT_FOUND、新路径可搜、frontmatter title/project 已改、notes_scan 兜底只命中新路径；kb_delete→trash restore 成功；再删+同路径重建后 restore 返回 E_CONFLICT(exit3)；DemoCase→democase-2.md、Café(NFD)→Café-2.md；删除被引用对象后 kb_get 返回 E_IO 但当时 /health 仍 ready（该缺陷已按 read.rs:60-88 修复，本轮未重跑探针）；settings get 当时漏 watch.pollFallbackSeconds（已修）"
+    },
+    {
+      "command": "（第一轮现场探针）独立复现 index rebuild --accept-external（watch.debounceMs=10000，.buildtmp/repro-accept-*）",
+      "result": "PASS：CLI1 无 accept exit3 E_CONFLICT（27ms）；CLI2 --accept-external exit0 rows=1、磁盘保留外部标记、kb_get 返回外部标记（2034ms）；说明失败依赖 watcher/时序，与后来维护门修复一致"
+    },
+    {
+      "command": "（参考，非本 verifier 执行）sibling 修复后记录：cargo test -p grain-core recovery:: / platform::tests / engine::maintenance",
+      "result": "crash-recovery.json（12:52）：recovery:: 33 passed（含 kind×state 崩溃矩阵与真实 e2e crash_ 6 passed）；watch-drift.json（13:00-13:02）：platform::tests 18 passed（ReplaceFileW/held-handle）、engine::maintenance 17 passed（含维护门跳过回归）；均晚于对应修复 mtime"
+    }
+  ],
+  "task_evidence": [
+    {
+      "task": "2.3 settings 默认值/读取/校验及 get/set（未知键、非法值）",
+      "has_evidence": true,
+      "note": "任务措辞已在 tasks.md:17 修正为“未知键保留、已知键非法值 E_INVALID”（原与架构 §5.13 冲突）；SETTING_KEYS 补 watch.pollFallbackSeconds（config.rs:82,130），新增 setting_keys_match_setting_defs_and_appendix_a 对照 46 键测试（config.rs:521-589）；默认值/加载/校验/get/set 与 engine/e2e settings 用例既有。本次指定过滤器未含 config::，建议全量复核后勾选。"
+    },
+    {
+      "task": "3.1 SQLite schema v1（files/intents/trash/meta）与迁移基线",
+      "has_evidence": true,
+      "note": "tasks.md:24 已修正为 files/intents/trash/meta，并注明内容对象是文件系统内容寻址存储（与架构 §5.4 一致）；authority/mod.rs:24-62/552-598；authority:: 10 passed（schema 初始化/重开/integrity_check/incompatible version）。可勾选。"
+    },
+    {
+      "task": "3.2 frontmatter 解析/生成、NFKC+casefold 路径/slug、Windows 保留名/ADS/尾点空格/遍历拒绝",
+      "has_evidence": true,
+      "note": "notes/frontmatter.rs 与 notes/mod.rs；cargo test -p grain-core notes:: 29 passed（路径矩阵、NFC/NFD collision_key、slug、保留名/ADS/尾点空格/遍历）。可勾选。"
+    },
+    {
+      "task": "3.3 内容对象存储（sha256 去重、读取、完整性校验）与临时文件原子写",
+      "has_evidence": true,
+      "note": "objects.rs:44-94 + platform/mod.rs:618-762（Windows 已 ReplaceFileW，Linux 父目录 fsync）；objects:: 8 passed（缺失/坏头/篡改/put 修复/zstd/GC）；platform 修复后 sibling 记录 18 passed。可勾选。"
+    },
+    {
+      "task": "3.4 kb_store/kb_get/kb_update note 层语义（未知 frontmatter、updated 规则、读回与搜索可见性）",
+      "has_evidence": true,
+      "note": "write.rs:33-225、read.rs:20-46；engine::write 25 passed（unknown 保留、CRLF/BOM、同日均值幂等、只改 title 路径不变）；第一轮 e2e/crud 与现场探针验证 store→get/list/search 和 title-only update 搜索可见。可勾选。"
+    },
+    {
+      "task": "3.5 kb_rename（新对象/frontmatter/旧文件删除/冲突）与旧路径不再解析、索引/scan 更新",
+      "has_evidence": true,
+      "note": "write.rs:229-345；engine::write 测试（rename 迁移/冲突/源缺失/同 slug 重写）+ 第一轮现场 MCP 探针（旧路径 E_NOT_FOUND、新路径可搜、rename 后 🔥 兜底检索只命中新路径=notes_scan 已更新）。可勾选；建议补自动化 scan 旧行断言。"
+    },
+    {
+      "task": "3.6 删除入回收站、trash list/restore/purge（目标占用 E_CONFLICT、保留期清理）",
+      "has_evidence": true,
+      "note": "delete/restore/冲突实现与测试既有（write.rs:348-493、1181-1300；第一轮现场 restore 成功、占用 E_CONFLICT）；零值语义已修：trash.maxBytes=0 只按 keepDays（maintenance.rs:289-310，测试 trash_max_bytes_zero_disables_capacity_eviction:1464+），drift.maxBytes=0 同修（drift.rs:321-345，测试 purge_evidence(3650,0)==0:559-563）。本次指定过滤器未含 engine::maintenance，建议复跑后勾选。"
+    },
+    {
+      "task": "3.7 正文 8 MiB、title 200、tags/keywords 上限、控制字符拒绝、E_INVALID 无副作用",
+      "has_evidence": true,
+      "note": "notes/mod.rs:66-84/165-195/269-330；notes:: 29 passed、engine::write 25 passed；第一轮 e2e 8 MiB 往返与 8MiB+1/U+0007 E_INVALID 无新笔记通过。可勾选。"
+    },
+    {
+      "task": "3.8 create/update/rename/delete 每个 intent 状态注入崩溃、重启唯一结果、幂等重跑",
+      "has_evidence": true,
+      "note": "已补完整 kind×state 崩溃矩阵测试：recovery/mod.rs:1841-2860（write/prepared 前滚与无匹配清除、write/authority_committed 补索引、delete/file_written+authority_committed、rename/prepared 前滚/无目标/hash 不符、rename/authority_committed、restore/file_written+authority_committed+prepared 冲突、accept-external/prepared 匹配与不匹配、unknown state、failed 清理、rollback 无旧对象等），并有多处二次 run 幂等断言；sibling verifier 修复后记录 recovery:: 33 passed（crash-recovery.json 12:52）+ e2e crash_ 6 passed（含 mid-write kill）。本次指定过滤器未含 recovery::，建议全量复核后勾选（真实进程崩溃注入仅覆 write/file_written 一个现场是已知局限）。"
+    },
+    {
+      "task": "3.9 Windows 打开句柄/杀软占用场景 bounded retry 测试",
+      "has_evidence": true,
+      "note": "platform/mod.rs 现实现 ReplaceFileW + 5 次 50–1000ms 重试（:669-762），新增测试 windows_held_handle_bounded_retry_returns_e_io_then_recovers（:1300-1368）、replace_file_against_non_sharing_handle_is_sharing_violation（:1369-1403）、atomic_write_succeeds_while_target_open_with_share_delete（:1437+）；sibling verifier 记录 platform::tests 18 passed（watch-drift.json 13:00，修复后）。本次指定过滤器未含 platform::，建议复跑后勾选。"
+    },
+    {
+      "task": "8.6 验收 18–21（列表分页/回退、kb_rename 一致性、大小写/NFC 冲突矩阵、零命中分级）逐条记录证据",
+      "has_evidence": false,
+      "note": "docs/p0-acceptance-report.md 仍全部“待执行/执行中”（:3,20-48），preflight/results/p0/e2e 仍是 10:29 旧快照（早于 11:24–13:02 的修复），没有 18–21 的命令/结果/证据路径；engine 单测与第一轮现场探针有部分覆盖，但未形成归档记录；验收 20 的 Linux 运行仍未执行。需按修复后代码重跑并更新报告后再勾选。"
+    }
+  ],
+  "unverifiable": [
+    "Linux x64 运行期行为未在本会话验证：本机仅 Windows 11 + x86_64-pc-windows-gnu（rustc 1.100.1）；cfg(windows)/cfg(unix) 代码、Windows ReplaceFileW/共享冲突分支已审阅，但 Linux 的父目录 fsync 失败路径、ext4 冲突矩阵、CI（preflight/ci/linux-smoke.sh --full）均无实跑输出，验收 20 的双平台同判定不能确认。",
+    "掉电/目录 fsync 的持久性无法验证：需要真实掉电或故障注入；架构 §5.4/§5.11 已声明 synchronous=NORMAL 与 Windows 无目录 fsync 的窗口，本会话只验证进程崩溃（kill -9）恢复，不能验证主机掉电后 authority 最后事务/rename 目录项的丢失边界。",
+    "修复后的 daemon e2e 未重跑：本轮按 lead 指定只跑 notes::/authority::/objects::/engine::write 四个过滤器；第一轮 e2e（含 watch_drift 与 crash 相关用例）是修复前快照，preflight/results/p0/e2e 也仍是 10:29 旧证据；watch/rebuild 维护门修复与 8 MiB 最坏转义新用例只有代码/单测/sibling 记录，没有本 verifier 在修复后执行的 e2e 输出。",
+    "修复后新增/相关的 recovery::、platform::、engine::maintenance、config:: 测试本轮未亲自执行（不在 lead 指定过滤器内）；3.8/3.9/3.6/2.3 的“可勾选”依赖全量 cargo test 或对应过滤器的复跑确认，sibling 报告中的 33/18/17 passed 只作为交叉参考。",
+    "R3 修复前的现场探针（kb_get E_IO 后 /health 仍 ready）是旧二进制证据；修复由 engine/read.rs:60-88 与新单测证明，但本轮没有重新用真实 daemon 复现“/health 变 degraded”，建议全量 e2e 后补一次现场探针。",
+    "CI 是否真实通过未验证：仓库尚无 git commit（git log 无提交、全部文件 untracked），本机没有 CI 运行记录；只能确认当前本地 cargo fmt --all --check 通过、clippy（第一轮 workspace 快照）通过、部分测试通过，不能声称双平台 CI 门禁已绿。",
+    "50k/性能类验收（task 8.10、验收 26/27）与 daemon 稳态 RSS、notes_scan 侧车体积、Windows 同口径 bench 不在 note-store 契约范围，本会话未复测，不能作为本 spec 的归档依据。",
+    "tasks.md 仍为 0/69 勾选（本报告只读，未改 tasks）；任务勾选状态本身不作为实现证据，最终能否归档还取决于 lead 更新 tasks/验收报告与 8.12 门禁（fmt 已过，需 clippy/test/e2e 全量复核）。"
+  ]
+}

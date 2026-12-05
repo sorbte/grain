@@ -1,0 +1,439 @@
+{
+  "spec": "openspec/changes/p0-foundation/specs/crash-recovery/spec.md",
+  "capability": "crash-recovery",
+  "change": "p0-foundation",
+  "iteration": 2,
+  "verified_at": "2026-12-05T12:51:22+08:00",
+  "frozen_snapshot": {
+    "note": "lead 冻结快照（本轮复验未改产品代码/tasks/docs）",
+    "files": [
+      "crates/grain-core/src/recovery/mod.rs (mtime 2026-12-05 12:36:22)",
+      "crates/grain/tests/e2e_acceptance.rs (mtime 2026-12-05 11:53:19)",
+      "openspec/changes/p0-foundation/specs/crash-recovery/spec.md (mtime 2026-12-05 11:31:37)"
+    ]
+  },
+  "verdict": "PASS_WITH_WARNINGS",
+  "summary": "Iteration-2 复验：上一轮 3 个 CRITICAL 全部解除，本轮 0 CRITICAL、4 WARNING、10 SUGGESTION。实测：`cargo test -p grain-core recovery::` 33 passed（上轮 12，新增 21 条，覆盖 §6.13 表 14 行全部状态、write/authority_committed 核心崩溃点、幂等重跑、unknown state、回滚失败 keep-site、secrets、流式建代际与建代际失败无残留）；`cargo test -p grain-core engine::maintenance` 17 passed（上轮 8）；`cargo test -p grain --test e2e_acceptance crash_ -- --test-threads=1 --nocapture` 6 passed（旧 1 + 新 5：mid-write kill、SQLite WAL/SHM 残留、drift 中断、trash 中断、index rebuild 中断），其中 mid-write 用例实际留下 `write:file_written` intent，重启 recovery 日志“intents=1 converged=1 degraded=false”且 1 MiB 正文完整；`cargo test -p grain-core` 全量 258 passed 回归无失败。CRITICAL-3 的 spec 修订已核对：Scenario「Unrecoverable hash mismatch」（spec.md:32-35）现明确按 §6.13 回滚 old object bytes（无 old 删除该文件）、记录稳定失败原因、不覆盖不属于 intent 现场的外部字节，与 architecture §6.13/§10.1 及实现（recovery/mod.rs:397-400,785-806）一致，并按契约修订而非放宽实现接受。剩余 4 条 WARNING 均非阻断：write 路径同步失败 intent 不写 intent.failed 事件致 doctor 不可见、degraded 启动（ready=false+E_BUSY）缺 daemon 级 e2e（任务 5.7 仅部分证据）、intent 先于 watch 缺 watcher 级断言（R2S1 部分）、MaintenanceGate check-then-set 非原子且无并发触发测试。Linux ext4 与真实掉电未在本会话验证；本轮只跑了 crash 子集，未复跑 15 条全量 e2e。",
+  "requirements": [
+    {
+      "id": "R1",
+      "name": "Intent lifecycle and transaction boundary",
+      "status": "verified",
+      "implementation": [
+        "crates/grain-core/src/authority/mod.rs:33-46（intents schema：kind/source/path/target_path/new_sha256/old_sha256/written_by/state）",
+        "crates/grain-core/src/authority/mod.rs:291-309（commit_write：files upsert/delete + intent state 同一 SQLite 事务）",
+        "crates/grain-core/src/authority/mod.rs:352-392（trash 幂等注册 + 两段式删除）",
+        "crates/grain-core/src/engine/write.rs:65-109 store、:154-225 update、:268-338 rename、:355-417 delete、:457-492 restore（每类写入先建 intent）",
+        "crates/grain-core/src/engine/maintenance.rs:144-191（accept-external 漂移恢复 intent）、crates/grain-core/src/engine/rebuild.rs:358-381（accept-external rebuild intent）",
+        "crates/grain-core/src/objects.rs:44-96（内容寻址对象、幂等 put、读时 sha256 校验）",
+        "crates/grain-core/src/recovery/mod.rs:352-795（kind×state 收敛，按哈希判定，动作后清 intent；失败现场保留）"
+      ],
+      "scenarios": [
+        {
+          "id": "R1S1",
+          "name": "Write interrupted after file write",
+          "status": "verified",
+          "evidence": "实现 recovery/mod.rs:376-404（file_written 哈希匹配→forward_write 415-452：写对象→commit→同轮补索引→清 intent）；单测 recovery/mod.rs:1402-1453（含二次 run 无重复）；e2e 真实 mid-write kill 留下 write:file_written，重启 recovery intents=1 converged=1、1 MiB 正文完整（e2e_acceptance.rs:1755）。"
+        },
+        {
+          "id": "R1S2",
+          "name": "Delete interrupted before authority commit",
+          "status": "verified",
+          "evidence": "实现 recovery/mod.rs:454-513（files 行在→幂等 register_trash+删文件+trash_and_remove_file+删索引+清 intent；files 行不在→只清理索引）；测试 recovery/mod.rs:1486-1524（prepared）、:2011-2062（file_written）、:2064-2116（authority_committed，断言 doc_count=0 且幂等重跑）。"
+        }
+      ],
+      "tests": [
+        "crates/grain-core/src/recovery/mod.rs:1402 write_file_written_forward_is_idempotent",
+        "crates/grain-core/src/recovery/mod.rs:1455 write_file_written_mismatch_rolls_back_to_old_object",
+        "crates/grain-core/src/recovery/mod.rs:1486 delete_prepared_finishes_trash_registration_and_index_deletion",
+        "crates/grain-core/src/recovery/mod.rs:1526 rename_file_written_commits_new_row_and_removes_old_file",
+        "crates/grain-core/src/recovery/mod.rs:1566 restore_prepared_writes_object_and_removes_trash",
+        "crates/grain-core/src/recovery/mod.rs:1613 accept_external_file_written_commits_disk_bytes",
+        "crates/grain/tests/e2e_acceptance.rs:1755 crash_recovery_mid_write_kill_has_unique_result"
+      ],
+      "gaps": [
+        "restore intent 创建时 written_by 仍固定为 ai（write.rs:584-609 via :457-458），成功路径 files.written_by=restore（:470），恢复路径硬编码 restore（recovery/mod.rs:648-656）；当前无外部可观察差异（SUGGESTION）。"
+      ]
+    },
+    {
+      "id": "R2",
+      "name": "Recovery ordering on startup",
+      "status": "verified-with-gaps",
+      "implementation": [
+        "crates/grain-core/src/recovery/mod.rs:65-178（run 固定顺序：1 索引代际 70-83 → 2 intents 85-96 → 2b drift 重试 98-113 → 3 sync window 115-117 → 4-6 P2/P3 站点 119-121 → 7 索引修复 123-146 → 8 对象抽样 148-157）",
+        "crates/grain-server/src/daemon.rs:126-163（单实例锁 + writer begin_maintenance 先于 recovery）",
+        "crates/grain-server/src/daemon.rs:194（recovery.run）先于 :244-248 bind、:297-302 serve、:307-308 mark_ready、:317 startup_reconcile、:345 watch::spawn_watch",
+        "crates/grain-core/src/recovery/mod.rs:1132-1171（P2/P3 站点只产出 note）"
+      ],
+      "scenarios": [
+        {
+          "id": "R2S1",
+          "name": "Intent recovery runs before watch",
+          "status": "partial",
+          "evidence": "顺序正确（daemon.rs:194 vs 345）；单测 recovery/mod.rs:1664-1689（recovery 后 reconciliation 把恢复写视为 unchanged）；e2e mid-write kill 实测重启 recovery 日志先于 ready（recovery 完成 intents=1 converged=1 degraded=false，ready 后无残留 intent）。仍缺 watcher 真正启动后“不把恢复写当外部编辑”的直接断言（如 drift 目录为空）。"
+        },
+        {
+          "id": "R2S2",
+          "name": "Extension point absent",
+          "status": "verified",
+          "evidence": "实现 recovery/mod.rs:119-121+1132-1171；fresh vault 测试 recovery/mod.rs:1810-1828（intents=0、不 degraded、index_ready=true）。P2/P3 现场存在时的跳过可见性仍只进 report.reasons（SUGGESTION）。"
+        }
+      ],
+      "tests": [
+        "crates/grain-core/src/recovery/mod.rs:1664 intents_converge_before_reconciliation_runs",
+        "crates/grain-core/src/recovery/mod.rs:1810 fresh_vault_recovery_builds_an_empty_index_generation",
+        "crates/grain/tests/e2e_acceptance.rs:1338 crash_recovery_restart_and_second_instance_lock",
+        "crates/grain/tests/e2e_acceptance.rs:1755 crash_recovery_mid_write_kill_has_unique_result"
+      ],
+      "gaps": [
+        "缺“watcher 已启动且 recovery 写不被误判为外部编辑”的直接用例（R2S1 仍为 partial）。"
+      ]
+    },
+    {
+      "id": "R3",
+      "name": "Failed intent reporting and no silent success",
+      "status": "verified",
+      "implementation": [
+        "crates/grain-core/src/recovery/mod.rs:808-829（log_failed_and_clear：先 log_event(kind/path/reason) 再 delete_intent）",
+        "crates/grain-core/src/recovery/mod.rs:186-219（收敛异常：写 intent.failed 日志、保留现场、mark_degraded）",
+        "crates/grain-core/src/recovery/mod.rs:536-546（rename 目标哈希不符：不推断、置 recovery.intent_abandoned:rename、记失败、清 intent）、:639-649（restore 目标冲突：不覆盖、置 recovery.intent_abandoned:restore）",
+        "crates/grain-core/src/recovery/mod.rs:397-400,785-806（write/file_written 不符→按 §6.13 回滚 old bytes；无 old 则删文件；回滚失败保留 intent+degraded）",
+        "crates/grain-core/src/watch/mod.rs:303-325（log_event 只写 v/ts/event/kind/path/reason，无正文）、:340-408（doctor 解析最近 intent.failed）",
+        "crates/grain-core/src/doctor.rs:196-268（unfinished_intents / stale_failed_intents / recent_intent_failures + 修复建议）"
+      ],
+      "scenarios": [
+        {
+          "id": "R3S1",
+          "name": "Unrecoverable hash mismatch",
+          "status": "verified",
+          "evidence": "spec 修订后（spec.md:32-35）与 §6.13 一致：write/file_written 哈希不符→回滚 old object bytes（无 old 删除文件），记录稳定原因，不覆盖无关外部字节，不报告成功。实现 recovery/mod.rs:397-400+785-806；测试 1455-1484（回滚到 old + intent.failed reason=hash_mismatch_rollback）、2697-2733（old 对象缺失→保留 intent+degraded+reason=object_integrity，目标不被覆盖）、2214-2282（rename 冲突不覆盖+degraded+reason）、2478-2532（restore 冲突保留占用字节+degraded+reason）、1899-1955（prepared 不匹配不清外部字节）、1749-1808（无法留证时不覆盖外部字节）。"
+        },
+        {
+          "id": "R3S2",
+          "name": "Doctor reports failures",
+          "status": "verified",
+          "evidence": "实现 doctor.rs:249-268 + :220-240；测试 doctor.rs:546-586（未完成 intent + recent failures）、:588-605（不泄漏正文）。"
+        }
+      ],
+      "tests": [
+        "crates/grain-core/src/recovery/mod.rs:1455 write_file_written_mismatch_rolls_back_to_old_object",
+        "crates/grain-core/src/recovery/mod.rs:2697 write_file_written_rollback_without_old_object_keeps_intent_and_degrades",
+        "crates/grain-core/src/recovery/mod.rs:2214 rename_prepared_target_hash_mismatch_is_logged_and_degrades",
+        "crates/grain-core/src/recovery/mod.rs:2478 restore_prepared_target_conflict_keeps_bytes_and_degrades",
+        "crates/grain-core/src/recovery/mod.rs:2660 unknown_intent_state_keeps_site_and_degrades",
+        "crates/grain-core/src/recovery/mod.rs:2613 failed_intents_of_every_kind_are_logged_then_cleared",
+        "crates/grain-core/src/recovery/mod.rs:1749 pending_restore_evidence_failure_does_not_overwrite_target",
+        "crates/grain-core/src/doctor.rs:546 unfinished_intents_and_recent_failures_are_reported"
+      ],
+      "gaps": [
+        "engine/write.rs:664-671 的同步失败路径仍把 FAILED intent 直接删除且不写 intent.failed 事件，doctor 的 recent_intent_failures 看不到这些失败（WARNING-1，Requirement 3 字面仍不完整）。",
+        "log_event 是 best-effort（watch/mod.rs:303-325），写失败时仍删除 intent，与“removed only after logging”字面不符（SUGGESTION）。"
+      ]
+    },
+    {
+      "id": "R4",
+      "name": "Index and object repair",
+      "status": "verified-with-gaps",
+      "implementation": [
+        "crates/grain-core/src/recovery/mod.rs:221-298（repair_index：按 files 修补缺 scan 行 doc；删除 stale doc；commit；写 health）",
+        "crates/grain-core/src/recovery/mod.rs:886-938（repair_index_path/delete/rename：Tantivy doc + notes_scan + commit，含 transient E_IO 有界重试 868-885）",
+        "crates/grain-core/src/index/mod.rs:655-722（upsert 按 path 先删后插 + notes_scan upsert；delete 同步删 scan 行；commit_and_reload）",
+        "crates/grain-core/src/recovery/mod.rs:945-990（缺失/损坏代际→build_generation_streaming，逐条 IndexDoc，doc_count 与权威 notes 行不一致则 discard_generation + mark_health(Degraded) 并报错）",
+        "crates/grain-core/src/recovery/mod.rs:300-345（files+trash 对象抽样≤64，失败 mark_degraded(object_integrity) + recovery.object_mismatch 日志）",
+        "crates/grain-core/src/objects.rs:63-94（缺失/哈希不符→E_IO+object_integrity）",
+        "crates/grain-core/src/doctor.rs:338-369（deep 抽样建议备份/回收站恢复或重建）"
+      ],
+      "scenarios": [
+        {
+          "id": "R4S1",
+          "name": "Index lags after crash",
+          "status": "verified",
+          "evidence": "实现 repair_index + intent 同轮补索引；测试 recovery/mod.rs:1959-2009（authority_committed + 索引/scan 缺失→补 doc 与 scan 行、可 search 命中、doc_count=1、幂等重跑不重复）、:2011-2062 与 :2064-2116（delete 后索引清理一次）、:2792-2820（无代际→从权威流式重建、doc_count 与 scan 行数一致、重跑不重建）、:2822-2853（建代际失败→degraded 且不发布部分代际）。"
+        },
+        {
+          "id": "R4S2",
+          "name": "Object hash mismatch",
+          "status": "verified",
+          "evidence": "实现 recovery/mod.rs:300-345 + objects.rs:63-94；测试 recovery/mod.rs:1691-1707（对象缺失→report.degraded+engine 降级）、objects.rs 单测 missing/corrupt→E_IO+object_integrity、doctor.rs:588-605（deep 报告不泄漏内容）。读路径 kb_get 经 objects.get 返回 E_IO（engine/read.rs:20-30）。"
+        }
+      ],
+      "tests": [
+        "crates/grain-core/src/recovery/mod.rs:1402（同轮补索引：Tantivy + scan）",
+        "crates/grain-core/src/recovery/mod.rs:1959 write_authority_committed_repairs_missing_index_and_becomes_searchable",
+        "crates/grain-core/src/recovery/mod.rs:2792 missing_generation_is_rebuilt_streaming_from_authority_rows",
+        "crates/grain-core/src/recovery/mod.rs:2822 generation_build_failure_degrades_and_leaves_no_partial_generation",
+        "crates/grain-core/src/recovery/mod.rs:1691 corrupt_object_sampling_degrades_health",
+        "crates/grain-core/src/index/mod.rs:1539（upsert 无重复）、:1566（delete 同删 doc+scan）"
+      ],
+      "gaps": [
+        "repair_index 仍只按 notes_scan 行是否存在判断补 doc；health.pending/pending_count 仍无生产者（pending 分支与 doctor index_pending_docs 不可达），全局 repair_index 的“无 intent 的索引滞后”无直接测试（SUGGESTION，非可达数据损失路径）。"
+      ]
+    },
+    {
+      "id": "R5",
+      "name": "Locking and concurrency during recovery",
+      "status": "partial",
+      "implementation": [
+        "crates/grain-core/src/recovery/mod.rs:37-57（MaintenanceGate 覆盖整个 run：acquire 检查后 set_maintenance(true)，Drop 复位）",
+        "crates/grain-server/src/writer.rs:134-142（WriterClient 维护门拒绝业务写）、:296-328（writer_loop 同时检查客户端维护门与 engine.maintenance_active→E_BUSY）",
+        "crates/grain-server/src/daemon.rs:126-163（单实例锁 + writer begin_maintenance 先于 recovery）、:304-325（仅启动对账成功后 end_maintenance；degraded 路径保持门关闭→写 E_BUSY）",
+        "crates/grain-core/src/engine/mod.rs:149-155（maintenance 状态）、:119-131（/health.ready 仅 lifecycle=Ready）"
+      ],
+      "scenarios": [
+        {
+          "id": "R5S1",
+          "name": "Write attempts during recovery",
+          "status": "partial",
+          "evidence": "实现 writer.rs:296-328 双重检查→E_BUSY(reason=maintenance)，daemon 在 recovery 前 begin_maintenance；测试 writer.rs:499-510（客户端维护门→业务写 E_BUSY）、engine/maintenance.rs:1565（维护门持有期间 reconcile 被跳过）。仍缺“recovery 期间到达的业务写返回 E_BUSY 且不被排队为成功”的端到端用例。"
+        },
+        {
+          "id": "R5S2",
+          "name": "Duplicate recovery requests",
+          "status": "partial",
+          "evidence": "recovery/mod.rs:37-57 置门后第二次返回 E_BUSY；测试 recovery/mod.rs:1830-1844（维护中再次 recovery→E_BUSY 且门复位）。但 acquire 是 check-then-set（43-48），两个真并发触发可同时通过，非原子互斥；无并发触发测试。当前唯一入口是 daemon 启动，故非线上缺陷。"
+        }
+      ],
+      "tests": [
+        "crates/grain-core/src/recovery/mod.rs:1830 recovery_is_the_single_entry_point_during_maintenance",
+        "crates/grain-server/src/writer.rs:499 maintenance_gate_rejects_business_writes",
+        "crates/grain-core/src/engine/maintenance.rs:1565 reconcile_is_skipped_while_the_maintenance_gate_is_held"
+      ],
+      "gaps": [
+        "MaintenanceGate check-then-set 非原子（WARNING-4）。",
+        "degraded 启动（health.ready=false、业务写 E_BUSY）无 daemon 级测试（WARNING-2）。"
+      ]
+    }
+  ],
+  "kind_state_coverage": {
+    "table_source": "docs/architecture.md:996-1011",
+    "rows_total": 14,
+    "rows_with_direct_test": 14,
+    "rows": [
+      { "row": "write/object prepared", "covered": true, "tests": ["recovery/mod.rs:1846 write_prepared_forward_commits_object_authority_and_index_once", "recovery/mod.rs:1899 write_prepared_without_matching_file_clears_intent_without_side_effects"] },
+      { "row": "write/object file_written", "covered": true, "tests": ["recovery/mod.rs:1402 forward+幂等", "recovery/mod.rs:1455 mismatch→old rollback", "recovery/mod.rs:2697 old 缺失→keep+degrade"] },
+      { "row": "write/object authority_committed", "covered": true, "tests": ["recovery/mod.rs:1959 补索引可搜索+幂等"] },
+      { "row": "write/object failed", "covered": true, "tests": ["recovery/mod.rs:1642 failed_intent_is_logged_then_cleared"] },
+      { "row": "delete/object prepared", "covered": true, "tests": ["recovery/mod.rs:1486"] },
+      { "row": "delete/object file_written / authority_committed", "covered": true, "tests": ["recovery/mod.rs:2011（file_written，复用已登记 trash）", "recovery/mod.rs:2064（authority_committed，files 行已删只清索引）"] },
+      { "row": "rename/object prepared", "covered": true, "tests": ["recovery/mod.rs:2118 forward", "recovery/mod.rs:2171 target 不存在→清 intent 保留旧权威", "recovery/mod.rs:2214 target 哈希不符→不推断+degraded"] },
+      { "row": "rename/object file_written", "covered": true, "tests": ["recovery/mod.rs:1526"] },
+      { "row": "rename/object authority_committed", "covered": true, "tests": ["recovery/mod.rs:2284 补索引+删旧文件"] },
+      { "row": "restore/object prepared", "covered": true, "tests": ["recovery/mod.rs:1566 写回对象", "recovery/mod.rs:2478 目标冲突不覆盖+degraded"] },
+      { "row": "restore/object file_written / authority_committed", "covered": true, "tests": ["recovery/mod.rs:2360 file_written", "recovery/mod.rs:2410 authority_committed"] },
+      { "row": "accept-external/external prepared", "covered": true, "tests": ["recovery/mod.rs:2534 匹配→收编", "recovery/mod.rs:2573 不匹配→清 intent 保留外部字节"] },
+      { "row": "accept-external/external file_written / authority_committed", "covered": true, "tests": ["recovery/mod.rs:1613（共享 FILE_WRITTEN|AUTHORITY_COMMITTED 分支）"] },
+      { "row": "任意 kind failed", "covered": true, "tests": ["recovery/mod.rs:2613 四种 kind 均写 reason 后清除，重跑不重复"] }
+    ],
+    "extra_coverage": [
+      "unknown state→保留+degraded：recovery/mod.rs:2660",
+      "secrets 域不建检索 doc：recovery/mod.rs:2735",
+      "删除 prepared 时既有 trash 行幂等复用：recovery/mod.rs:1486",
+      "pending drift restore 失败不清现场可下一轮修复：recovery/mod.rs:1664+1749"
+    ],
+    "notes": [
+      "所有 14 行均有直接单测；测试通过 insert_intent 注入 on-disk 状态（符合“崩溃后现场”语义），真实进程崩溃注入另有 1 条 e2e（write/file_written，见 e2e_acceptance.rs:1755，实测崩溃时 intent=1 write:file_written）。"
+    ]
+  },
+  "critical": [],
+  "warnings": [
+    {
+      "issue": "WARNING-1 Requirement 3 字面仍不完整：engine/write.rs 的 fail_intent 把 intent 置 FAILED 后立即删除，不写 intent.failed 事件；writer 失败日志是文本行（无 kind/path 字段），doctor 的 recent_intent_failures 只解析 JSON event 行，这些同步写失败 doctor 不可见。代码注释“daemon logs an intent.failed event from the returned error”与事实不符。",
+      "location": "crates/grain-core/src/engine/write.rs:647-675；crates/grain-server/src/writer.rs:365-391；crates/grain-core/src/watch/mod.rs:303-325,340-408；crates/grain-core/src/doctor.rs:249-268",
+      "recommendation": "在 fail_intent 删除前调用 watch::log_event(\"intent.failed\", {kind,path,reason})（或保留 FAILED 行交给下一次 recovery 记录后再清），并补一条“写失败→doctor check 报 recent_intent_failures”的集成测试。"
+    },
+    {
+      "issue": "WARNING-2 任务 5.7 的端到端验收点仍缺：recovery/索引失败→daemon 以 degraded 启动（/health.ready=false、state=degraded、业务写 E_BUSY、不启动 watcher）无 daemon 级测试；现有证据是 recovery 单测（degraded 标记）+ writer 维护门单测 + maintenance reconcile gate 测试。",
+      "location": "crates/grain-server/src/daemon.rs:203-228,304-345；crates/grain-core/src/recovery/mod.rs:1691,2822；crates/grain-server/src/writer.rs:499",
+      "recommendation": "加 daemon 级测试：预置 corrupt object 或未完成 intent 使 recovery degraded，启动后断言 /health.ready=false、state=degraded、业务写返回 E_BUSY（reason=maintenance）、daemon.log 含 recovery_degraded 原因。"
+    },
+    {
+      "issue": "WARNING-3 Requirement 2 Scenario“Intent recovery runs before watch”仍无 watcher 级断言：现有 e2e mid-write kill 证明重启时 intent 在 ready 前收敛（recovery 日志 intents=1 converged=1、ready 后无残留 intent），但没有断言 watcher 启动后不会把 recovery 写判为外部编辑（如 drift 留证目录为空/无 reconcile.restored）。",
+      "location": "crates/grain/tests/e2e_acceptance.rs:1755-2003；crates/grain-server/src/daemon.rs:317,345；crates/grain-core/src/recovery/mod.rs:1664",
+      "recommendation": "在 mid-write 用例重启后追加断言：drift 目录无非预期留证、daemon.log 无 drift.restored/reconcile.restored 记录；或新增专门用例。"
+    },
+    {
+      "issue": "WARNING-4 MaintenanceGate.acquire 仍是 check-then-set（先 maintenance_active() 再 set_maintenance(true)），两个真并发触发可同时进入 recovery，与注释“refuses a second concurrent entry point”不符；且无并发触发测试。当前唯一入口是 daemon 启动，非线上缺陷。",
+      "location": "crates/grain-core/src/recovery/mod.rs:37-57；crates/grain-core/src/engine/mod.rs:149-155",
+      "recommendation": "改用 AtomicBool::compare_exchange 或真正的 mutex/once 实现维护门获取；补两个线程同时 run_recovery 只有一个成功（另一个 E_BUSY）的测试。"
+    }
+  ],
+  "suggestions": [
+    {
+      "issue": "health.pending / pending_count 无任何生产者：repair_index 的 pending 分支不可达，doctor 的 index_pending_docs 永不触发；repair_index 仅以 notes_scan 行是否存在判断补 doc，无法发现“scan 行在、Tantivy doc 缺失”的一致性偏差（当前写路径都有 intent 兜底，未发现可达数据丢失）。",
+      "location": "crates/grain-core/src/recovery/mod.rs:239,248,279-281；crates/grain-core/src/index/mod.rs:70-76,113,188-189；crates/grain-core/src/doctor.rs:77-86",
+      "recommendation": "补“无 intent 的索引滞后”测试并加 doc_count 与 notes_scan 行数一致性检查（不一致→pending/degraded）；或明确删除未使用的 pending 机制。"
+    },
+    {
+      "issue": "restore intent 的 written_by 与 §5.4 写入点映射不一致（intent=ai，files=restore）；当前仅内部不一致，无外部可观察差异。",
+      "location": "crates/grain-core/src/engine/write.rs:584-609,457-458,470；crates/grain-core/src/recovery/mod.rs:648-656",
+      "recommendation": "让 insert_write_intent 接收 written_by（restore 传 restore），或恢复时改用 intent.written_by；补断言 intent 与最终 files.written_by 一致。"
+    },
+    {
+      "issue": "RecoveryReport.reasons 混杂“已解决的临时状态”（index_generation_missing、drift_restored）与失败原因；last_recovery 仍无任何 CLI/health/doctor 消费者。",
+      "location": "crates/grain-core/src/recovery/mod.rs:70-178；crates/grain-core/src/engine/mod.rs:186-192",
+      "recommendation": "拆分 info 与 failure reasons；把 lastRecovery 暴露到 /health 或 doctor（或写 daemon.log 汇总），便于验收证据读取。"
+    },
+    {
+      "issue": "实现顺序比 §6.13 文档顺序多出“2b 漂移还原重试”，模块头注释顺序（recovery/mod.rs:3-5）与 §6.13 也不完全一致；文档是“固定顺序”事实源。",
+      "location": "crates/grain-core/src/recovery/mod.rs:1-9,85-121；docs/architecture.md:980-990",
+      "recommendation": "在 architecture §6.13 明确 drift 重试步骤及位置，或把该步骤归入 intent 收敛并更新模块注释。"
+    },
+    {
+      "issue": "收敛未校验 §5.4 的 kind/source 固定组合（只按 kind 分派，source 不看）；未知 kind 会报错保留+降级，但错误 source 会被静默接受。",
+      "location": "crates/grain-core/src/recovery/mod.rs:352-367",
+      "recommendation": "对 kind/source 组合做白名单校验（write/delete/rename/restore=object，accept-external=external），不合法则保留 intent+degraded+稳定 reason，并补测试。"
+    },
+    {
+      "issue": "log_failed_and_clear 依赖 best-effort log_event：日志写失败（磁盘满/权限）时仍删除 intent，与 Requirement 3“removed only after logging”字面不符。",
+      "location": "crates/grain-core/src/watch/mod.rs:303-325；crates/grain-core/src/recovery/mod.rs:808-829",
+      "recommendation": "让 log_event 返回结果，失败时保留 intent（或在同一事务内先落盘再清）。"
+    },
+    {
+      "issue": "doctor 对未完成 intent 的建议“运行 recovery”（doctor.rs:205-208）”在 P0 没有对应 CLI 命令；实际修复路径是重启 daemon 或 grain index rebuild。",
+      "location": "crates/grain-core/src/doctor.rs:203-218,250-258；crates/grain-cli/src（无 recovery 命令）",
+      "recommendation": "改为可执行建议（“重启 daemon 触发 recovery”或“grain index rebuild”），并在文档说明 P0 recovery 仅在 daemon 启动时执行。"
+    },
+    {
+      "issue": "P2/P3 扩展点跳过仍不可审计：p2_site_notes 只把 note 放进 RecoveryReport.reasons，不落日志/health，daemon 只记录计数，last_recovery 无消费者；若存在 backup/share/merge 现场，跳过行为对用户/doctor 不可见。",
+      "location": "crates/grain-core/src/recovery/mod.rs:119-121,1132-1171；crates/grain-server/src/daemon.rs:196-210",
+      "recommendation": "把 P2/P3 skip note 写成 daemon.log 事件（或 health.json 字段）并考虑存在现场时置 degraded；补一个伪造 backup-restore journal/merge.journal 的单测。"
+    },
+    {
+      "issue": "§10.1 崩溃矩阵“写完临时文件、未 rename → 清理 *.tmp”仍无实现：atomic_write 临时文件名 .<name>.tmp-<pid>-<rand>（platform/mod.rs:629-633），崩溃后残留；启动路径没有清扫（watch 仅是 starts_with('.') 忽略）。",
+      "location": "crates/grain-core/src/platform/mod.rs:628-647；crates/grain-core/src/watch/mod.rs:109-124；crates/grain-core/src/recovery/mod.rs:65-178",
+      "recommendation": "在 recovery 前/内增加对 notes/**、secrets/、对象/索引目录中 .*.tmp-* 残留的清扫（只删可证明的临时命名），或修改 §10.1 明确残留不影响正确性；补一条残留 tmp 启动被清理的测试。"
+    },
+    {
+      "issue": "对象抽样失败只 mark_degraded + 写 recovery.object_mismatch 日志，RecoveryReport 只有 objects_checked，无 mismatch 计数/样本；验收与 doctor 快速判断仍依赖 daemon.log。",
+      "location": "crates/grain-core/src/recovery/mod.rs:300-345；crates/grain-core/src/types.rs:512-524",
+      "recommendation": "在 RecoveryReport 增加 objectsMismatched/objectIssues 样本（path only），并让 /health 或 doctor 可读取。"
+    }
+  ],
+  "previous_findings": [
+    {
+      "id": "CRITICAL-1",
+      "title": "kind×state 表测试缺口 + 无崩溃注入",
+      "status": "resolved",
+      "evidence": "recovery 测试 12→33；14 行全部有直接测试（含 write/authority_committed 补索引可搜索、delete/rename/restore/accept-external 各状态、failed 全 kind、unknown state、回滚失败 keep-site、幂等重跑）；另有真实 mid-write kill e2e 留下 write:file_written 并收敛。"
+    },
+    {
+      "id": "CRITICAL-2",
+      "title": "8.9 崩溃矩阵 e2e 缺失",
+      "status": "resolved-on-windows",
+      "evidence": "新增 5 条 e2e：mid-write kill（intent=1 write:file_written→recovery converged=1、1MiB 正文完整）、SQLite WAL/SHM 残留（wal=234872B shm=32768B→重启一致）、drift 留证后中断、trash 中断后 restore、index rebuild 中断（旧代际可用、status 不谎报 ok、重建修复）；crash_ 过滤 6/6 passed（175.15s）。Linux ext4 待 lead 复跑（本会话 unverifiable）。"
+    },
+    {
+      "id": "CRITICAL-3",
+      "title": "spec 场景与 §6.13/§10.1 回滚语义冲突",
+      "status": "resolved",
+      "evidence": "spec.md:32-35 已修订：限定 write/file_written 现场、按 §6.13 回滚 old object bytes（无 old 删除）、记录稳定失败原因、保留现场、不报告成功，并新增“不覆盖不属于记录 intent 现场的外部字节”AND 条款；与 architecture §6.13:999/§10.1:1455 及实现（recovery/mod.rs:397-400,785-806；ensure_target_bytes evidence-first）一致；相关正反测试齐全（1455/2697/2214/2478/1899/1749）。按契约修订接受，未视为放宽实现。"
+    },
+    {
+      "id": "WARNING-3（上轮）",
+      "title": "放弃型失败（restore 冲突/rename 不符）不置 degraded",
+      "status": "resolved",
+      "evidence": "recovery/mod.rs:540-546,643-649 现 mark_degraded(recovery.intent_abandoned:*)+reasons；测试 recovery/mod.rs:2214-2282,2478-2532 断言 degraded 与 reason。"
+    },
+    {
+      "id": "WARNING-1（上轮）",
+      "title": "index 滞后修复无测试 / health.pending 死机制",
+      "status": "partially-resolved",
+      "evidence": "authority_committed 缺索引路径已测（recovery/mod.rs:1959）；health.pending 仍无生产者、无 intent 的全局 repair 路径无测试 → 降级为 SUGGESTION。"
+    },
+    {
+      "id": "WARNING-2/4/5/7（上轮）",
+      "title": "write 失败日志、gate 原子性、degraded 启动 e2e、watcher 级断言",
+      "status": "open",
+      "evidence": "代码未变，保留为本轮 WARNING-1/4/2/3。"
+    },
+    {
+      "id": "WARNING-6/8（上轮）",
+      "title": "P2/P3 跳过可见性、§10.1 tmp 残留清扫",
+      "status": "downgraded",
+      "evidence": "不违反 5 条 Requirement 字面，保留为 SUGGESTION。"
+    }
+  ],
+  "tests_run": [
+    {
+      "command": "cargo test -p grain-core recovery::",
+      "env": "PATH+=C:\\Users\\xian\\.cargo\\bin;E:\\msys64\\ucrt64\\bin; RUSTUP_TOOLCHAIN=1.100.1-x86_64-pc-windows-gnu; RUSTUP_AUTO_INSTALL=0; TEMP=TMP=E:\\M\\Rust\\grain\\.buildtmp; cwd=E:\\M\\Rust\\grain",
+      "result": "PASS — 33 passed; 0 failed; 225 filtered out; finished in 14.18s",
+      "evidence": "新增覆盖：write_prepared_forward..., write_prepared_without_matching_file..., write_authority_committed_repairs_missing_index_and_becomes_searchable, delete_file_written..., delete_authority_committed..., rename_prepared_forward..., rename_prepared_without_target..., rename_prepared_target_hash_mismatch_is_logged_and_degrades, rename_authority_committed..., restore_file_written..., restore_authority_committed..., restore_prepared_target_conflict_keeps_bytes_and_degrades, accept_external_prepared_adopts..., accept_external_prepared_hash_mismatch..., failed_intents_of_every_kind..., unknown_intent_state..., write_file_written_rollback_without_old_object..., write_prepared_secrets..., missing_generation_is_rebuilt_streaming..., generation_build_failure_degrades_and_leaves_no_partial_generation, pending_restore_evidence_failure... 全部 ok"
+    },
+    {
+      "command": "cargo test -p grain-core engine::maintenance",
+      "env": "同上",
+      "result": "PASS — 17 passed; 0 failed; 241 filtered out; finished in 5.29s",
+      "evidence": "含 reconcile_is_skipped_while_the_maintenance_gate_is_held、drift_pending_self_heals_and_health_recovers、windows_held_handle_restore_keeps_pending_then_recovery_heals、recovery_index_repair_normalizes_project_and_tags 等"
+    },
+    {
+      "command": "cargo test -p grain --test e2e_acceptance crash_ -- --test-threads=1 --nocapture",
+      "env": "同上",
+      "result": "PASS — 6 passed; 0 failed; 9 filtered out; finished in 175.15s",
+      "evidence": "E2E_CASE crash_recovery_drift_restore_interrupted pass 18701ms（留证后 kill→重启还原权威、外部字节仍在留证、无残留 intent）；crash_recovery_index_rebuild_interrupted pass 72626ms（代际 000000000002 出现后 kill，rebuild CLI 退 3；重启 state=ok indexReady=true 检索=100，再 rebuild 后 100）；crash_recovery_mid_write_kill_has_unique_result pass 27673ms（in-flight 1MiB 连接被中断，崩溃后 intent=1 [\"write:file_written\"]，重启 recovery intents=1 converged=1 degraded=false，大正文完整 len=1048576 fnv1a=449b98b627a2048f）；crash_recovery_restart_and_second_instance_lock pass 18351ms（kill pid=46120→restart pid=41256，第二实例 E_LOCKED=41256）；crash_recovery_sqlite_wal_and_shm_residue pass 19859ms（残留 wal=234872B shm=32768B，重启 3 篇正文一致）；crash_recovery_trash_restore_after_kill pass 17935ms（重启 trash 可列、restore 后 176B 字节一致）"
+    },
+    {
+      "command": "cargo test -p grain-core（全量回归）",
+      "env": "同上",
+      "result": "PASS — 258 passed; 0 failed; 0 ignored; finished in 30.38s；doc-tests 0",
+      "evidence": "本轮改动未引入 grain-core 既有测试回归"
+    }
+  ],
+  "task_evidence": [
+    {
+      "task": "3.8 为 create/update/rename/delete 在每个 intent 状态注入崩溃，验证重启后唯一结果且无重复/半写；覆盖幂等重跑",
+      "can_check": true,
+      "evidence": "14 行状态全部有注入测试（见 kind_state_coverage）+ 多行 assert_rerun_converges_nothing/二次 run 无重复；真实进程崩溃注入 1 条（e2e mid-write kill，crash 后 intent=write:file_written，重启唯一结果、无半写文件）。",
+      "gaps": "真实崩溃注入仅覆盖 write/file_written 一个现场；kb_update/rename/delete/restore 的真实 mid-write kill 未逐条做（行级状态注入已有）。"
+    },
+    {
+      "task": "5.5 实现 recovery.run 固定顺序（索引代际→intents→扩展点→索引修复→对象抽样），验证 intent 在监听启动前收敛",
+      "can_check": "partial",
+      "evidence": "顺序实现 recovery/mod.rs:65-178；daemon order（daemon.rs:194 先于 bind/ready/reconcile/watch）；单测 1664；e2e mid-write kill 证明重启时 intent 在 ready 前收敛（recovery 完成行 intents=1 converged=1，ready 后无残留 intent）。",
+      "gaps": "缺“watcher 启动后不把恢复写当外部编辑”的直接断言（WARNING-3）。"
+    },
+    {
+      "task": "5.6 为每个 intent 类型/状态添加崩溃注入与幂等测试，验证重复恢复不重复应用、失败原因可被 doctor 读取",
+      "can_check": true,
+      "evidence": "每类型/状态单测齐全；failed intent 日志可被 watch::recent_intent_failures/doctor 读取（doctor.rs:546-586）；幂等重跑在多行断言；重跑不重复写失败事件（recovery/mod.rs:2613-2658）。",
+      "gaps": "真实崩溃注入仅 1 条（同 3.8），其余为状态注入。"
+    },
+    {
+      "task": "5.7 实现 recovery/索引失败时的 degraded/E_BUSY 状态与修复建议，验证健康状态不谎报 ready、写请求被拒",
+      "can_check": "partial",
+      "evidence": "degraded 标记与 reason（recovery 单测含 intent_abandoned/object_integrity/建代际失败）；写拒绝 writer.rs:296-328,499-510；维护门期间 reconcile 跳过（maintenance.rs:1565）；daemon degraded 分支不 ready/保持维护门（代码审查）。",
+      "gaps": "缺 daemon 级 degraded 启动 e2e（/health.ready=false + 写 E_BUSY）（WARNING-2）。"
+    },
+    {
+      "task": "8.9 崩溃/掉电矩阵：两平台 kill -9、SQLite 残留 WAL/SHM、drift/trash 中断、索引重建中断；验证恢复后无静默数据丢失且报告原因",
+      "can_check": "partial",
+      "evidence": "Windows 实测 6 条 crash e2e 全绿：mid-write kill（唯一结果、无半写）、WAL/SHM 残留恢复、drift 留证后中断、trash 中断后 restore、index rebuild 中断、旧重启+第二实例锁；全部报告 recovery 日志原因。",
+      "gaps": "Linux ext4 待 lead 复跑；真实主机掉电未测；未复跑 15 条全量 e2e（只跑 crash 子集 6/15）。"
+    }
+  ],
+  "unverifiable": [
+    {
+      "item": "Linux x64 ext4 上的崩溃/掉电矩阵",
+      "reason": "本会话仅 Windows 11 x64；8.9 要求两平台分别验证，lead 声明随后复跑，本轮无法验证。"
+    },
+    {
+      "item": "真实主机掉电语义（synchronous=NORMAL 丢最后事务、WAL 恢复）",
+      "reason": "只能做进程级 kill；本轮已覆盖 kill 后 WAL/SHM 残留恢复，但非断电。"
+    },
+    {
+      "item": "全量 15 条 e2e 一次性复跑",
+      "reason": "本轮按要求只跑 crash_ 过滤（6/15），其余 9 条未由 verifier 复跑；lead 声明 15/15 连跑 3 次。"
+    },
+    {
+      "item": "P2/P3 现场（syncWindow 已生效、backup journal、share merge journal）的跳过/降级行为",
+      "reason": "P0 无这些功能的写入方，无法构造真实现场；仅代码审查。"
+    }
+  ],
+  "contract_revision_check": {
+    "file": "openspec/changes/p0-foundation/specs/crash-recovery/spec.md",
+    "lines": "32-35",
+    "summary": "Scenario 现限定 write/file_written 现场；要求按 §6.13 回滚 old object bytes（无 old 则删除文件）、记录稳定失败原因、保留现场、不报告成功，且不覆盖不属于记录 intent 现场的外部字节。",
+    "consistency": "与 docs/architecture.md:999（§6.13 write/file_written 行）、:1455（§10.1）一致；与实现 recovery/mod.rs:397-400,785-806（rollback_file）及 ensure_target_bytes evidence-first 一致；正向/反向测试齐全。",
+    "conclusion": "接受为契约修订，非放宽实现；CRITICAL-3 解除。"
+  }
+}

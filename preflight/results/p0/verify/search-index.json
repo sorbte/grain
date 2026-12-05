@@ -1,0 +1,347 @@
+{
+  "spec": "openspec/changes/p0-foundation/specs/search-index/spec.md（6 条 ADDED Requirement、12 个 Scenario）",
+  "capability": "search-index",
+  "change": "p0-foundation",
+  "verified_at": "2026-12-05T13:10:00+08:00",
+  "platform": "Windows 11 x64 原生（rustc 1.100.1-x86_64-pc-windows-gnu）。冻结快照：产物源码最新 mtime = crates/grain-core/src/engine/maintenance.rs 2026-12-05T12:53:17+08:00（e2e 测试文件 2026-12-05T13:02:14+08:00，测试专用）；release 二进制由该快照重建于 2026-12-05T13:03:50+08:00（17,533,952 B）；源码指纹 sha256=7369201223f3ea97ae94665e85a4381e00cd9f809c17158525f4c7ca6e761290（crates/**/*.rs + Cargo.toml 共 52 文件，读取于 13:05，若并行编辑继续则指纹会变）；Cargo.lock=d989a2d0baceb7941e945deb412af89a56391ddd92a2021dddf4e7c61a6922a1。Linux/WSL2 证据来自 preflight（未在本轮复跑）。",
+  "verdict": "PASS_WITH_WARNINGS",
+  "summary": "iteration-2 复验（对照 iteration-1 的 1 个 CRITICAL + 12 个 WARNING）：上一轮 CRITICAL 已修复并经单元测试与真实 daemon 探针双向确认——search::index_doc_for 现在对 project/tags 做 normalize_literal（NFKC+小写、空值丢弃、去重），display 字段保持原文，覆盖 accept-external、drift restore、recovery 补索引三条路径；新增 4 个针对性测试全部通过（index_doc_normalizes_filter_values_and_keeps_display_text、accept_external_normalizes_project_and_tags_for_list_and_search、drift_restore_indexes_normalized_project_and_tags、recovery_index_repair_normalizes_project_and_tags）。真实 daemon 探针（冻结版 release 二进制 13:03:50）：写入 notes/grain/Ext.md（project: GRAIN，tags: [Rust, TANTIVY]）→ index rebuild --accept-external（rows=1）→ notes list --project grain 与 --tags rust 均返回该笔记、project=grain/tags=[rust,tantivy]、indexStale=false；search 缓存穿透 --project grain --tags rust 返回主路径命中 score=1.4384105（非 null）、totalHits=1、indexStale=false。上一轮的其它 WARNING 多数已修复并复测：limit 越界改 E_INVALID（list --limit 5000 / search --limit 0 均 exit2+field=limit）、对象完整性读取降级 health、Windows 目录 fsync/ReplaceFileW、recovery 流式构建、authority_committed 缺失索引项恢复、bench --tolerance 默认 1.20+校验（--tolerance 0.9 → E_INVALID exit2）。本轮最终冻结树实跑：cargo test -p grain-core index:: 10/10、search:: 14/14、engine::read 19/19、engine::rebuild 8/8、bench:: 4/4，全量 cargo test -p grain-core 259 passed/0 failed；clippy（core+server+cli --all-targets -D warnings）exit0；冻结版二进制 bench --docs 2000/50000 均 exit0（50k insert 10802 ms、p50 1.8774 ms、p95 10.1912 ms、ratio 1.4751、segments 1，均 ≤ §9.1 50k 目标）；定向 e2e cli_contract_exit_codes_and_json_stdout（14.24s）与 mcp_http_8mib_round_trip_and_limits（53.90s）均在冻结树通过。结论：0 CRITICAL，6 个残余 WARNING（诚实信号/覆盖缺口/报告时效），无新增 CRITICAL；search-index 达到可归档状态（WARNING 建议随归档说明或后续迭代处理）。说明：冻结过程中工作树仍有并行编辑（产物源码最后 12:53:17、e2e 测试 13:02:14），13:03:50 重建的二进制已包含全部当前产物源码，之后所有证据均在该二进制/工作树上取得。",
+  "requirements": [
+    {
+      "id": "R1",
+      "name": "Index generation and rebuild",
+      "status": "implemented",
+      "implementation": "设计 schema 与启动断言：crates/grain-core/src/index/mod.rs:269-330（design_schema，11 字段）、:334-424（verify_design_schema：8 个 STRING|STORED、3 个 positions TEXT、字段集合精确校验）、:527-531（IndexManager::open 启动断言）。代际目录 + 原子 current 指针：index/mod.rs:794-1002（build_generation_streaming→health→platform::atomic_write 切 index/current；index/current 纯文本 12 位，符合 §5.13），代际保留当前+上一代（prune_generations）。重建校验：index/mod.rs:907-924（Tantivy num_docs 与 notes_scan 行数）、engine/rebuild.rs:153-167（对权威 notes 行数再校验）。失败保留旧代际 + health degraded/rebuild_failed：engine/rebuild.rs:139-185；recovery 启动初始构建改为流式：recovery/mod.rs:945-990（build_generation_streaming + doc_count 校验）。Windows 目录 fsync 已按 §6.5 step 7 尽力实现：platform/mod.rs:793-860（CreateFileW(FILE_FLAG_BACKUP_SEMANTICS)+FlushFileBuffers），原子替换 Windows 用 ReplaceFileW（platform/mod.rs:616-720）。",
+      "scenarios": [
+        "Initial build：recovery 在 daemon ready 前执行，从权威 rows 建代际并置 indexReady（daemon.rs:191-228/304-312；recovery 测试 fresh_vault_recovery_builds_an_empty_index_generation；本轮全量 grain-core 测试通过）。",
+        "Failed rebuild：index::tests::failed_activation_keeps_previous_generation、engine::rebuild::tests::failed_rebuild_keeps_previous_generation_and_records_degraded_health（本轮 index::10/10、engine::rebuild 8/8 通过），旧代际仍可搜索、health=degraded/rebuild_failed、未激活代际不成为 current。"
+      ],
+      "tests": "cargo test -p grain-core index::（10 passed）；cargo test -p grain-core engine::rebuild（8 passed）；cargo test -p grain-core index_schema（1 passed）；全量 cargo test -p grain-core 258 passed。",
+      "gaps": "无阻塞项。"
+    },
+    {
+      "id": "R2",
+      "name": "Incremental index consistency",
+      "status": "implemented",
+      "implementation": "intent 清除前同步索引与 notes_scan：engine/write.rs:103-114（store）、:215-225（update）、:325-344（rename：upsert 新路径+delete 旧路径）、:414-422（delete）、:486-492（trash restore）；索引同步实现 upsert_document=delete_term(path)+add_document+notes_scan UPSERT（index/mod.rs:655-678）、commit_and_reload 读后即搜（index/mod.rs:700-722）。索引失败不回滚写、返回 indexStale=true 且保留 authority_committed intent（write.rs:764-788、:1505 附近测试 index_failure_keeps_the_write_and_reports_stale）。recovery/doctor 修复：recovery/mod.rs:841-876（repair_index_path/rename）、:407-444（authority_committed 前滚补索引）；新测试 recovery/mod.rs:1960-2009 write_authority_committed_repairs_missing_index_and_becomes_searchable（本轮通过，断言 notes_scan 行、Tantivy 可搜索、intent 清空、重跑幂等）。",
+      "scenarios": [
+        "Write updates search：index 单元测试 incremental_upsert_is_immediately_searchable_without_duplicates、delete_document_removes_doc_and_scan_row（本轮通过）；create→search 由iteration-1 e2e 与真实 daemon 探针覆盖（accept-external 后 list/search 命中）。update/rename/delete→search 的引擎级端到端仍缺（见 WARNING-4）。",
+        "Recover missing index entry：新增 authority_committed 场景测试通过（见 implementation）。"
+      ],
+      "tests": "cargo test -p grain-core index::（10 passed，含 upsert/delete 一致性）；cargo test -p grain-core recovery::write_authority_committed_repairs_missing_index_and_becomes_searchable（1 passed）；cargo test -p grain-core engine::read（19 passed，含 accept-external 归一化）。",
+      "gaps": "健康态待修信号未持久化（WARNING-1）；update/rename/delete→search 引擎级端到端测试缺失（WARNING-4）。"
+    },
+    {
+      "id": "R3",
+      "name": "Query construction and filters",
+      "status": "implemented",
+      "implementation": "不使用 QueryParser（全仓仅注释，search/mod.rs:5/385/546 附近）；CJK 重叠 bigram（search/mod.rs:121-131）、1 bigram→TermQuery、≥2→PhraseQuery 且构造前保证词数≥2（:415-429、:463-486），双字 CJK 形状有测试（:1237-1239）。ASCII 标识符：camelCase=整体 term AND 拆分（:403-410、:435-442），含 _-./: 分隔符=拆分后 PhraseQuery（:204-216、:443），kb_store/GetNamedSecurityInfo/v1.2.3 测试通过。字段权重 title5/keywords4/body1（:36-42、:389-395、:462-472）。project 精确/tags any-match（:490-522），且写入侧归一化已修复：index_doc_for 对 project/tags 做 normalize_literal（NFKC+小写、空丢弃、去重），display 保持原文（search/mod.rs:343-383）；accept-external、drift restore、recovery 补索引均走该函数。limit 越界改 E_INVALID：engine/read.rs:49-57、:222-235 validate_page_limit，MCP 侧原有校验（mcp.rs:685-705）。",
+      "scenarios": [
+        "Two-character CJK：search::tests::cjk_phrase_semantics_and_two_char_term + query_construction_never_panics_for_one_term_phrases 验证了单 bigram TermQuery 与短语语义（本轮通过）。",
+        "Identifier：kb_store 短语命中已测（separator_identifier_and_camel_queries_match）；HTTP/2 仅测分词/不 panic，未测查询执行命中（SUGGESTION-3）。",
+        "过滤 + limits：真实 daemon 探针 list --project grain/--tags rust 命中且 indexStale=false；list --limit 5000 与 search --limit 0 均返回 E_INVALID exit2、data.context.field=limit（spec 的“limits reject E_INVALID”已满足）。"
+      ],
+      "tests": "cargo test -p grain-core search::（14 passed，含 index_doc_normalizes_filter_values_and_keeps_display_text、project_exact_and_tags_any_match_filters、index_doc...）；cargo test -p grain-core engine::read（19 passed，含 out_of_range_limits_are_rejected_with_e_invalid、accept_external_normalizes_project_and_tags_for_list_and_search）；真实 daemon 探针（冻结二进制）。",
+      "gaps": "字段权重无断言测试（SUGGESTION-2）；HTTP/2 查询执行未测（SUGGESTION-3）。"
+    },
+    {
+      "id": "R4",
+      "name": "Honest result completeness and fallback",
+      "status": "implemented",
+      "implementation": "兜底决策 auto/always/never、规模/命中比/单字 CJK/不可 token 化字符触发：search/mod.rs:735-798；四类 reason 与文案：error.rs:290-333（仅 no_results 含“知识库没有”，优先级 index_stale>truncated>skipped>no_results，search/mod.rs:800-811）；结果顶层 indexStale/substringScan/totalHits（types.rs:239-265），totalHits 仅主路径 Count（index/mod.rs:1053-1070）；对象完整性读取降级 health 已修复：snippet_for_path/fallback_hit/list_from_authority 在 object_integrity 时调用 engine.mark_object_integrity_degraded（search/mod.rs:676-693、:845-849、:983-986；engine/read.rs:60-88，日志+lifecycle degraded）。",
+      "scenarios": [
+        "Truly absent：engine::read::tests::search_zero_hit_reasons_are_honest（fresh index + 正常 query → no_results）本轮通过；真实 daemon 探针返回 indexStale=false/substringScan=scanned/totalHits=1（有命中路径）。",
+        "Stale or disabled fallback：stale（无代际→index_stale）与 never（单字 CJK→fallback_skipped）有测试通过；fallback_truncated 与 always 模式无测试（WARNING-4）。"
+      ],
+      "tests": "cargo test -p grain-core engine::read（19 passed，含 zero-hit reason、emoji 兜底 scanned、never→fallback_skipped、object integrity 降级）；cargo test -p grain-core search::（14 passed）；真实 daemon 探针。",
+      "gaps": "always/truncated 测试缺失（WARNING-4）；MCP 零命中 structuredContent 的 substringScan/indexStale 仍按 reason 推断（WARNING-2）；增量索引失败后 health/pending 未置位（WARNING-1）。"
+    },
+    {
+      "id": "R5",
+      "name": "List pagination and filters",
+      "status": "implemented",
+      "implementation": "path 升序 + limit 默认 100/上限 1000/offset/total/indexStale：search/mod.rs:885-950（list_from_index 排序分页）、:952-1027（索引不可用回退权威对象，仍 path 升序/分页/indexStale=true）；core 入口校验 limit 越界 E_INVALID（engine/read.rs:49-57、:222-235）；索引损坏 → E_IO（search/mod.rs:707-710、:889-904）。过滤值归一化在写入侧修复后与查询侧一致（accept-external/drift/recovery 三条路径；search/mod.rs:343-383）。",
+      "scenarios": [
+        "Pagination：engine::read::tests::list_from_index_sorts_and_pages、:list_marks_index_stale_when_health_is_pending、search::tests::list_from_index_sorts_by_path_and_pages 本轮通过；真实 daemon 探针 list --project/--tags 返回 total=1/indexStale=false/limit=100。",
+        "Index unavailable fallback：engine::read::tests::list_without_index_falls_back_to_authority_and_marks_stale 本轮通过。"
+      ],
+      "tests": "cargo test -p grain-core engine::read（19 passed）；cargo test -p grain-core search::（14 passed）；真实 daemon 探针（list 过滤+limit 越界 E_INVALID）。",
+      "gaps": "索引损坏→list/search E_IO 无引擎/CLI 级直测（WARNING-3）；权威回退为全量读 objects 后排序取页而非按页回退（50k 性能，SUGGESTION-5）；权威回退的 project/tags 展示仍为原文，与索引路径的归一化展示不一致（SUGGESTION-9）。"
+    },
+    {
+      "id": "R6",
+      "name": "Design-schema benchmark",
+      "status": "implemented",
+      "implementation": "grain bench 使用生产 IndexManager/design_schema（bench.rs:154-173），确定性 LCG 语料（:580-841）、临时数据目录（:123-128、:392-400 跑完删除）；报告 §9.3 schema v1 + sidecarBytes/indexTotalBytes/indexTotalRatio/segments/rssMethod/notes（:58-109、:220-289），测量条件在 notes 中声明；--baseline 回归报告 + exit3（:292-296、:360-410）；--tolerance 默认 1.20 倍率且校验 ≤1/NaN → E_INVALID（bench.rs:43-47、:317-343；cli/lib.rs:292-309）。§9.1 目标对比由 preflight/p0-bench/summarize-bench.py 生成 summary.json/summary.md（2 平台 × 2k/10k/50k × 3 reps、判 ✅/⚠️/❌、未闭环显式列出）。",
+      "scenarios": [
+        "Baseline run：冻结版二进制 bench --docs 2000 exit0（insert 702 ms、p50 0.1481、p95 0.4517、ratio 1.5638、segments 1）；--docs 50000 exit0（insert 8426 ms、p50 1.3435、p95 6.9374、ratio 1.4751、segments 1，均 ≤ §9.1 50k 目标 30s/5ms/20ms/2.0×）；JSON schema v1 字段完整。",
+        "Budget comparison：summary.json/summary.md 给出 §9.1 目标判定（2k ratio 1.56× 余量 21.8% 标 ⚠️、10k/50k ratio 1.48–1.50× ✅；bench rssMb 不参与 daemon RSS 判定并标 ⚠️；daemon 50k 稳态 RSS Windows ✅ 40.73/48.01 MB、Linux ❌ 126.73/94.78 MB 如实记录；真实语料 p95 列未闭环）。对比逻辑在外部脚本而非产品命令内（SUGGESTION-8）。"
+      ],
+      "tests": "冻结版 cargo build -p grain --release（exit0，93.1s）；target/release/grain.exe bench --docs 2000/50000 --json（均 exit0）；bench --tolerance 0.9 --json（E_INVALID exit2）；cargo test -p grain-core bench::（4 passed，含 tolerance_is_a_validated_multiplier）；preflight/results/p0/bench/summary.md+summary.json（18 次历史运行 + daemon RSS 证据）。",
+      "gaps": "cliHotP50Ms 未测（恒 0，summary §5 已如实列未验证）；查询采样 10×5 与 §9.1 口径 20×5 不同（SUGGESTION-8）；历史 3×2 bench 原始 JSON 的二进制早于冻结树（summary.md §4 已说明，本轮 2k/50k 用冻结二进制复跑通过）。"
+    }
+  ],
+  "critical": [],
+  "warnings": [
+    {
+      "issue": "WARNING-1 增量索引维护失败后只给当次写操作返回 indexStale=true，不更新 IndexHealth（state 仍 ok、pending/pendingCount 不写）；后续 list/search 继续报 indexStale=false，理论上可在存在 authority_committed 待修 intent 时返回 reason=no_results 并声称“知识库没有”，doctor 也看不到 pendingCount（architecture §6.1:749 称该状态为“索引 pending”）。无故障注入测试。",
+      "location": "crates/grain-core/src/engine/write.rs:769-788（sync_index_after_commit 仅返回 bool）及调用点 :103-114/:215-225/:325-344/:414-422/:486-492；crates/grain-core/src/search/mod.rs:711、:894-907（indexStale 仅取 health.state）；crates/grain-core/src/recovery/mod.rs:271-289（只清 pending，无失败写 pending）",
+      "recommendation": "sync_index_after_commit 失败时 best-effort 调 index.mark_health(Pending, Some(\"index_pending\")) 并记录 health.pending/pending_count（§5.13 cap=1000），使后续 list/search/doctor 用 indexStale/pendingCount 暴露；加故障注入测试：已有可用代际时令索引同步失败，断言写成功+indexStale 且后续 list/search indexStale=true，recovery 收敛后恢复 ok。"
+    },
+    {
+      "issue": "WARNING-2 MCP 零命中 structuredContent 的 substringScan/indexStale 仍按 reason 反推而非真实扫描状态：reason=index_stale 时固定报 substringScan=\"skipped\"，但 health pending/degraded 且有可用代际时 auto 兜底实际会 scanned；MCP 契约（§7.2）承诺的 substringScan 取值可能失真。",
+      "location": "crates/grain-server/src/mcp.rs:536-553（zero_hit_result 推断 scan/index_stale）；引擎真实扫描状态在 SearchResult（crates/grain-core/src/types.rs:239-265）但未随 E_NOT_FOUND 传递",
+      "recommendation": "在零命中错误上携带真实 SubstringScan 与 indexStale（扩展 ErrorData/context 或让 search 返回带 reason 的结构化结果），MCP 直接映射；补单测：pending 但可兜底扫描的零命中场景断言 substringScan=scanned。"
+    },
+    {
+      "issue": "WARNING-3 “索引损坏时 list/search 返回 E_IO 而非部分结果”无引擎/CLI 级直接测试：目前只有 IndexManager 级 corrupt pointer 测试（index/mod.rs:1715）与代码路径（search/mod.rs:707-710、:889-904），本次复验无法用测试证明 engine.list_notes/search_notes 在该状态下返回 E_IO。",
+      "location": "crates/grain-core/src/search/mod.rs:707-710、:889-904；crates/grain-core/src/index/mod.rs:1715-1728（唯一 corrupt 测试）；crates/grain-core/src/engine/read.rs（无对应用例）",
+      "recommendation": "补 engine 级测试：构造 corrupt current generation/pointer 后断言 engine.list_notes/search_notes 返回 E_IO 且 context.reason=index_corrupt、不返回部分结果；并确认 CLI/IPC 对此错误码的映射。"
+    },
+    {
+      "issue": "WARNING-4 两个契约场景仍缺端到端测试：① update/rename/delete 成功后 search 反映新 title/body/path 且旧 path 不再命中（现有 e2e 只覆盖 kb_store→search；index 单元测试只测 upsert/delete，未覆盖 rename 的 upsert+delete 组合）；② 子串兜底 always 模式与 fallback_truncated reason 无测试（仅 auto/never 与 index_stale 有）。",
+      "location": "crates/grain-core/src/engine/write.rs:325-330（rename 索引同步）；crates/grain/tests/e2e_acceptance.rs（仅 create→search）；crates/grain-core/src/search/mod.rs:742-766、:800-811（always/truncated 无测试）",
+      "recommendation": "在已建真实代际的 engine harness 上做 store→update→rename→delete 后立即 search 的断言（新 path/title 命中、旧 path 不命中、doc_count 正确）；补 substringFallback=always 的命中测试与预算=0 → fallback_truncated 的 reason 测试。"
+    },
+    {
+      "issue": "WARNING-5 验收 26（首次启动/50k 恢复重建在 daemon.startTimeoutSeconds=120 s 内就绪、超时可操作）仍无通过的专项证据：本轮 bench/RSS 证据是稳态 RSS 与 accept-external 全流程（RSS 脚本 startTimeoutSeconds=300），没有“50k 索引丢失/首次启动 → 默认 120 s 内 ready 或给出可操作超时错误”的测试/运行记录；summary.md 的 392 s 是 CLI 长调用 wall，不代表启动预算。",
+      "location": "docs/p0-acceptance-report.md:47（验收 26 仍写待执行）；preflight/results/p0/bench/summary.md:80-120（RSS 测量口径 startTimeoutSeconds=300，非 120 s 启动判定）；crates/grain-cli/src/commands/daemon.rs（启动超时实现有单测 start_timeout_uses_settings_default，但无 50k 恢复就绪实测）",
+      "recommendation": "补一个产品级用例：50k 数据目录删除/损坏 index 后代际重建，`grain daemon start` 在 daemon.startTimeoutSeconds=120（默认）内 ready，或超时返回可操作 E_IO；记录命令、耗时与日志证据并在验收报告 26 行回填。"
+    },
+    {
+      "issue": "WARNING-6 docs/p0-acceptance-report.md（mtime 8:57）仍把所有验收项写“待执行”，而 preflight/results/p0/bench/{summary.md,summary.json}（11:52）、e2e（10:29）、各 verify 报告（11:28–12:19）已有大量结果；8.7/8.11 的“验收编号→测试/命令/结果/证据路径”条目未回填，归档前存在报告与证据不一致。",
+      "location": "docs/p0-acceptance-report.md:20-23（总览待执行）、:48（验收 27 待执行）；preflight/results/p0/bench/summary.md（11:52 已有判定与未闭环）、preflight/results/p0/verify/*.json",
+      "recommendation": "归档前用实际证据回填 docs/p0-acceptance-report.md 的逐项结果与证据路径（未闭环项保持 ⚠️/❌，特别是 Linux 50k RSS ❌ 与真实语料未测），并交叉链接 summary.md 与 verify 报告。"
+    }
+  ],
+  "suggestions": [
+    {
+      "issue": "SUGGESTION-1 预处理 NFKC 是按单字符逐字符做（ch.to_string().nfkc()），对分解形式组合序列（如 e + U+0301）不会组合成 é，与 §5.6.1 的整串 NFKC 有偏差；golden 用例只覆盖全角/小写。",
+      "location": "crates/grain-core/src/search/mod.rs:82-106（nfkc_collapse_ws 逐字符 NFKC）；:610-645 find_normalized 亦自述近似",
+      "recommendation": "对整串（或按空白段）先做整串 NFKC 再折叠空白，或至少补分解重音/兼容字符序列 golden 测试并把已知偏差写进注释/架构。"
+    },
+    {
+      "issue": "SUGGESTION-2 字段权重 title=5/keywords=4/body=1 已实现（BoostQuery），但无测试断言权重生效或影响分数排序，重构可能静默丢失。",
+      "location": "crates/grain-core/src/search/mod.rs:36-42、:389-395、:462-472",
+      "recommendation": "补测试：同一 query 在 title 命中 vs 仅 body 命中的两篇文档上比较 score/排序，断言 title 权重更高（或查询结构含对应 boost）。"
+    },
+    {
+      "issue": "SUGGESTION-3 spec Scenario Identifier query 的 `HTTP/2` 只测了分词与“不 panic”，未测查询执行命中；PascalCase↔camelCase 交叉命中亦未测。",
+      "location": "crates/grain-core/src/search/mod.rs:1130-1145（分词）、:1237-1239（形状/不 panic）、:1296-1314（只测 kb_store/GetNamedSecurityInfo）",
+      "recommendation": "把 HTTP/2 加入 separator 标识符命中用例，并补 PascalCase 查询命中 camel 索引的双向测试。"
+    },
+    {
+      "issue": "SUGGESTION-4 §5.6 要求维护任务在 segments > index.maxSegments 时显式 merge；目前 maybe_merge_segments 只在 rebuild 收尾调用，增量写入没有周期性维护合并入口（依赖 Tantivy 默认 LogMergePolicy）。",
+      "location": "crates/grain-core/src/index/mod.rs:1012-1050（maybe_merge_segments）；唯一调用点 crates/grain-core/src/engine/rebuild.rs:188-194；架构 docs/architecture.md:476",
+      "recommendation": "在维护循环（watch 定时器/空闲窗口）按 settings.index_max_segments 调用并记录 segments；补“多次增量写→segments 不超限且查询结果不变”的测试（验收 13）。"
+    },
+    {
+      "issue": "SUGGESTION-5 list 索引路径用 DocSetCollector 收集全部匹配文档后内存排序再分页（O(N log N)/页），50k 列表延迟未实测；权威回退也是全量读/解析全部对象再取页，不是“按页回退”。",
+      "location": "crates/grain-core/src/index/mod.rs:1072-1083；crates/grain-core/src/search/mod.rs:925-950、:952-1027",
+      "recommendation": "在 bench/验收中记录 50k 列表分页/过滤的 p50/p95（架构 §5.6 要求 P0 实测列表延迟）；超预算时再加排序索引/分页游标，回退路径按页读取权威 frontmatter。"
+    },
+    {
+      "issue": "SUGGESTION-6 IndexStatus 的 lastRebuildAt/lastRebuildResult 在 None 时被 serde skip_serializing_if 省略，而 §7.7/§7.2 的 JSON 形状把这两个键列为固定字段；首次重建前 CLI/IPC index status 会缺键。",
+      "location": "crates/grain-core/src/types.rs:316-335（skip_serializing_if None）；crates/grain-core/src/engine/read.rs:status_shape_matches_contract 只检查非可选键",
+      "recommendation": "改为始终输出（null），或在 §7.7 文档标记可选并补 null/缺省的形状测试，避免调用方对固定字段做存在性判断。"
+    },
+    {
+      "issue": "SUGGESTION-7 settings.set 只写 settings.json，不刷新 engine 内存设置：tokenizer 相关键（search.nfkc/search.asciiIdentifierSplit）修改后，运行中的查询仍用旧设置，重启后 IndexManager::open 才发现 builtWith 不一致并置 pending；重启前 settings get 与检索行为不一致。",
+      "location": "crates/grain-core/src/engine/write.rs:505-517（settings_set）；crates/grain-server/src/writer.rs:399；crates/grain-core/src/index/mod.rs:569-577（open 才比对 built_with）",
+      "recommendation": "settings.set 成功后立即更新 engine 设置（或标记需要重启并在 status/doctor 暴露），对影响索引内容的键强制提示/置 pending 并引导 rebuild。"
+    },
+    {
+      "issue": "SUGGESTION-8 bench 口径与证据：cliHotP50Ms 恒 0（summary §5 已列未验证）；查询采样 10 条×5 次而 §9.1 预算口径为 20 条×5 次；§9.1 目标判定只在 preflight 汇总脚本、不在 bench/CI。历史 3×2 原始 JSON 的二进制早于冻结树（summary.md §4 已如实说明），建议用冻结二进制重跑一次完整矩阵以消除 provenance 疑问（本轮 2k/50k 单次已用冻结二进制通过）。",
+      "location": "crates/grain-core/src/bench.rs:31-42、:270、:292-410；preflight/p0-bench/summarize-bench.py；preflight/results/p0/bench/summary.md:24-25、:132-134",
+      "recommendation": "补 daemon 内 CLI 热态测量或把该指标移出 P0/§9.3；查询样本对齐 20×5（或记录改成 10×5 的决策）；把 §9.1 targets/verdict 纳入 bench JSON 或 CI 测试；归档前用冻结二进制重跑 3×2 矩阵。"
+    },
+    {
+      "issue": "SUGGESTION-9 权威数据源路径（list 无索引回退、search 子串兜底命中）展示的 project/tags 仍是 frontmatter 原文，而索引路径已按 §5.6 归一化小写展示；同一外源笔记在索引可用/不可用两种状态下列表显示大小写不一致。",
+      "location": "crates/grain-core/src/search/mod.rs:1007-1016（list_from_authority 的 NoteMeta 用 frontmatter.project/tags 原文）、:868-877（fallback_hit 的 SearchHit 原文）",
+      "recommendation": "在权威回退/兜底展示路径同样用 normalize_literal 归一化 project/tags（或明确文档化“回退路径保留原文”），补一条索引不可用时外源笔记列表大小写的测试。"
+    },
+    {
+      "issue": "SUGGESTION-10 auto 兜底的 scan_count() 读取失败被 unwrap_or(false) 静默当作“超出兜底规模”，既不标记 indexStale 也不记录原因（若 meta.db 异常，可能静默跳过兜底）。",
+      "location": "crates/grain-core/src/search/mod.rs:746-749",
+      "recommendation": "scan_count 失败时把 indexStale 置 true 或记录 reason=scan_unavailable（日志/结果标志），不要静默视为规模外。"
+    }
+  ],
+  "tests_run": [
+    {
+      "command": "cargo test -p grain-core index::",
+      "env": "Windows 11 x64；RUSTUP_TOOLCHAIN=1.100.1-x86_64-pc-windows-gnu；TEMP=.buildtmp；冻结快照",
+      "result": "exit 0：10 passed; 0 failed（249 filtered），2.89s",
+      "evidence": ".buildtmp/verify-agent2/iter2-final/test-index__.log"
+    },
+    {
+      "command": "cargo test -p grain-core search::",
+      "env": "同上",
+      "result": "exit 0：14 passed; 0 failed（245 filtered），2.42s（含新测试 index_doc_normalizes_filter_values_and_keeps_display_text）",
+      "evidence": ".buildtmp/verify-agent2/iter2-final/test-search__.log"
+    },
+    {
+      "command": "cargo test -p grain-core engine::read",
+      "env": "同上",
+      "result": "exit 0：19 passed; 0 failed（240 filtered），4.62s（含 accept_external_normalizes_project_and_tags_for_list_and_search、out_of_range_limits_are_rejected_with_e_invalid、对象完整性降级 3 例）",
+      "evidence": ".buildtmp/verify-agent2/iter2-final/test-engine__read.log"
+    },
+    {
+      "command": "cargo test -p grain-core engine::rebuild",
+      "env": "同上",
+      "result": "exit 0：8 passed; 0 failed（251 filtered），3.81s",
+      "evidence": ".buildtmp/verify-agent2/iter2-final/test-engine__rebuild.log"
+    },
+    {
+      "command": "cargo test -p grain-core bench::",
+      "env": "同上",
+      "result": "exit 0：4 passed; 0 failed（255 filtered），1.64s（含 tolerance_is_a_validated_multiplier）",
+      "evidence": ".buildtmp/verify-agent2/iter2-final/test-bench__.log"
+    },
+    {
+      "command": "cargo test -p grain-core <7 个定向测试名>（index_doc_normalizes_filter_values_and_keeps_display_text / accept_external_normalizes_project_and_tags_for_list_and_search / drift_restore_indexes_normalized_project_and_tags / recovery_index_repair_normalizes_project_and_tags / write_authority_committed_repairs_missing_index_and_becomes_searchable / out_of_range_limits_are_rejected_with_e_invalid / tolerance_is_a_validated_multiplier）",
+      "env": "同上",
+      "result": "7/7 每个 1 passed; 0 failed（各 257 filtered）——上一轮 CRITICAL 与关键 WARNING 的修复测试全部通过；最终冻结树中这些测试也包含在 index::/search::/engine::read/bench:: 过滤运行内并全部通过",
+      "evidence": ".buildtmp/verify-agent2/iter2/targeted-summary.txt（定点运行）、iter2-final/test-*.log（最终树过滤运行）"
+    },
+    {
+      "command": "cargo test -p grain-core（全量）",
+      "env": "同上",
+      "result": "exit 0：259 passed; 0 failed; 0 ignored，30.54s；Doc-tests 0 passed/0 failed",
+      "evidence": ".buildtmp/verify-agent2/iter2-final/test-core-full.log、summary.txt"
+    },
+    {
+      "command": "cargo clippy -p grain-core -p grain-server -p grain-cli --all-targets -- -D warnings",
+      "env": "同上",
+      "result": "exit 0（cached; Finished dev profile，0.9s；无 warning/error）",
+      "evidence": ".buildtmp/verify-agent2/iter2-final/clippy.log、summary.txt"
+    },
+    {
+      "command": "cargo build -p grain --release（从最终冻结快照重建 release 二进制；首次 12:49 的构建早于 12:53 的 maintenance.rs 修改，故于 13:02 后重建）",
+      "env": "同上。v1：源码最新 mtime 12:44:25、构建开始 12:49:29（后被 12:53 的 maintenance.rs 修改超越）；v2：产物源码最新 mtime 12:53:17（maintenance.rs）+ e2e 测试 13:02:14、构建于 13:02 后开始",
+      "result": "两次均 exit 0：v1 93.1s（12:51:02）、v2 110s（13:03:50）；最终二进制 target/release/grain.exe 17,533,952 B，mtime 2026-12-05T13:03:50",
+      "evidence": ".buildtmp/verify-agent2/iter2/build-release.log、iter2/build-release-v2.log、build-release-v2-result.txt；源码指纹 7369201223f3ea97…（52 files）、Cargo.lock d989a2d0…"
+    },
+    {
+      "command": "真实 daemon 探针（冻结版 release 二进制）：临时数据目录 + 空闲端口 settings.json → daemon start → 写入 notes/grain/Ext.md（project: GRAIN、tags: [Rust, TANTIVY]，body 含缓存穿透）→ index rebuild --accept-external → notes list --project grain --json / --tags rust --json / list --json → notes search 缓存穿透 --json（含 --project grain --tags rust）→ index status --json → list --limit 5000 / search --limit 0 探针 → daemon stop",
+      "env": "Windows 11 x64；临时数据目录 .buildtmp/verify-agent2/iter2/probe-data；daemon 就绪后执行、结束 clean stop（无残留进程）",
+      "result": "CRITICAL 解除：rebuild exit0 rows=1；list --project grain = {\"notes\":[{\"path\":\"notes/grain/Ext.md\",\"title\":\"GORM 连接池泄漏排查\",\"project\":\"grain\",\"tags\":[\"rust\",\"tantivy\"],\"keywords\":[\"Connection Pool Leak\",\"连接耗尽\"],...}],\"total\":1,\"limit\":100,\"offset\":0,\"indexStale\":false}；list --tags rust 同样 total=1/indexStale=false；不带过滤列表 project=grain、tags=[rust,tantivy]（display title/keywords 保持原文）；search 无过滤 hits=1 score=0.86304635 totalHits=1；search --project grain --tags rust hits=1 score=1.4384105（主路径非 null）、indexStale=false、substringScan=scanned、totalHits=1；list --limit 5000 → E_INVALID exit2 field=limit；search --limit 0 → E_INVALID exit2 field=limit（注：该探针于 12:51 版二进制首跑、13:04 后在 13:03:50 冻结版二进制上复跑，两次结果一致；证据文件为复跑版）",
+      "evidence": ".buildtmp/verify-agent2/iter2/probe.log（13:03:50 冻结版二进制复跑，46 行完整输出）"
+    },
+    {
+      "command": "target/release/grain.exe bench --docs 2000 --out ... --json；bench --docs 50000 --out ... --json（冻结版二进制）",
+      "env": "同上；冻结快照 release 二进制",
+      "result": "均 exit 0（冻结版二进制 13:03:50）：2k（5.9s）insertMs=2208、p50=0.1494、p95=0.4378、ratio=1.5638、segments=1、rssMb=16.31；50k（198.6s）insertMs=10802、p50=1.8774、p95=10.1912、ratio=1.4751、segments=1、rssMb=21.41；均 ≤ §9.1 对应目标；JSON 为 §9.3 schema v1，notes 含测量条件",
+      "evidence": ".buildtmp/verify-agent2/iter2-final/bench-2k.json、bench-50k.json、summary.txt"
+    },
+    {
+      "command": "target/release/grain.exe bench --docs 2000 --tolerance 0.9 --json",
+      "env": "同上",
+      "result": "exit 2：E_INVALID（data.context.field=tolerance）——--tolerance 默认 1.20 倍率且 ≤1 被拒绝，iteration-1 WARNING 已修复（最终冻结版二进制复跑）",
+      "evidence": ".buildtmp/verify-agent2/iter2-final/bench-tolerance-0.9.log、bench-tolerance-0.9-result.txt"
+    },
+    {
+      "command": "cargo test -p grain --test e2e_acceptance -- --test-threads=1 --exact cli_contract_exit_codes_and_json_stdout",
+      "env": "同上；真实 daemon 子进程，debug 二进制来自冻结源码",
+      "result": "exit 0：1 passed; 0 failed（14 filtered），14.24s（验收 21/6 的 CLI 零命中诚实性与 list indexStale 字段；最终冻结树复跑）",
+      "evidence": ".buildtmp/verify-agent2/iter2-final/e2e-cli_contract_exit_codes_and_json_stdout.log、e2e-result.txt"
+    },
+    {
+      "command": "cargo test -p grain --test e2e_acceptance -- --test-threads=1 --exact mcp_http_8mib_round_trip_and_limits",
+      "env": "同上",
+      "result": "exit 0：1 passed; 0 failed（14 filtered），53.90s（验收 24：8 MiB 正文经 MCP HTTP kb_store→kb_get 完整往返、8MiB+1 与 U+0007 被 E_INVALID 拒绝；最终冻结树复跑通过）",
+      "evidence": ".buildtmp/verify-agent2/iter2-final/e2e-mcp_http_8mib_round_trip_and_limits.log、e2e-result.txt"
+    }
+  ],
+  "task_evidence": [
+    {
+      "task": "4.1 实现设计 schema（§5.6）的 Tantivy schema 与启动断言（11 字段、positions、STORED 集合）",
+      "can_check": true,
+      "evidence": "index/mod.rs:269-424 design_schema+verify_design_schema（8 STRING|STORED、3 positions TEXT、字段集合精确匹配），open 启动断言（index/mod.rs:527-531）；cargo test -p grain-core index_schema → 1 passed（本轮）。",
+      "gaps": "无。"
+    },
+    {
+      "task": "4.2 实现 §5.6.1 预处理（NFKC、CJK 重叠 bigram、ASCII 小写、camelCase、分隔符），用 连接/GORM连接池/HTTP/2 golden 用例验证",
+      "can_check": true,
+      "evidence": "search::tests preprocess_cjk_bigrams / preprocess_identifiers_and_nfkc / preprocess_respects_built_with_flags（本轮 search:: 14 passed），覆盖连接、GORM连接池、HTTP/2、v1.2.3、全角 NFKC。",
+      "gaps": "NFKC 逐字符近似（SUGGESTION-1）。"
+    },
+    {
+      "task": "4.3 实现查询构造器（Term/Phrase、双字 CJK 单 term、字段权重 5/4/1、project 精确、tags any-match），验证禁止 QueryParser 且双字查询不 panic",
+      "can_check": true,
+      "evidence": "无 QueryParser（全仓搜索仅注释）；phrase_or_term 最小词数保护（search/mod.rs:415-429）；双字/四字/标识符/过滤测试通过（本轮 search:: 14 passed）；权重 5/4/1 已用 BoostQuery 实现（:462-472）；limit 越界 E_INVALID 已实现并有测试（engine::read 19 passed）。",
+      "gaps": "权重无断言测试（SUGGESTION-2）；HTTP/2 查询执行未测（SUGGESTION-3）。"
+    },
+    {
+      "task": "4.4 实现索引代际目录、原子 current 指针、流式重建与文档数校验，验证重建失败保留旧代际、index status 正确",
+      "can_check": true,
+      "evidence": "代际/原子指针/文档数+notes_scan 校验（index/mod.rs:794-1002、:907-924）；失败保留旧代际与 degraded health（index:: 10 passed、engine::rebuild 8 passed）；recovery 启动初始构建已改为流式（recovery/mod.rs:945-990）；index status 形状测试通过（engine::read 19 passed 含 status_shape_matches_contract）。",
+      "gaps": "无阻塞项。"
+    },
+    {
+      "task": "4.5 实现增量写入/改名/删除的单次 commit + reader reload，验证写后立即可搜、无重复文档、失败时 indexStale",
+      "can_check": true,
+      "evidence": "index 级 upsert 后立即可搜且无重复（incremental_upsert_is_immediately_searchable_without_duplicates）、delete 清 doc+scan 行（delete_document_removes_doc_and_scan_row）、写失败仍成功+indexStale 且 intent 留 authority_committed（index_failure_keeps_the_write_and_reports_stale）——本轮均通过；真库 rename upsert+delete 组合尚无直测。",
+      "gaps": "update/rename/delete→search 引擎级端到端缺失（WARNING-4）。"
+    },
+    {
+      "task": "4.6 实现 notes_scan 侧车、子串兜底 auto/always/never、truncated/skipped、totalHits（仅主路径）与 indexStale，验证 reason/文案矩阵测试通过",
+      "can_check": false,
+      "evidence": "侧车写入/预算截断（index/mod.rs:1640 附近）、auto 触发矩阵、never→fallback_skipped、emoji 兜底 scanned、totalHits 仅主路径、indexStale 均有测试；但 always 模式与 fallback_truncated 的 reason 无测试，reason/文案矩阵不完整。",
+      "gaps": "always/truncated 测试缺失（WARNING-4）；建议补齐后再勾选。"
+    },
+    {
+      "task": "4.7 实现列表分页（path 升序、limit 100/1000、offset/total）与索引不可用时的权威对象分页回退，验证分页/回退测试通过",
+      "can_check": true,
+      "evidence": "path 升序+分页+total+indexStale（engine::read list_from_index_sorts_and_pages、list_marks_index_stale_when_health_is_pending）与无索引权威回退（list_without_index_falls_back_to_authority_and_marks_stale）本轮通过；core 入口 limit 越界 E_INVALID 有测试；真实 daemon 探针 list 过滤+limit 越界验证通过。",
+      "gaps": "索引损坏→E_IO 无引擎/CLI 级直测（WARNING-3）；权威回退为全量扫描非按页（SUGGESTION-5）。"
+    },
+    {
+      "task": "4.8 实现 grain bench 与 CLI 包装（2k/10k/50k、临时目录、确定性语料），验证生成的 JSON 与 preflight/bench 同口径、不触碰用户数据",
+      "can_check": true,
+      "evidence": "冻结版二进制（13:03:50）bench --docs 2000/50000 均 exit0 且 JSON 为 §9.3 schema v1（确定性语料、临时数据目录、条件说明、sidecar/indexTotal/ratio/segments；50k insert 10802ms、p50 1.8774、p95 10.1912、ratio 1.4751）；bench 单元测试 4 passed；--tolerance 0.9 → E_INVALID。与 preflight/bench 的测量口径差异（单 commit vs 每 1000 条、10×5 vs 8×25、侧车有无）已在 summary.md/suggestion 中说明。",
+      "gaps": "同口径细节见 SUGGESTION-8（不阻塞）。"
+    },
+    {
+      "task": "4.9 用设计 schema 跑 50k bench 并对照 §9.1，记录体积/建库/查询/RSS/段数；未闭环项（侧车体积、Windows 同口径、真实语料）显式标 ⚠️，不得标通过",
+      "can_check": true,
+      "evidence": "preflight/results/p0/bench/summary.md/summary.json（11:52）给出 Windows+Linux 2k/10k/50k×3 reps 中位与 §9.1 判定：50k Windows insert 7697ms/p50 1.4011/p95 7.3803/ratio 1.4751/segments 1，Linux 4689ms/1.2634/6.4837/1.4751/1；侧车体积已实测（indexTotalRatio 含 meta.db）、Windows 同口径已完成；daemon 50k 稳态 RSS 单独测量（Windows ✅ 40.73/48.01 MB，Linux ❌ 126.73/94.78 MB 如实记录）；真实语料 p95 在 §5 显式列未闭环。本轮另用最终冻结二进制复跑 2k/50k 均 exit0（2k insert 2208ms/p50 0.1494/p95 0.4378；50k insert 10802ms/p50 1.8774/p95 10.1912/ratio 1.4751/segments 1），指标在目标内。",
+      "gaps": "历史 3×2 原始 JSON 的二进制早于冻结树（summary.md §4 已说明），归档前建议用冻结二进制重跑完整矩阵（SUGGESTION-8）；真实语料仍 ⚠️。"
+    },
+    {
+      "task": "8.7（部分）验收 24、26、27：8 MiB 正文往返、崩溃/掉电启动超时 120 s 可操作、设计 schema 50k 复测校准 §9.1；原型数字不得作为验收依据",
+      "can_check": false,
+      "evidence": "验收 24：preflight/results/p0/e2e/product-e2e.json（10:29，9/9 通过）含该用例；本轮在最终冻结树上重跑通过（exit0，1 passed，53.90s：8 MiB HTTP+IPC 完整往返、8MiB+1/U+0007 拒绝）。验收 27：设计 schema bench 证据（summary.md 双平台 2k/10k/50k ×3、§9.1 判定、非原型数字；本轮冻结二进制 2k/50k 复跑通过）。验收 26：无“50k 索引丢失/首次启动在默认 120 s startTimeoutSeconds 内就绪或可操作超时”的专项通过证据（RSS 脚本 startTimeoutSeconds=300 且测稳态，不是启动预算判定）。",
+      "gaps": "验收 26 缺专项证据（WARNING-5）；验收 24 需在冻结树重跑（本轮受并发进程锁影响，preflight 旧证据可用但非冻结树）；docs/p0-acceptance-report.md 未回填（WARNING-6）。"
+    }
+  ],
+  "unverifiable": [
+    {
+      "item": "Linux x64/WSL2 运行时行为与性能",
+      "reason": "本会话只有 Windows 11 x64 环境，本轮未在 Linux 上复跑任何测试/bench/daemon；preflight 证据（11:48）显示 Linux 50k daemon 稳态 RSS 126.73/94.78 MB 超 §9.1 ≤80 MB 目标（❌），bench 设计 schema 指标在目标内，但均为他人运行、未由我复核。"
+    },
+    {
+      "item": "验收 26：50k 索引丢失/首次启动在 daemon.startTimeoutSeconds=120 s 内就绪、超时给出可操作错误",
+      "reason": "没有找到专项测试或运行记录；preflight RSS 脚本使用 startTimeoutSeconds=300 且判定稳态 RSS，不覆盖该启动预算；本轮未新增该场景实验。"
+    },
+    {
+      "item": "真实用户语料 p95 / 真实 50k 词表下的检索与列表延迟",
+      "reason": "bench/RSS 均为 ~613 B 合成语料；preflight/results/p0/bench/summary.md §5 与 docs/p0-acceptance-report.md 均列为未闭环，无实测。"
+    },
+    {
+      "item": "完整 e2e 套件在冻结树上的复跑",
+      "reason": "只定向复跑了 CLI 契约与 8 MiB 两个用例（均通过）；其余 e2e 用例沿用 preflight 10:29 证据（早于冻结树），未在冻结树上整套复跑。"
+    },
+    {
+      "item": "冻结树上的完整 3×2×3 bench 矩阵",
+      "reason": "本轮用冻结二进制复跑 2k/50k 单次均 exit0 且指标在目标内，但未重跑 Windows+Linux×2k/10k/50k×3 全矩阵；历史 summary.md 的原始 JSON 二进制早于冻结树（summary.md §4 已如实注明）。"
+    },
+    {
+      "item": "断电/掉电下 index/current 指针与代际目录的持久性",
+      "reason": "Windows 目录 fsync 已实现为 best-effort（CreateFileW+FlushFileBuffers，平台测试通过），但没有真实断电实验；只能做代码审查与失败注入级验证。"
+    },
+    {
+      "item": "tasks.md 的完成状态/勾选意图",
+      "reason": "tasks.md 所有 task checkbox 仍未勾选（最新 mtime 11:15），按指令未修改；以上 can_check 仅按代码+运行证据给出，不代表维护者的验收状态。"
+    }
+  ]
+}

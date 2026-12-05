@@ -1,0 +1,17 @@
+[11:45:13] data dir: /root/grain-rss-50k
+[11:45:13] settings: /root/grain-rss-50k/.grain/settings.json (daemon.port=53665, startTimeoutSeconds=300)
+[11:45:14] corpus: 50000 notes, 30610257 bytes
+[11:45:14] starting daemon...
+[11:45:14] daemon start exit=0 elapsed=104ms: 正在启动 daemon… daemon 已就绪（http://127.0.0.1:53665/mcp） pid: 144993 port: 53665 
+[11:45:14] daemon pid=144993 port=53665
+[11:45:14] health: {"version": "0.1.0", "protocolVersion": "2026-07-28", "ready": true, "indexReady": true, "state": "ready", "host": "root"}
+[11:45:15] startup reconcile status: initialized=False unindexed=50000 indexReady=True state=ok elapsed=536ms
+[11:45:15] rebuild attempt 1 started (pid 145059)
+[11:48:10] rebuild ok=1 attempts=1 cliExit=0 cliWall=175505ms daemonCompletion=170496ms accepted=50000 rows=50000 serverDurationMs=170057
+[11:48:11] ipc long call: CLI completed the long adopt+rebuild call by itself in 175505 ms with exit code 0 (no 300 s global read timeout in the fixed client).
+[11:48:11] index after rebuild: rows=50000 indexReady=True unindexed=0 segments=1 state=ok waited=40ms
+[11:48:15] RSS post-rebuild steady: vmRssMedian=124.25MB
+[11:48:15] running 20 notes search queries (2 x 10)...
+[11:48:16] queries: ran 20 (query wall total 156ms)
+[11:48:22] RSS post-query steady: vmRssMedian=126.73MB rssAnonMedianKb=115756
+[11:48:23] daemon stop exit=0 processExited=true

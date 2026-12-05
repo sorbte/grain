@@ -1,0 +1,1349 @@
+{
+  "cases": [
+    {
+      "error": "",
+      "evidence": {
+        "resolvedGraph": "axum=0.8.9 reqwest=0.12.28 reqwest=0.13.5 rmcp=3.12.1 rmcp-macros=3.12.1 serde_json=1.0.154 tokio=1.54.1",
+        "rmcp": "3.12.1"
+      },
+      "group": "env",
+      "httpStatus": null,
+      "id": "env.rmcp_version",
+      "name": "resolved rmcp crate version is exactly 3.12.1",
+      "notes": "Cargo resolved rmcp=3.12.1; graph: axum=0.8.9 reqwest=0.12.28 reqwest=0.13.5 rmcp=3.12.1 rmcp-macros=3.12.1 serde_json=1.0.154 tokio=1.54.1",
+      "ok": true,
+      "status": "PASS"
+    },
+    {
+      "error": "",
+      "evidence": {
+        "config": {
+          "allowed_hosts": [
+            "127.0.0.1",
+            "localhost"
+          ],
+          "event_store": null,
+          "json_response": true,
+          "legacy_session_mode": false,
+          "max_request_body_bytes": 20971520,
+          "stateless_protocol_metadata_required": false
+        },
+        "pid": 122150,
+        "profile": "default",
+        "transport": "streamable-http",
+        "url": "http://127.0.0.1:32861/mcp"
+      },
+      "group": "env",
+      "httpStatus": null,
+      "id": "env.http_default_server",
+      "name": "Streamable HTTP server (default profile) really starts in a subprocess",
+      "notes": "pid=Some(122150); url=http://127.0.0.1:32861/mcp; legacy_session_mode=false json_response=true allowed_hosts=[127.0.0.1,localhost] max_body=20MiB no-event-store",
+      "ok": true,
+      "status": "PASS"
+    },
+    {
+      "error": "",
+      "evidence": {
+        "httpStatus": 200,
+        "requestBody": {
+          "id": 1,
+          "jsonrpc": "2.0",
+          "method": "server/discover",
+          "params": {
+            "_meta": {
+              "io.modelcontextprotocol/clientCapabilities": {},
+              "io.modelcontextprotocol/clientInfo": {
+                "name": "grain-e2e-driver",
+                "version": "0.1.0"
+              },
+              "io.modelcontextprotocol/protocolVersion": "2026-07-28"
+            }
+          }
+        },
+        "requestHeaders": [
+          {
+            "name": "MCP-Protocol-Version",
+            "value": "2026-07-28"
+          },
+          {
+            "name": "Mcp-Method",
+            "value": "server/discover"
+          }
+        ],
+        "responseBody": {
+          "id": 1,
+          "jsonrpc": "2.0",
+          "result": {
+            "_meta": {
+              "io.modelcontextprotocol/serverInfo": {
+                "name": "grain-mcp-e2e",
+                "version": "0.1.0"
+              }
+            },
+            "cacheScope": "private",
+            "capabilities": {
+              "tools": {}
+            },
+            "instructions": "Grain P0 preflight probe server: echo/add only",
+            "resultType": "complete",
+            "supportedVersions": [
+              "2026-07-28"
+            ],
+            "ttlMs": 0
+          }
+        }
+      },
+      "group": "http",
+      "httpStatus": 200,
+      "id": "http.discover",
+      "name": "server/discover over Streamable HTTP (2026-07-28 stateless)",
+      "notes": "resultType=complete supportedVersions=[\"2026-07-28\"] capabilities.tools present serverInfo.name=grain-mcp-e2e; no Mcp-Session-Id header",
+      "ok": true,
+      "status": "PASS"
+    },
+    {
+      "error": "",
+      "evidence": {
+        "httpStatus": 200,
+        "requestBody": {
+          "id": 2,
+          "jsonrpc": "2.0",
+          "method": "tools/list",
+          "params": {
+            "_meta": {
+              "io.modelcontextprotocol/clientCapabilities": {},
+              "io.modelcontextprotocol/clientInfo": {
+                "name": "grain-e2e-driver",
+                "version": "0.1.0"
+              },
+              "io.modelcontextprotocol/protocolVersion": "2026-07-28"
+            }
+          }
+        },
+        "requestHeaders": [
+          {
+            "name": "MCP-Protocol-Version",
+            "value": "2026-07-28"
+          },
+          {
+            "name": "Mcp-Method",
+            "value": "tools/list"
+          }
+        ],
+        "responseBody": {
+          "id": 2,
+          "jsonrpc": "2.0",
+          "result": {
+            "cacheScope": "private",
+            "resultType": "complete",
+            "tools": [
+              {
+                "description": "Echo back the supplied text",
+                "inputSchema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "text": {
+                      "description": "text to echo",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "text"
+                  ],
+                  "type": "object"
+                },
+                "name": "echo"
+              },
+              {
+                "description": "Add two integers",
+                "inputSchema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "a": {
+                      "description": "first addend",
+                      "type": "integer"
+                    },
+                    "b": {
+                      "description": "second addend",
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "a",
+                    "b"
+                  ],
+                  "type": "object"
+                },
+                "name": "add"
+              }
+            ],
+            "ttlMs": 0
+          }
+        }
+      },
+      "group": "http",
+      "httpStatus": 200,
+      "id": "http.tools_list",
+      "name": "tools/list over Streamable HTTP returns echo/add",
+      "notes": "resultType=complete tools=[\"echo\", \"add\"] ttlMs=0 cacheScope=\"private\"; no Mcp-Session-Id header",
+      "ok": true,
+      "status": "PASS"
+    },
+    {
+      "error": "",
+      "evidence": {
+        "httpStatus": 200,
+        "requestBody": {
+          "id": 3,
+          "jsonrpc": "2.0",
+          "method": "tools/call",
+          "params": {
+            "_meta": {
+              "io.modelcontextprotocol/clientCapabilities": {},
+              "io.modelcontextprotocol/clientInfo": {
+                "name": "grain-e2e-driver",
+                "version": "0.1.0"
+              },
+              "io.modelcontextprotocol/protocolVersion": "2026-07-28"
+            },
+            "arguments": {
+              "text": "hello grain"
+            },
+            "name": "echo"
+          }
+        },
+        "requestHeaders": [
+          {
+            "name": "MCP-Protocol-Version",
+            "value": "2026-07-28"
+          },
+          {
+            "name": "Mcp-Method",
+            "value": "tools/call"
+          },
+          {
+            "name": "Mcp-Name",
+            "value": "echo"
+          }
+        ],
+        "responseBody": {
+          "id": 3,
+          "jsonrpc": "2.0",
+          "result": {
+            "content": [
+              {
+                "text": "hello grain",
+                "type": "text"
+              }
+            ],
+            "isError": false,
+            "resultType": "complete",
+            "structuredContent": {
+              "echo": "hello grain"
+            }
+          }
+        }
+      },
+      "group": "http",
+      "httpStatus": 200,
+      "id": "http.tools_call_echo",
+      "name": "tools/call echo returns content + structuredContent",
+      "notes": "isError=false content[0].text=\"hello grain\" structuredContent={\"echo\":\"hello grain\"}; no Mcp-Session-Id header",
+      "ok": true,
+      "status": "PASS"
+    },
+    {
+      "error": "",
+      "evidence": {
+        "httpStatus": 200,
+        "requestBody": {
+          "id": 4,
+          "jsonrpc": "2.0",
+          "method": "tools/call",
+          "params": {
+            "_meta": {
+              "io.modelcontextprotocol/clientCapabilities": {},
+              "io.modelcontextprotocol/clientInfo": {
+                "name": "grain-e2e-driver",
+                "version": "0.1.0"
+              },
+              "io.modelcontextprotocol/protocolVersion": "2026-07-28"
+            },
+            "arguments": {
+              "a": 2,
+              "b": 3
+            },
+            "name": "add"
+          }
+        },
+        "requestHeaders": [
+          {
+            "name": "MCP-Protocol-Version",
+            "value": "2026-07-28"
+          },
+          {
+            "name": "Mcp-Method",
+            "value": "tools/call"
+          },
+          {
+            "name": "Mcp-Name",
+            "value": "add"
+          }
+        ],
+        "responseBody": {
+          "id": 4,
+          "jsonrpc": "2.0",
+          "result": {
+            "content": [
+              {
+                "text": "5",
+                "type": "text"
+              }
+            ],
+            "isError": false,
+            "resultType": "complete",
+            "structuredContent": {
+              "sum": 5
+            }
+          }
+        }
+      },
+      "group": "http",
+      "httpStatus": 200,
+      "id": "http.tools_call_add",
+      "name": "tools/call add returns content + structuredContent",
+      "notes": "isError=false content[0].text=\"5\" structuredContent={\"sum\":5} (2+3); no Mcp-Session-Id header",
+      "ok": true,
+      "status": "PASS"
+    },
+    {
+      "error": "",
+      "evidence": {
+        "expectedHttpStatus": 400,
+        "expectedJsonRpcCode": -32020,
+        "httpStatus": 400,
+        "requestBody": {
+          "id": 102,
+          "jsonrpc": "2.0",
+          "method": "tools/list",
+          "params": {
+            "_meta": {
+              "io.modelcontextprotocol/clientCapabilities": {},
+              "io.modelcontextprotocol/clientInfo": {
+                "name": "grain-e2e-driver",
+                "version": "0.1.0"
+              },
+              "io.modelcontextprotocol/protocolVersion": "2026-07-28"
+            }
+          }
+        },
+        "requestHeaders": [
+          {
+            "name": "Mcp-Method",
+            "value": "tools/list"
+          }
+        ],
+        "responseBody": {
+          "error": {
+            "code": -32020,
+            "message": "request _meta protocolVersion requires MCP-Protocol-Version header"
+          },
+          "id": 102,
+          "jsonrpc": "2.0"
+        }
+      },
+      "group": "http",
+      "httpStatus": 400,
+      "id": "http.err.missing_protocol_version",
+      "name": "missing MCP-Protocol-Version header is rejected (400 -32020)",
+      "notes": "HTTP 400 + JSON-RPC error code -32020",
+      "ok": true,
+      "status": "PASS"
+    },
+    {
+      "error": "",
+      "evidence": {
+        "expectedHttpStatus": 400,
+        "expectedJsonRpcCode": -32602,
+        "httpStatus": 400,
+        "requestBody": {
+          "id": 103,
+          "jsonrpc": "2.0",
+          "method": "tools/list",
+          "params": {}
+        },
+        "requestHeaders": [
+          {
+            "name": "MCP-Protocol-Version",
+            "value": "2026-07-28"
+          },
+          {
+            "name": "Mcp-Method",
+            "value": "tools/list"
+          }
+        ],
+        "responseBody": {
+          "error": {
+            "code": -32602,
+            "message": "Invalid params: request _meta is missing or has malformed required fields: io.modelcontextprotocol/protocolVersion, io.modelcontextprotocol/clientCapabilities"
+          },
+          "id": 103,
+          "jsonrpc": "2.0"
+        }
+      },
+      "group": "http",
+      "httpStatus": 400,
+      "id": "http.err.missing_meta",
+      "name": "missing per-request _meta is rejected (400 -32602)",
+      "notes": "HTTP 400 + JSON-RPC error code -32602",
+      "ok": true,
+      "status": "PASS"
+    },
+    {
+      "error": "",
+      "evidence": {
+        "expectedHttpStatus": 400,
+        "expectedJsonRpcCode": -32602,
+        "httpStatus": 400,
+        "requestBody": {
+          "id": 104,
+          "jsonrpc": "2.0",
+          "method": "server/discover",
+          "params": {}
+        },
+        "requestHeaders": [
+          {
+            "name": "MCP-Protocol-Version",
+            "value": "2026-07-28"
+          },
+          {
+            "name": "Mcp-Method",
+            "value": "server/discover"
+          }
+        ],
+        "responseBody": {
+          "error": {
+            "code": -32602,
+            "message": "Invalid params: request _meta is missing or has malformed required fields: io.modelcontextprotocol/protocolVersion, io.modelcontextprotocol/clientCapabilities"
+          },
+          "id": 104,
+          "jsonrpc": "2.0"
+        }
+      },
+      "group": "http",
+      "httpStatus": 400,
+      "id": "http.err.discover_missing_meta",
+      "name": "server/discover without _meta is rejected (400 -32602)",
+      "notes": "HTTP 400 + JSON-RPC error code -32602",
+      "ok": true,
+      "status": "PASS"
+    },
+    {
+      "error": "",
+      "evidence": {
+        "expectedHttpStatus": 400,
+        "expectedJsonRpcCode": -32022,
+        "httpStatus": 400,
+        "requestBody": {
+          "id": 105,
+          "jsonrpc": "2.0",
+          "method": "tools/list",
+          "params": {
+            "_meta": {
+              "io.modelcontextprotocol/clientCapabilities": {},
+              "io.modelcontextprotocol/clientInfo": {
+                "name": "grain-e2e-driver",
+                "version": "0.1.0"
+              },
+              "io.modelcontextprotocol/protocolVersion": "2025-11-25"
+            }
+          }
+        },
+        "requestHeaders": [
+          {
+            "name": "MCP-Protocol-Version",
+            "value": "2025-11-25"
+          },
+          {
+            "name": "Mcp-Method",
+            "value": "tools/list"
+          }
+        ],
+        "responseBody": {
+          "error": {
+            "code": -32022,
+            "data": {
+              "requested": "2025-11-25",
+              "supported": [
+                "2026-07-28"
+              ]
+            },
+            "message": "Unsupported protocol version"
+          },
+          "id": 105,
+          "jsonrpc": "2.0"
+        }
+      },
+      "group": "http",
+      "httpStatus": 400,
+      "id": "http.err.old_version_in_meta",
+      "name": "declared old protocol version in _meta is rejected (400 -32022)",
+      "notes": "HTTP 400 + JSON-RPC error code -32022",
+      "ok": true,
+      "status": "PASS"
+    },
+    {
+      "error": "",
+      "evidence": {
+        "httpStatus": 200,
+        "jsonrpcErrorCode": null,
+        "requestBody": {
+          "id": 106,
+          "jsonrpc": "2.0",
+          "method": "tools/list",
+          "params": {}
+        },
+        "requestHeaders": [
+          {
+            "name": "MCP-Protocol-Version",
+            "value": "2025-11-25"
+          },
+          {
+            "name": "Mcp-Method",
+            "value": "tools/list"
+          }
+        ],
+        "responseBody": {
+          "id": 106,
+          "jsonrpc": "2.0",
+          "result": {
+            "tools": [
+              {
+                "description": "Echo back the supplied text",
+                "inputSchema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "text": {
+                      "description": "text to echo",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "text"
+                  ],
+                  "type": "object"
+                },
+                "name": "echo"
+              },
+              {
+                "description": "Add two integers",
+                "inputSchema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "a": {
+                      "description": "first addend",
+                      "type": "integer"
+                    },
+                    "b": {
+                      "description": "second addend",
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "a",
+                    "b"
+                  ],
+                  "type": "object"
+                },
+                "name": "add"
+              }
+            ]
+          }
+        }
+      },
+      "group": "http",
+      "httpStatus": 200,
+      "id": "http.compat.old_version_header_only",
+      "name": "old MCP-Protocol-Version header without _meta: not negotiated as 2026-07-28",
+      "notes": "observed rmcp behavior: no 400. Request without per-request _meta falls back to the legacy stateless path and is answered with a legacy-shaped 200 (tools list, no resultType/ttlMs). This is rmcp's documented compatibility fallback; a strict 2026-07-28-only surface needs an application-layer version gate. Recorded as a deviation from the strict \"old header -> 400\" expectation, not as a 2026-07-28 acceptance.",
+      "ok": true,
+      "status": "PASS"
+    },
+    {
+      "error": "",
+      "evidence": {
+        "expectedHttpStatus": 400,
+        "expectedJsonRpcCode": -32020,
+        "httpStatus": 400,
+        "requestBody": {
+          "id": 107,
+          "jsonrpc": "2.0",
+          "method": "tools/list",
+          "params": {
+            "_meta": {
+              "io.modelcontextprotocol/clientCapabilities": {},
+              "io.modelcontextprotocol/clientInfo": {
+                "name": "grain-e2e-driver",
+                "version": "0.1.0"
+              },
+              "io.modelcontextprotocol/protocolVersion": "2026-07-28"
+            }
+          }
+        },
+        "requestHeaders": [
+          {
+            "name": "MCP-Protocol-Version",
+            "value": "2026-07-28"
+          }
+        ],
+        "responseBody": {
+          "error": {
+            "code": -32020,
+            "message": "missing required Mcp-Method header"
+          },
+          "id": 107,
+          "jsonrpc": "2.0"
+        }
+      },
+      "group": "http",
+      "httpStatus": 400,
+      "id": "http.err.missing_mcp_method",
+      "name": "missing Mcp-Method header is rejected (400 -32020)",
+      "notes": "HTTP 400 + JSON-RPC error code -32020",
+      "ok": true,
+      "status": "PASS"
+    },
+    {
+      "error": "",
+      "evidence": {
+        "expectedHttpStatus": 400,
+        "expectedJsonRpcCode": -32020,
+        "httpStatus": 400,
+        "requestBody": {
+          "id": 108,
+          "jsonrpc": "2.0",
+          "method": "tools/call",
+          "params": {
+            "_meta": {
+              "io.modelcontextprotocol/clientCapabilities": {},
+              "io.modelcontextprotocol/clientInfo": {
+                "name": "grain-e2e-driver",
+                "version": "0.1.0"
+              },
+              "io.modelcontextprotocol/protocolVersion": "2026-07-28"
+            },
+            "arguments": {
+              "text": "x"
+            },
+            "name": "echo"
+          }
+        },
+        "requestHeaders": [
+          {
+            "name": "MCP-Protocol-Version",
+            "value": "2026-07-28"
+          },
+          {
+            "name": "Mcp-Method",
+            "value": "tools/call"
+          }
+        ],
+        "responseBody": {
+          "error": {
+            "code": -32020,
+            "message": "missing required Mcp-Name header for `tools/call`"
+          },
+          "id": 108,
+          "jsonrpc": "2.0"
+        }
+      },
+      "group": "http",
+      "httpStatus": 400,
+      "id": "http.err.missing_mcp_name",
+      "name": "tools/call missing Mcp-Name is rejected (400 -32020)",
+      "notes": "HTTP 400 + JSON-RPC error code -32020",
+      "ok": true,
+      "status": "PASS"
+    },
+    {
+      "error": "",
+      "evidence": {
+        "expectedHttpStatus": 400,
+        "expectedJsonRpcCode": -32020,
+        "httpStatus": 400,
+        "requestBody": {
+          "id": 109,
+          "jsonrpc": "2.0",
+          "method": "tools/call",
+          "params": {
+            "_meta": {
+              "io.modelcontextprotocol/clientCapabilities": {},
+              "io.modelcontextprotocol/clientInfo": {
+                "name": "grain-e2e-driver",
+                "version": "0.1.0"
+              },
+              "io.modelcontextprotocol/protocolVersion": "2026-07-28"
+            },
+            "arguments": {
+              "text": "x"
+            },
+            "name": "echo"
+          }
+        },
+        "requestHeaders": [
+          {
+            "name": "MCP-Protocol-Version",
+            "value": "2026-07-28"
+          },
+          {
+            "name": "Mcp-Method",
+            "value": "tools/call"
+          },
+          {
+            "name": "Mcp-Name",
+            "value": "add"
+          }
+        ],
+        "responseBody": {
+          "error": {
+            "code": -32020,
+            "message": "Mcp-Name header `add` does not match body value `echo`"
+          },
+          "id": 109,
+          "jsonrpc": "2.0"
+        }
+      },
+      "group": "http",
+      "httpStatus": 400,
+      "id": "http.err.mcp_name_mismatch",
+      "name": "tools/call mismatched Mcp-Name is rejected (400 -32020)",
+      "notes": "HTTP 400 + JSON-RPC error code -32020",
+      "ok": true,
+      "status": "PASS"
+    },
+    {
+      "error": "",
+      "evidence": {
+        "allow": "POST",
+        "httpStatus": 405,
+        "responseBody": {
+          "text": "Method Not Allowed"
+        }
+      },
+      "group": "http",
+      "httpStatus": 405,
+      "id": "http.get_405",
+      "name": "GET /mcp is 405 (stateless, no event store)",
+      "notes": "HTTP 405, Allow: POST",
+      "ok": true,
+      "status": "PASS"
+    },
+    {
+      "error": "",
+      "evidence": {
+        "allow": "POST",
+        "httpStatus": 405,
+        "responseBody": {
+          "text": "Method Not Allowed"
+        }
+      },
+      "group": "http",
+      "httpStatus": 405,
+      "id": "http.delete_405",
+      "name": "DELETE /mcp is 405 (stateless, no event store)",
+      "notes": "HTTP 405, Allow: POST",
+      "ok": true,
+      "status": "PASS"
+    },
+    {
+      "error": "",
+      "evidence": {
+        "hostHeader": "evil.local",
+        "httpStatus": 403,
+        "responseBody": "HTTP/1.1 403 Forbidden\r\nconnection: close\r\ncontent-length: 37\r\ndate: Sat, 05 Dec 2026 00:20:03 GMT\r\n\r\nForbidden: Host header is not allowed"
+      },
+      "group": "http",
+      "httpStatus": 403,
+      "id": "http.host_forbidden",
+      "name": "Host outside allowed_hosts is rejected (403, raw TCP)",
+      "notes": "raw HTTP/1.1 with `Host: evil.local` -> HTTP 403",
+      "ok": true,
+      "status": "PASS"
+    },
+    {
+      "error": "",
+      "evidence": {
+        "hostHeader": "127.0.0.1:32861",
+        "httpStatus": 200,
+        "responseBody": "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\nconnection: close\r\ncontent-length: 309\r\ndate: Sat, 05 Dec 2026 00:20:03 GMT\r\n\r\n{\"jsonrpc\":\"2.0\",\"id\":7,\"result\":{\"resultType\":\"complete\",\"supportedVersions\":[\"2026-07-28\"],\"capabilities\":{\"tools\":{}},\"instructions\":\"Grain P0 preflight probe server: echo/add only\",\"ttlMs\":0,\"cacheScope\":\"private\",\"_meta\":{\"io.modelcontextprotocol/serverInfo\":{\"name\":\"grain-mcp-e2e\",\"version\":\"0.1.0\"}}}}"
+      },
+      "group": "http",
+      "httpStatus": 200,
+      "id": "http.raw_host_allowed",
+      "name": "raw HTTP with allowed Host succeeds (positive control)",
+      "notes": "raw HTTP/1.1 with an allowed Host -> HTTP 200 discover result",
+      "ok": true,
+      "status": "PASS"
+    },
+    {
+      "error": "",
+      "evidence": {
+        "client": "rmcp (SDK)",
+        "lifecycle": "Discover",
+        "preferredVersions": [
+          "2026-07-28"
+        ],
+        "transport": "streamable-http"
+      },
+      "group": "sdk-client",
+      "httpStatus": null,
+      "id": "sdk.http.happy_path",
+      "name": "rmcp client (Discover lifecycle) over Streamable HTTP: tools/list + tools/call",
+      "notes": "rmcp client Discover lifecycle over Streamable HTTP: tools=[\"echo\", \"add\"]; add(2,3) -> structuredContent.sum=5 (matches raw HTTP results)",
+      "ok": true,
+      "status": "PASS"
+    },
+    {
+      "error": "",
+      "evidence": {
+        "client": "rmcp (SDK)",
+        "lifecycle": "Initialize",
+        "transport": "streamable-http"
+      },
+      "group": "sdk-client",
+      "httpStatus": null,
+      "id": "sdk.http.legacy_client_rejected",
+      "name": "rmcp legacy Initialize client is rejected over Streamable HTTP",
+      "notes": "legacy HTTP Initialize client rejected at handshake as expected: JSON-RPC error: -32022: Unsupported protocol version({\"requested\":\"2026-07-28\",\"supported\":[\"2026-07-28\"]})",
+      "ok": true,
+      "status": "PASS"
+    },
+    {
+      "error": "",
+      "evidence": {
+        "config": {
+          "allowed_hosts": [
+            "127.0.0.1",
+            "localhost"
+          ],
+          "event_store": null,
+          "json_response": true,
+          "legacy_session_mode": false,
+          "max_request_body_bytes": 20971520,
+          "stateless_protocol_metadata_required": true
+        },
+        "pid": 122156,
+        "profile": "metadata-required",
+        "transport": "streamable-http",
+        "url": "http://127.0.0.1:33581/mcp"
+      },
+      "group": "env",
+      "httpStatus": null,
+      "id": "env.http_metadata_server",
+      "name": "Streamable HTTP server (stateless_protocol_metadata_required) really starts",
+      "notes": "pid=Some(122156); url=http://127.0.0.1:33581/mcp; stateless_protocol_metadata_required=true",
+      "ok": true,
+      "status": "PASS"
+    },
+    {
+      "error": "",
+      "evidence": {
+        "httpStatus": 200,
+        "requestBody": {
+          "id": 201,
+          "jsonrpc": "2.0",
+          "method": "tools/list",
+          "params": {
+            "_meta": {
+              "io.modelcontextprotocol/clientCapabilities": {},
+              "io.modelcontextprotocol/clientInfo": {
+                "name": "grain-e2e-driver",
+                "version": "0.1.0"
+              },
+              "io.modelcontextprotocol/protocolVersion": "2026-07-28"
+            }
+          }
+        },
+        "requestHeaders": [
+          {
+            "name": "MCP-Protocol-Version",
+            "value": "2026-07-28"
+          },
+          {
+            "name": "Mcp-Method",
+            "value": "tools/list"
+          }
+        ],
+        "responseBody": {
+          "id": 201,
+          "jsonrpc": "2.0",
+          "result": {
+            "cacheScope": "private",
+            "resultType": "complete",
+            "tools": [
+              {
+                "description": "Echo back the supplied text",
+                "inputSchema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "text": {
+                      "description": "text to echo",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "text"
+                  ],
+                  "type": "object"
+                },
+                "name": "echo"
+              },
+              {
+                "description": "Add two integers",
+                "inputSchema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "a": {
+                      "description": "first addend",
+                      "type": "integer"
+                    },
+                    "b": {
+                      "description": "second addend",
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "a",
+                    "b"
+                  ],
+                  "type": "object"
+                },
+                "name": "add"
+              }
+            ],
+            "ttlMs": 0
+          }
+        }
+      },
+      "group": "http-metadata-required",
+      "httpStatus": 200,
+      "id": "http.meta.full_ok",
+      "name": "stateless_protocol_metadata_required: full metadata succeeds",
+      "notes": "resultType=complete tools=[\"echo\", \"add\"] ttlMs=0 cacheScope=\"private\"; no Mcp-Session-Id header",
+      "ok": true,
+      "status": "PASS"
+    },
+    {
+      "error": "",
+      "evidence": {
+        "expectedHttpStatus": 400,
+        "expectedJsonRpcCode": -32020,
+        "httpStatus": 400,
+        "requestBody": {
+          "id": 202,
+          "jsonrpc": "2.0",
+          "method": "tools/list",
+          "params": {
+            "_meta": {
+              "io.modelcontextprotocol/clientCapabilities": {},
+              "io.modelcontextprotocol/clientInfo": {
+                "name": "grain-e2e-driver",
+                "version": "0.1.0"
+              },
+              "io.modelcontextprotocol/protocolVersion": "2026-07-28"
+            }
+          }
+        },
+        "requestHeaders": [
+          {
+            "name": "Mcp-Method",
+            "value": "tools/list"
+          }
+        ],
+        "responseBody": {
+          "error": {
+            "code": -32020,
+            "message": "Missing MCP-Protocol-Version header for request requiring per-request protocol metadata"
+          },
+          "id": 202,
+          "jsonrpc": "2.0"
+        }
+      },
+      "group": "http-metadata-required",
+      "httpStatus": 400,
+      "id": "http.meta.missing_header",
+      "name": "stateless_protocol_metadata_required: missing header rejected (400 -32020)",
+      "notes": "HTTP 400 + JSON-RPC error code -32020",
+      "ok": true,
+      "status": "PASS"
+    },
+    {
+      "error": "",
+      "evidence": {
+        "expectedHttpStatus": 400,
+        "expectedJsonRpcCode": -32602,
+        "httpStatus": 400,
+        "requestBody": {
+          "id": 203,
+          "jsonrpc": "2.0",
+          "method": "tools/list",
+          "params": {
+            "_meta": {
+              "io.modelcontextprotocol/clientCapabilities": {}
+            }
+          }
+        },
+        "requestHeaders": [
+          {
+            "name": "MCP-Protocol-Version",
+            "value": "2026-07-28"
+          },
+          {
+            "name": "Mcp-Method",
+            "value": "tools/list"
+          }
+        ],
+        "responseBody": {
+          "error": {
+            "code": -32602,
+            "message": "Invalid params: request _meta is missing or has malformed required fields: io.modelcontextprotocol/protocolVersion"
+          },
+          "id": 203,
+          "jsonrpc": "2.0"
+        }
+      },
+      "group": "http-metadata-required",
+      "httpStatus": 400,
+      "id": "http.meta.missing_meta_version",
+      "name": "stateless_protocol_metadata_required: missing _meta protocolVersion rejected (400 -32602)",
+      "notes": "HTTP 400 + JSON-RPC error code -32602",
+      "ok": true,
+      "status": "PASS"
+    },
+    {
+      "error": "",
+      "evidence": {
+        "args": [
+          "--stdio"
+        ],
+        "exe": "/tmp/grain-mcp-target/release/grain-mcp-e2e",
+        "pid": 122161,
+        "transport": "stdio (newline-delimited JSON-RPC)"
+      },
+      "group": "stdio",
+      "httpStatus": null,
+      "id": "env.stdio_server",
+      "name": "stdio MCP server subprocess really starts",
+      "notes": "spawned \"/tmp/grain-mcp-target/release/grain-mcp-e2e\" --stdio as pid Some(122161); real stdin/stdout pipes",
+      "ok": true,
+      "status": "PASS"
+    },
+    {
+      "error": "",
+      "evidence": {
+        "request": {
+          "id": 11,
+          "jsonrpc": "2.0",
+          "method": "tools/list",
+          "params": {}
+        },
+        "response": {
+          "error": {
+            "code": -32602,
+            "message": "request _meta is missing or has malformed required fields: io.modelcontextprotocol/protocolVersion, io.modelcontextprotocol/clientCapabilities"
+          },
+          "id": 11,
+          "jsonrpc": "2.0"
+        }
+      },
+      "group": "stdio",
+      "httpStatus": null,
+      "id": "stdio.missing_meta_rejected",
+      "name": "stdio: pre-init request without _meta is rejected (-32602)",
+      "notes": "error.code=Some(-32602) invalid params",
+      "ok": true,
+      "status": "PASS"
+    },
+    {
+      "error": "",
+      "evidence": {
+        "request": {
+          "id": 12,
+          "jsonrpc": "2.0",
+          "method": "server/discover",
+          "params": {
+            "_meta": {
+              "io.modelcontextprotocol/clientCapabilities": {},
+              "io.modelcontextprotocol/clientInfo": {
+                "name": "grain-e2e-driver",
+                "version": "0.1.0"
+              },
+              "io.modelcontextprotocol/protocolVersion": "2026-07-28"
+            }
+          }
+        },
+        "response": {
+          "id": 12,
+          "jsonrpc": "2.0",
+          "result": {
+            "_meta": {
+              "io.modelcontextprotocol/serverInfo": {
+                "name": "grain-mcp-e2e",
+                "version": "0.1.0"
+              }
+            },
+            "cacheScope": "private",
+            "capabilities": {
+              "tools": {}
+            },
+            "instructions": "Grain P0 preflight probe server: echo/add only",
+            "resultType": "complete",
+            "supportedVersions": [
+              "2026-07-28"
+            ],
+            "ttlMs": 0
+          }
+        }
+      },
+      "group": "stdio",
+      "httpStatus": null,
+      "id": "stdio.discover",
+      "name": "stdio: server/discover without initialize (2026-07-28)",
+      "notes": "resultType=complete supportedVersions=[\"2026-07-28\"] capabilities.tools present serverInfo.name=grain-mcp-e2e",
+      "ok": true,
+      "status": "PASS"
+    },
+    {
+      "error": "",
+      "evidence": {
+        "request": {
+          "id": 13,
+          "jsonrpc": "2.0",
+          "method": "tools/list",
+          "params": {
+            "_meta": {
+              "io.modelcontextprotocol/clientCapabilities": {},
+              "io.modelcontextprotocol/clientInfo": {
+                "name": "grain-e2e-driver",
+                "version": "0.1.0"
+              },
+              "io.modelcontextprotocol/protocolVersion": "2026-07-28"
+            }
+          }
+        },
+        "response": {
+          "id": 13,
+          "jsonrpc": "2.0",
+          "result": {
+            "cacheScope": "private",
+            "resultType": "complete",
+            "tools": [
+              {
+                "description": "Echo back the supplied text",
+                "inputSchema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "text": {
+                      "description": "text to echo",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "text"
+                  ],
+                  "type": "object"
+                },
+                "name": "echo"
+              },
+              {
+                "description": "Add two integers",
+                "inputSchema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "a": {
+                      "description": "first addend",
+                      "type": "integer"
+                    },
+                    "b": {
+                      "description": "second addend",
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "a",
+                    "b"
+                  ],
+                  "type": "object"
+                },
+                "name": "add"
+              }
+            ],
+            "ttlMs": 0
+          }
+        }
+      },
+      "group": "stdio",
+      "httpStatus": null,
+      "id": "stdio.tools_list",
+      "name": "stdio: tools/list without initialize",
+      "notes": "resultType=complete tools=[\"echo\", \"add\"] ttlMs=0 cacheScope=\"private\"",
+      "ok": true,
+      "status": "PASS"
+    },
+    {
+      "error": "",
+      "evidence": {
+        "request": {
+          "id": 14,
+          "jsonrpc": "2.0",
+          "method": "tools/call",
+          "params": {
+            "_meta": {
+              "io.modelcontextprotocol/clientCapabilities": {},
+              "io.modelcontextprotocol/clientInfo": {
+                "name": "grain-e2e-driver",
+                "version": "0.1.0"
+              },
+              "io.modelcontextprotocol/protocolVersion": "2026-07-28"
+            },
+            "arguments": {
+              "a": 2,
+              "b": 3
+            },
+            "name": "add"
+          }
+        },
+        "response": {
+          "id": 14,
+          "jsonrpc": "2.0",
+          "result": {
+            "content": [
+              {
+                "text": "5",
+                "type": "text"
+              }
+            ],
+            "isError": false,
+            "resultType": "complete",
+            "structuredContent": {
+              "sum": 5
+            }
+          }
+        }
+      },
+      "group": "stdio",
+      "httpStatus": null,
+      "id": "stdio.tools_call",
+      "name": "stdio: tools/call without initialize",
+      "notes": "isError=false content[0].text=\"5\" structuredContent={\"sum\":5} (2+3)",
+      "ok": true,
+      "status": "PASS"
+    },
+    {
+      "error": "",
+      "evidence": {
+        "exitCode": 0
+      },
+      "group": "stdio",
+      "httpStatus": null,
+      "id": "stdio.eof_exit",
+      "name": "stdio: closing stdin terminates the server with exit code 0",
+      "notes": "exit=exit status: 0; process ended after stdin EOF",
+      "ok": true,
+      "status": "PASS"
+    },
+    {
+      "error": "",
+      "evidence": {
+        "badLines": [],
+        "capturedFrameCount": 4,
+        "capturedFrames": [
+          "{\"jsonrpc\":\"2.0\",\"id\":11,\"error\":{\"code\":-32602,\"message\":\"request _meta is missing or has malformed required fields: io.modelcontextprotocol/protocolVersion, io.modelcontextprotocol/clientCapabilities\"}}",
+          "{\"jsonrpc\":\"2.0\",\"id\":12,\"result\":{\"resultType\":\"complete\",\"supportedVersions\":[\"2026-07-28\"],\"capabilities\":{\"tools\":{}},\"instructions\":\"Grain P0 preflight probe server: echo/add only\",\"ttlMs\":0,\"cacheScope\":\"private\",\"_meta\":{\"io.modelcontextprotocol/serverInfo\":{\"name\":\"grain-mcp-e2e\",\"version\":\"0.1.0\"}}}}",
+          "{\"jsonrpc\":\"2.0\",\"id\":13,\"result\":{\"resultType\":\"complete\",\"ttlMs\":0,\"cacheScope\":\"private\",\"tools\":[{\"name\":\"echo\",\"description\":\"Echo back the supplied text\",\"inputSchema\":{\"additionalProperties\":false,\"properties\":{\"text\":{\"description\":\"text to echo\",\"type\":\"string\"}},\"required\":[\"text\"],\"type\":\"object\"}},{\"name\":\"add\",\"description\":\"Add two integers\",\"inputSchema\":{\"additionalProperties\":fals…",
+          "{\"jsonrpc\":\"2.0\",\"id\":14,\"result\":{\"resultType\":\"complete\",\"content\":[{\"type\":\"text\",\"text\":\"5\"}],\"structuredContent\":{\"sum\":5},\"isError\":false}}"
+        ],
+        "exitOk": true,
+        "leftoverStdout": ""
+      },
+      "group": "stdio",
+      "httpStatus": null,
+      "id": "stdio.frames_clean",
+      "name": "stdio: stdout carries only JSON-RPC frames, no log pollution",
+      "notes": "4 stdout frame(s), every frame parsed as JSON; no leftover stdout",
+      "ok": true,
+      "status": "PASS"
+    },
+    {
+      "error": "",
+      "evidence": {
+        "client": "rmcp (SDK)",
+        "lifecycle": "Discover",
+        "preferredVersions": [
+          "2026-07-28"
+        ],
+        "serverProcess": "/tmp/grain-mcp-target/release/grain-mcp-e2e --stdio"
+      },
+      "group": "sdk-client",
+      "httpStatus": null,
+      "id": "sdk.stdio.happy_path",
+      "name": "rmcp client (Discover lifecycle) over stdio child process: tools/list + tools/call",
+      "notes": "rmcp client Discover lifecycle over stdio child process: tools=[\"echo\", \"add\"]; add(2,3) -> structuredContent.sum=5 (matches HTTP results)",
+      "ok": true,
+      "status": "PASS"
+    },
+    {
+      "error": "",
+      "evidence": {
+        "client": "rmcp (SDK)",
+        "lifecycle": "Initialize",
+        "transport": "stdio"
+      },
+      "group": "sdk-client",
+      "httpStatus": null,
+      "id": "sdk.stdio.legacy_client_rejected",
+      "name": "rmcp legacy Initialize client is rejected over stdio",
+      "notes": "legacy stdio Initialize client rejected at handshake as expected: JSON-RPC error: -32022: Unsupported protocol version({\"requested\":\"2026-07-28\",\"supported\":[\"2026-07-28\"]})",
+      "ok": true,
+      "status": "PASS"
+    }
+  ],
+  "deps": {
+    "crate": "grain-mcp-e2e 0.1.0",
+    "resolvedGraph": "axum=0.8.9 reqwest=0.12.28 reqwest=0.13.5 rmcp=3.12.1 rmcp-macros=3.12.1 serde_json=1.0.154 tokio=1.54.1",
+    "rmcp": "3.12.1"
+  },
+  "generatedAtUnix": 1796430003,
+  "generatedAtUtc": "2026-12-05T00:20:03Z",
+  "host": {
+    "arch": "x86_64",
+    "cargo": "cargo 1.100.1 (3acc79c0c 2026-11-05)",
+    "cwd": "/mnt/e/M/Rust/grain/preflight/mcp-e2e",
+    "kernel": "5.15.167.4-microsoft-standard-WSL2",
+    "note": "launched under WSL2 Ubuntu-22.04 from the Windows host; CARGO_TARGET_DIR=/tmp/grain-mcp-target",
+    "os": "linux",
+    "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)"
+  },
+  "protocolVersion": "2026-07-28",
+  "schema": "grain/preflight-mcp-e2e/1",
+  "summary": {
+    "failed": 0,
+    "pass": true,
+    "passed": 33,
+    "skipped": 0,
+    "total": 33
+  },
+  "task": "docs/feasibility-report.md §7 Go/No-Go #2 - rmcp HTTP+stdio e2e probe, 2026-07-28 stateless contract",
+  "uncovered": [
+    "SSE streaming mode (`json_response(false)`), SSE priming events and Last-Event-ID resumability",
+    "`initialize` handshake path (removed by 2026-07-28 / SEP-2567; only the stateless inline lifecycle is probed)",
+    "`legacy_session_mode(true)`, Mcp-Session-Id lifecycle and session termination semantics",
+    "event-store persistence / stateless replay (`GET` with Last-Event-ID) — deliberately absent by design here",
+    "`Origin` allowlist validation (`allowed_origins` left at its default, disabled)",
+    "request body cap enforcement (20 MiB) and the 413 path",
+    "tools/list pagination (`nextCursor`): the probe server serves one page; rmcp forwards `Option<PaginatedRequestParams>` to the handler but multi-page cursor behavior is not exercised",
+    "TLS / non-loopback / IPv6 deployments and concurrent multi-session load",
+    "notifications, cancellation, progress, sampling/elicitation, tasks/skills extensions",
+    "semantic values of `ttlMs`/`cacheScope` (only their presence per SEP-2549 is asserted)"
+  ]
+}

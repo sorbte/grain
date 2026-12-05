@@ -1,0 +1,74 @@
+{
+  "v": 1,
+  "kind": "datadir-anomaly-note",
+  "platform": "windows",
+  "observedAt": "2026-12-05T10:45:15+08:00",
+  "dataDir": "E:\\M\\Rust\\grain\\.buildtmp\\rss-50k-windows",
+  "summary": "The 50k data dir produced by the previous round (10:28-10:35, clean shutdown) was no longer restartable at 10:45: restart recovery found 22/32 sampled authority objects missing and put the daemon in degraded state (ready=false, writes E_BUSY, startup reconcile skipped). Notes (50,000 files / 30,610,257 B) and authority.db (14,733,312 B) were intact; the object store had been partially deleted between the two rounds. The dir was preserved as .grain-degraded-r1 and a full clean rerun was done instead (run-2).",
+  "previousRound": {
+    "resultFile": "logs/rss-50k-windows.previous-run.json",
+    "status": "failed",
+    "generatedAt": "2026-12-05T10:35:14.7850174+08:00",
+    "binaryTimestamp": "2026-12-05T10:13:42.4278128+08:00",
+    "rebuildCompletedAt": "2026-12-05T10:34:59.597Z",
+    "rebuildDaemonMs": 363294,
+    "cleanShutdownAt": "2026-12-05T10:35:09.781Z",
+    "index": {
+      "rows": 50000,
+      "segments": 1,
+      "generation": "000000000002",
+      "objectsBytesAtWrite": 30660257,
+      "indexTotalRatio": 1.46
+    },
+    "clientTimeoutNote": "index rebuild --accept-external CLI hit the then-fixed 300 s IPC read timeout (client exit 3) while the daemon completed the rebuild in the background; crates/grain-core/src/ipc_client.rs was fixed afterwards."
+  },
+  "restartAttempt": {
+    "daemonPid": 27268,
+    "daemonStartedAt": "2026-12-05T02:45:17.642Z",
+    "recoveryEvents": [
+      {
+        "event": "recovery.object_mismatch",
+        "count": 22,
+        "sampleMax": 64
+      },
+      {
+        "event": "recovery.completed",
+        "degraded": true,
+        "objectsChecked": 10,
+        "indexRepaired": 0,
+        "intentsSeen": 0
+      }
+    ],
+    "health": {
+      "ready": false,
+      "state": "degraded",
+      "writePolicy": "E_BUSY"
+    },
+    "daemonLogExcerpt": "daemon 以降级状态启动：health.state=degraded，ready=false，写操作 E_BUSY；降级模式下跳过启动对账与文件监听",
+    "stoppedAt": "2026-12-05T02:55:55.063Z"
+  },
+  "objectStoreStateObserved": {
+    "checkedAt": "2026-12-05T11:00+08:00",
+    "bucketDirsPresent": 88,
+    "bucketDirsPossible": 256,
+    "bucketsPresentRange": "a8..ff (a8 empty)",
+    "bucketsMissingRange": "00..a7",
+    "objectFiles": 17059,
+    "objectBytes": 10465539,
+    "previousObjectBytesAtLastMeasurement": 30660257,
+    "bucketDirMtimeMost": "2026-12-05T10:34:1x+08:00 (original adoption writes)",
+    "bucketDirMtimeNewest": "a8: 2026-12-05T10:38:59+08:00",
+    "notesOnDisk": {
+      "files": 50000,
+      "bytes": 30610257
+    },
+    "authorityDbBytes": 14733312,
+    "interpretation": "The remaining files form exactly the tail of an alphabetical sweep: buckets 00..a7 removed, bucket a8 emptied at 10:38:59, buckets a9..ff untouched (87 x ~196 files = 17,059). This happened AFTER the previous daemon exited (10:35:09) and BEFORE the restart attempt (10:45:17), so it was caused by another process/agent on the shared host, not by grain recovery. The exact author/command is not determinable from this evidence task; the pattern is consistent with an interrupted cleanup/GC sweep."
+  },
+  "action": {
+    "preservedDir": "E:\\M\\Rust\\grain\\.buildtmp\\rss-50k-windows\\.grain-degraded-r1",
+    "reset": "renamed .grain -> .grain-degraded-r1, kept notes/, then ran preflight/p0-bench/run-rss-windows.ps1 (full-flow: startup reconcile -> index rebuild --accept-external on the fixed binary -> steady RSS -> 20 queries -> steady RSS -> stop)",
+    "reason": "the pre-built index was not reusable because authority objects were missing; per task instruction, a full rerun with the IPC-fixed binary was used"
+  },
+  "caveat": "This note records an environment anomaly, not a bench metric. No product code, Cargo.toml or docs were modified. The degraded .grain directory is kept for forensics."
+}

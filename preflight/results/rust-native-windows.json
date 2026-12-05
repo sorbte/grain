@@ -1,0 +1,28 @@
+{
+  "generatedAt": "2026-12-05T07:23:00+08:00",
+  "toolchain": {
+    "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+    "cargo": "cargo 1.100.1 (3acc79c0c 2026-11-05)",
+    "host": "x86_64-pc-windows-gnu",
+    "linker": "E:\\msys64\\ucrt64\\bin\\x86_64-w64-mingw32-gcc.exe"
+  },
+  "probes": {
+    "longPath": {
+      "pathLength": 310,
+      "longPathsEnabled": 0,
+      "createWrite": true,
+      "note": "Rust std handles long paths without a \\\\?\\ prefix on this machine"
+    },
+    "renameOverOpenTarget": {
+      "ok": true,
+      "contentAfterRename": [110, 101, 119],
+      "note": "target opened by std::fs::File (Rust opens with FILE_SHARE_DELETE); editors/AV/other processes may still block"
+    },
+    "dirOpenFsync": {
+      "ok": false,
+      "errorCode": 5,
+      "kind": "PermissionDenied",
+      "note": "Windows has no documented directory fsync; design must record the power-loss window"
+    }
+  }
+}

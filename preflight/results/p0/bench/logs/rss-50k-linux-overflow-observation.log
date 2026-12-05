@@ -1,0 +1,7 @@
+[11:22:50] starting daemon (quiescent; no queries/writes by the operator)
+[11:22:50] daemon pid=144323
+[11:22:55] t=5s   logBytes=1424 vmRssKb=113316 rssAnonKb=102796 events=[      2 "event":"watch.overflow";      1 "event":"recovery.completed";]
+[11:23:05] t=15s  logBytes=1809 vmRssKb=172728 rssAnonKb=162208 events=[      7 "event":"watch.overflow";      1 "event":"recovery.completed";]
+[11:23:15] t=25s  logBytes=2271 vmRssKb=229160 rssAnonKb=218640 events=[     13 "event":"watch.overflow";      1 "event":"recovery.completed";]
+[11:23:15] daemon stopped processExited=0
+[11:23:15] copied to /mnt/e/M/Rust/grain/preflight/results/p0/bench/rss-50k-linux-overflow-observation.json

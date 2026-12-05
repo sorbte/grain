@@ -1,0 +1,1544 @@
+{
+  "v": 1,
+  "kind": "p0-bench-summary",
+  "generatedAt": "2026-12-05T11:52:52.330199+08:00",
+  "benchDir": "E:\\M\\Rust\\grain\\preflight\\results\\p0\\bench",
+  "targetSource": "docs/architecture.md §9.1 (design constraints, not verified budgets)",
+  "measurement": {
+    "binary": "target/release/grain (release profile)",
+    "command": "grain bench --docs <2000|10000|50000> --out <file> --json",
+    "reps": 3,
+    "aggregate": "per-metric median over 3 independent processes",
+    "corpus": "deterministic synthetic corpus (seed 7454127438696546305 via CLI bench_options; 10 fixed queries x 5 samples each; main path only)",
+    "schema": "BenchReport v1 (design schema 11 fields; indexBytes=Tantivy dir only, sidecarBytes=index/<gen>/meta.db, indexTotalBytes=sum, indexTotalRatio=indexTotalBytes/corpusBytes)",
+    "daemonRss": "separate口径: real `grain daemon` process, steady = ready + 2 s settle then 3 samples 1 s apart (median); Windows Get-Process WorkingSet64, Linux /proc/<pid>/status VmRSS; NOT the in-process bench rssMb"
+  },
+  "ambientNote": "Windows bench runs were taken on the shared Windows 11 host while other repository validation (cargo builds/tests) ran concurrently; Linux bench runs are on WSL2 Ubuntu-22.04 (ext4) with 4 vCPU. rssMb in bench JSONs is the in-process harness number, not daemon steady state.",
+  "sourceProvenance": {
+    "sourceFingerprintSha256": "3a29c19dd787f02a1ce7fc4ef212473d4fe96dfdd48831711e93f31e70c83dc7",
+    "productSourceFiles": 52,
+    "cargoLockSha256": "d989a2d0baceb7941e945deb412af89a56391ddd92a2021dddf4e7c61a6922a1"
+  },
+  "platforms": {
+    "windows": {
+      "status": "ok",
+      "env": {
+        "platform": "windows",
+        "binary": "E:\\M\\Rust\\grain\\target\\release\\grain.exe",
+        "binaryBytes": 17464320,
+        "binaryTimestamp": "2026-12-05T10:13:42.4278128+08:00",
+        "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+        "cargo": "cargo 1.100.1 (3acc79c0c 2026-11-05)",
+        "cpu": "11th Gen Intel(R) Core(TM) i7-11700 @ 2.50GHz",
+        "logicalCpus": 16,
+        "os": "Microsoft Windows NT 10.0.26100.0",
+        "tempDir": "E:\\M\\Rust\\grain\\.buildtmp",
+        "startedAt": "2026-12-05T10:14:56.4525419+08:00",
+        "notes": "release profile; separate process per rep; synthetic deterministic corpus; TEMP inside repository .buildtmp (NTFS)"
+      },
+      "sizes": {
+        "2000": {
+          "reps": [
+            1,
+            2,
+            3
+          ],
+          "repCount": 3,
+          "median": {
+            "corpusBytes": 1225602,
+            "objectBytes": 1225602,
+            "indexBytes": 642756,
+            "sidecarBytes": 1273856,
+            "indexTotalBytes": 1916612,
+            "indexTotalRatio": 1.5638,
+            "insertMs": 1349,
+            "queryP50Ms": 0.1319,
+            "queryP95Ms": 0.3644,
+            "cliHotP50Ms": 0.0,
+            "rssMb": 16.22,
+            "segments": 1,
+            "sidecarShare": 0.6646
+          },
+          "min": {
+            "corpusBytes": 1225602,
+            "objectBytes": 1225602,
+            "indexBytes": 642756,
+            "sidecarBytes": 1273856,
+            "indexTotalBytes": 1916612,
+            "indexTotalRatio": 1.5638,
+            "insertMs": 560,
+            "queryP50Ms": 0.1315,
+            "queryP95Ms": 0.3575,
+            "cliHotP50Ms": 0.0,
+            "rssMb": 16.01,
+            "segments": 1
+          },
+          "max": {
+            "corpusBytes": 1225602,
+            "objectBytes": 1225602,
+            "indexBytes": 642756,
+            "sidecarBytes": 1273856,
+            "indexTotalBytes": 1916612,
+            "indexTotalRatio": 1.5638,
+            "insertMs": 2456,
+            "queryP50Ms": 0.1358,
+            "queryP95Ms": 0.4067,
+            "cliHotP50Ms": 0.0,
+            "rssMb": 16.27,
+            "segments": 1
+          },
+          "values": {
+            "corpusBytes": [
+              1225602,
+              1225602,
+              1225602
+            ],
+            "objectBytes": [
+              1225602,
+              1225602,
+              1225602
+            ],
+            "indexBytes": [
+              642756,
+              642756,
+              642756
+            ],
+            "sidecarBytes": [
+              1273856,
+              1273856,
+              1273856
+            ],
+            "indexTotalBytes": [
+              1916612,
+              1916612,
+              1916612
+            ],
+            "indexTotalRatio": [
+              1.5638,
+              1.5638,
+              1.5638
+            ],
+            "insertMs": [
+              560,
+              2456,
+              1349
+            ],
+            "queryP50Ms": [
+              0.1358,
+              0.1315,
+              0.1319
+            ],
+            "queryP95Ms": [
+              0.4067,
+              0.3575,
+              0.3644
+            ],
+            "cliHotP50Ms": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rssMb": [
+              16.27,
+              16.22,
+              16.01
+            ],
+            "segments": [
+              1,
+              1,
+              1
+            ]
+          },
+          "wallSecondsMedian": 6.64,
+          "verdicts": {
+            "insertMs": {
+              "verdict": "✅",
+              "target": 5000,
+              "reason": "median 1349 ≤ target 5000 (headroom 73.0%)"
+            },
+            "queryP50Ms": {
+              "verdict": "✅",
+              "target": 2.0,
+              "reason": "median 0.1319 ≤ target 2 (headroom 93.4%)"
+            },
+            "queryP95Ms": {
+              "verdict": "✅",
+              "target": 5.0,
+              "reason": "median 0.3644 ≤ target 5 (headroom 92.7%)"
+            },
+            "indexTotalRatio": {
+              "verdict": "⚠️",
+              "target": 2.0,
+              "reason": "median 1.5638 inside target 2 but headroom only 21.8%"
+            },
+            "rssMb": {
+              "verdict": "⚠️",
+              "target": "≤40 MB (daemon steady state)",
+              "reason": "grain bench rssMb is an in-process harness number, not the §9.1 daemon steady-state RSS; judged separately from rss-50k-*.json"
+            }
+          }
+        },
+        "10000": {
+          "reps": [
+            1,
+            2,
+            3
+          ],
+          "repCount": 3,
+          "median": {
+            "corpusBytes": 6126621,
+            "objectBytes": 6126621,
+            "indexBytes": 2872236,
+            "sidecarBytes": 6295552,
+            "indexTotalBytes": 9167788,
+            "indexTotalRatio": 1.4964,
+            "insertMs": 3311,
+            "queryP50Ms": 0.3983,
+            "queryP95Ms": 2.2785,
+            "cliHotP50Ms": 0.0,
+            "rssMb": 18.99,
+            "segments": 1,
+            "sidecarShare": 0.6867
+          },
+          "min": {
+            "corpusBytes": 6126621,
+            "objectBytes": 6126621,
+            "indexBytes": 2872236,
+            "sidecarBytes": 6295552,
+            "indexTotalBytes": 9167788,
+            "indexTotalRatio": 1.4964,
+            "insertMs": 1691,
+            "queryP50Ms": 0.3351,
+            "queryP95Ms": 1.5541,
+            "cliHotP50Ms": 0.0,
+            "rssMb": 18.73,
+            "segments": 1
+          },
+          "max": {
+            "corpusBytes": 6126621,
+            "objectBytes": 6126621,
+            "indexBytes": 2872236,
+            "sidecarBytes": 6295552,
+            "indexTotalBytes": 9167788,
+            "indexTotalRatio": 1.4964,
+            "insertMs": 3819,
+            "queryP50Ms": 0.5303,
+            "queryP95Ms": 2.4033,
+            "cliHotP50Ms": 0.0,
+            "rssMb": 19.03,
+            "segments": 1
+          },
+          "values": {
+            "corpusBytes": [
+              6126621,
+              6126621,
+              6126621
+            ],
+            "objectBytes": [
+              6126621,
+              6126621,
+              6126621
+            ],
+            "indexBytes": [
+              2872236,
+              2872236,
+              2872236
+            ],
+            "sidecarBytes": [
+              6295552,
+              6295552,
+              6295552
+            ],
+            "indexTotalBytes": [
+              9167788,
+              9167788,
+              9167788
+            ],
+            "indexTotalRatio": [
+              1.4964,
+              1.4964,
+              1.4964
+            ],
+            "insertMs": [
+              3819,
+              1691,
+              3311
+            ],
+            "queryP50Ms": [
+              0.5303,
+              0.3351,
+              0.3983
+            ],
+            "queryP95Ms": [
+              2.2785,
+              1.5541,
+              2.4033
+            ],
+            "cliHotP50Ms": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rssMb": [
+              19.03,
+              18.73,
+              18.99
+            ],
+            "segments": [
+              1,
+              1,
+              1
+            ]
+          },
+          "wallSecondsMedian": 34.96,
+          "verdicts": {
+            "insertMs": {
+              "verdict": "✅",
+              "target": 12000,
+              "reason": "median 3311 ≤ target 12000 (headroom 72.4%)"
+            },
+            "queryP50Ms": {
+              "verdict": "✅",
+              "target": 3.0,
+              "reason": "median 0.3983 ≤ target 3 (headroom 86.7%)"
+            },
+            "queryP95Ms": {
+              "verdict": "✅",
+              "target": 8.0,
+              "reason": "median 2.2785 ≤ target 8 (headroom 71.5%)"
+            },
+            "indexTotalRatio": {
+              "verdict": "✅",
+              "target": 2.0,
+              "reason": "median 1.4964 ≤ target 2 (headroom 25.2%)"
+            },
+            "rssMb": {
+              "verdict": "⚠️",
+              "target": "≤55 MB (daemon steady state)",
+              "reason": "grain bench rssMb is an in-process harness number, not the §9.1 daemon steady-state RSS; judged separately from rss-50k-*.json"
+            }
+          }
+        },
+        "50000": {
+          "reps": [
+            1,
+            2,
+            3
+          ],
+          "repCount": 3,
+          "median": {
+            "corpusBytes": 30624665,
+            "objectBytes": 30624665,
+            "indexBytes": 13689312,
+            "sidecarBytes": 31485952,
+            "indexTotalBytes": 45175264,
+            "indexTotalRatio": 1.4751,
+            "insertMs": 7697,
+            "queryP50Ms": 1.4011,
+            "queryP95Ms": 7.3803,
+            "cliHotP50Ms": 0.0,
+            "rssMb": 20.59,
+            "segments": 1,
+            "sidecarShare": 0.697
+          },
+          "min": {
+            "corpusBytes": 30624665,
+            "objectBytes": 30624665,
+            "indexBytes": 13689312,
+            "sidecarBytes": 31485952,
+            "indexTotalBytes": 45175264,
+            "indexTotalRatio": 1.4751,
+            "insertMs": 6977,
+            "queryP50Ms": 1.3934,
+            "queryP95Ms": 7.3524,
+            "cliHotP50Ms": 0.0,
+            "rssMb": 20.57,
+            "segments": 1
+          },
+          "max": {
+            "corpusBytes": 30624665,
+            "objectBytes": 30624665,
+            "indexBytes": 13689312,
+            "sidecarBytes": 31485952,
+            "indexTotalBytes": 45175264,
+            "indexTotalRatio": 1.4751,
+            "insertMs": 8840,
+            "queryP50Ms": 1.4115,
+            "queryP95Ms": 7.4689,
+            "cliHotP50Ms": 0.0,
+            "rssMb": 20.89,
+            "segments": 1
+          },
+          "values": {
+            "corpusBytes": [
+              30624665,
+              30624665,
+              30624665
+            ],
+            "objectBytes": [
+              30624665,
+              30624665,
+              30624665
+            ],
+            "indexBytes": [
+              13689312,
+              13689312,
+              13689312
+            ],
+            "sidecarBytes": [
+              31485952,
+              31485952,
+              31485952
+            ],
+            "indexTotalBytes": [
+              45175264,
+              45175264,
+              45175264
+            ],
+            "indexTotalRatio": [
+              1.4751,
+              1.4751,
+              1.4751
+            ],
+            "insertMs": [
+              6977,
+              8840,
+              7697
+            ],
+            "queryP50Ms": [
+              1.3934,
+              1.4115,
+              1.4011
+            ],
+            "queryP95Ms": [
+              7.3803,
+              7.3524,
+              7.4689
+            ],
+            "cliHotP50Ms": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rssMb": [
+              20.89,
+              20.59,
+              20.57
+            ],
+            "segments": [
+              1,
+              1,
+              1
+            ]
+          },
+          "wallSecondsMedian": 181.74,
+          "verdicts": {
+            "insertMs": {
+              "verdict": "✅",
+              "target": 30000,
+              "reason": "median 7697 ≤ target 30000 (headroom 74.3%)"
+            },
+            "queryP50Ms": {
+              "verdict": "✅",
+              "target": 5.0,
+              "reason": "median 1.4011 ≤ target 5 (headroom 72.0%)"
+            },
+            "queryP95Ms": {
+              "verdict": "✅",
+              "target": 20.0,
+              "reason": "median 7.3803 ≤ target 20 (headroom 63.1%)"
+            },
+            "indexTotalRatio": {
+              "verdict": "✅",
+              "target": 2.0,
+              "reason": "median 1.4751 ≤ target 2 (headroom 26.2%)"
+            },
+            "rssMb": {
+              "verdict": "⚠️",
+              "target": "≤80 MB (daemon steady state)",
+              "reason": "grain bench rssMb is an in-process harness number, not the §9.1 daemon steady-state RSS; judged separately from rss-50k-*.json"
+            }
+          }
+        }
+      }
+    },
+    "linux": {
+      "status": "ok",
+      "env": {
+        "platform": "linux-wsl2",
+        "binary": "/root/grain-bench/target/release/grain",
+        "binaryBytes": 18390008,
+        "binaryMtime": 1796436882428978087,
+        "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+        "cargo": "cargo 1.100.1 (3acc79c0c 2026-11-05)",
+        "cpu": "11th Gen Intel(R) Core(TM) i7-11700 @ 2.50GHz",
+        "logicalCpus": 4,
+        "kernel": "5.15.167.4-microsoft-standard-WSL2",
+        "filesystem": "ext4 (TMPDIR=$TMPDIR, repo/data on /root)",
+        "startedAt": "2026-12-05T10:26:38.919833+08:00",
+        "notes": "release profile; separate process per rep; synthetic deterministic corpus; TMPDIR forced to ext4 (never /mnt/*)"
+      },
+      "sizes": {
+        "2000": {
+          "reps": [
+            1,
+            2,
+            3
+          ],
+          "repCount": 3,
+          "median": {
+            "corpusBytes": 1225602,
+            "objectBytes": 1225602,
+            "indexBytes": 642756,
+            "sidecarBytes": 1273856,
+            "indexTotalBytes": 1916612,
+            "indexTotalRatio": 1.5638,
+            "insertMs": 246,
+            "queryP50Ms": 0.1227,
+            "queryP95Ms": 0.3767,
+            "cliHotP50Ms": 0.0,
+            "rssMb": 19.8,
+            "segments": 1,
+            "sidecarShare": 0.6646
+          },
+          "min": {
+            "corpusBytes": 1225602,
+            "objectBytes": 1225602,
+            "indexBytes": 642756,
+            "sidecarBytes": 1273856,
+            "indexTotalBytes": 1916612,
+            "indexTotalRatio": 1.5638,
+            "insertMs": 236,
+            "queryP50Ms": 0.1132,
+            "queryP95Ms": 0.3502,
+            "cliHotP50Ms": 0.0,
+            "rssMb": 19.4,
+            "segments": 1
+          },
+          "max": {
+            "corpusBytes": 1225602,
+            "objectBytes": 1225602,
+            "indexBytes": 642756,
+            "sidecarBytes": 1273856,
+            "indexTotalBytes": 1916612,
+            "indexTotalRatio": 1.5638,
+            "insertMs": 254,
+            "queryP50Ms": 0.1252,
+            "queryP95Ms": 0.407,
+            "cliHotP50Ms": 0.0,
+            "rssMb": 19.88,
+            "segments": 1
+          },
+          "values": {
+            "corpusBytes": [
+              1225602,
+              1225602,
+              1225602
+            ],
+            "objectBytes": [
+              1225602,
+              1225602,
+              1225602
+            ],
+            "indexBytes": [
+              642756,
+              642756,
+              642756
+            ],
+            "sidecarBytes": [
+              1273856,
+              1273856,
+              1273856
+            ],
+            "indexTotalBytes": [
+              1916612,
+              1916612,
+              1916612
+            ],
+            "indexTotalRatio": [
+              1.5638,
+              1.5638,
+              1.5638
+            ],
+            "insertMs": [
+              246,
+              236,
+              254
+            ],
+            "queryP50Ms": [
+              0.1132,
+              0.1252,
+              0.1227
+            ],
+            "queryP95Ms": [
+              0.3502,
+              0.407,
+              0.3767
+            ],
+            "cliHotP50Ms": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rssMb": [
+              19.4,
+              19.88,
+              19.8
+            ],
+            "segments": [
+              1,
+              1,
+              1
+            ]
+          },
+          "wallSecondsMedian": 0.41,
+          "verdicts": {
+            "insertMs": {
+              "verdict": "✅",
+              "target": 5000,
+              "reason": "median 246 ≤ target 5000 (headroom 95.1%)"
+            },
+            "queryP50Ms": {
+              "verdict": "✅",
+              "target": 2.0,
+              "reason": "median 0.1227 ≤ target 2 (headroom 93.9%)"
+            },
+            "queryP95Ms": {
+              "verdict": "✅",
+              "target": 5.0,
+              "reason": "median 0.3767 ≤ target 5 (headroom 92.5%)"
+            },
+            "indexTotalRatio": {
+              "verdict": "⚠️",
+              "target": 2.0,
+              "reason": "median 1.5638 inside target 2 but headroom only 21.8%"
+            },
+            "rssMb": {
+              "verdict": "⚠️",
+              "target": "≤40 MB (daemon steady state)",
+              "reason": "grain bench rssMb is an in-process harness number, not the §9.1 daemon steady-state RSS; judged separately from rss-50k-*.json"
+            }
+          }
+        },
+        "10000": {
+          "reps": [
+            1,
+            2,
+            3
+          ],
+          "repCount": 3,
+          "median": {
+            "corpusBytes": 6126621,
+            "objectBytes": 6126621,
+            "indexBytes": 2872236,
+            "sidecarBytes": 6295552,
+            "indexTotalBytes": 9167788,
+            "indexTotalRatio": 1.4964,
+            "insertMs": 929,
+            "queryP50Ms": 0.2898,
+            "queryP95Ms": 1.4406,
+            "cliHotP50Ms": 0.0,
+            "rssMb": 32.45,
+            "segments": 1,
+            "sidecarShare": 0.6867
+          },
+          "min": {
+            "corpusBytes": 6126621,
+            "objectBytes": 6126621,
+            "indexBytes": 2872236,
+            "sidecarBytes": 6295552,
+            "indexTotalBytes": 9167788,
+            "indexTotalRatio": 1.4964,
+            "insertMs": 906,
+            "queryP50Ms": 0.2831,
+            "queryP95Ms": 1.3425,
+            "cliHotP50Ms": 0.0,
+            "rssMb": 32.18,
+            "segments": 1
+          },
+          "max": {
+            "corpusBytes": 6126621,
+            "objectBytes": 6126621,
+            "indexBytes": 2872236,
+            "sidecarBytes": 6295552,
+            "indexTotalBytes": 9167788,
+            "indexTotalRatio": 1.4964,
+            "insertMs": 1065,
+            "queryP50Ms": 0.4931,
+            "queryP95Ms": 2.1429,
+            "cliHotP50Ms": 0.0,
+            "rssMb": 32.46,
+            "segments": 1
+          },
+          "values": {
+            "corpusBytes": [
+              6126621,
+              6126621,
+              6126621
+            ],
+            "objectBytes": [
+              6126621,
+              6126621,
+              6126621
+            ],
+            "indexBytes": [
+              2872236,
+              2872236,
+              2872236
+            ],
+            "sidecarBytes": [
+              6295552,
+              6295552,
+              6295552
+            ],
+            "indexTotalBytes": [
+              9167788,
+              9167788,
+              9167788
+            ],
+            "indexTotalRatio": [
+              1.4964,
+              1.4964,
+              1.4964
+            ],
+            "insertMs": [
+              1065,
+              929,
+              906
+            ],
+            "queryP50Ms": [
+              0.4931,
+              0.2898,
+              0.2831
+            ],
+            "queryP95Ms": [
+              2.1429,
+              1.4406,
+              1.3425
+            ],
+            "cliHotP50Ms": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rssMb": [
+              32.45,
+              32.46,
+              32.18
+            ],
+            "segments": [
+              1,
+              1,
+              1
+            ]
+          },
+          "wallSecondsMedian": 1.34,
+          "verdicts": {
+            "insertMs": {
+              "verdict": "✅",
+              "target": 12000,
+              "reason": "median 929 ≤ target 12000 (headroom 92.3%)"
+            },
+            "queryP50Ms": {
+              "verdict": "✅",
+              "target": 3.0,
+              "reason": "median 0.2898 ≤ target 3 (headroom 90.3%)"
+            },
+            "queryP95Ms": {
+              "verdict": "✅",
+              "target": 8.0,
+              "reason": "median 1.4406 ≤ target 8 (headroom 82.0%)"
+            },
+            "indexTotalRatio": {
+              "verdict": "✅",
+              "target": 2.0,
+              "reason": "median 1.4964 ≤ target 2 (headroom 25.2%)"
+            },
+            "rssMb": {
+              "verdict": "⚠️",
+              "target": "≤55 MB (daemon steady state)",
+              "reason": "grain bench rssMb is an in-process harness number, not the §9.1 daemon steady-state RSS; judged separately from rss-50k-*.json"
+            }
+          }
+        },
+        "50000": {
+          "reps": [
+            1,
+            2,
+            3
+          ],
+          "repCount": 3,
+          "median": {
+            "corpusBytes": 30624665,
+            "objectBytes": 30624665,
+            "indexBytes": 13689312,
+            "sidecarBytes": 31485952,
+            "indexTotalBytes": 45175264,
+            "indexTotalRatio": 1.4751,
+            "insertMs": 4689,
+            "queryP50Ms": 1.2634,
+            "queryP95Ms": 6.4837,
+            "cliHotP50Ms": 0.0,
+            "rssMb": 90.64,
+            "segments": 1,
+            "sidecarShare": 0.697
+          },
+          "min": {
+            "corpusBytes": 30624665,
+            "objectBytes": 30624665,
+            "indexBytes": 13689312,
+            "sidecarBytes": 31485952,
+            "indexTotalBytes": 45175264,
+            "indexTotalRatio": 1.4751,
+            "insertMs": 4594,
+            "queryP50Ms": 1.2467,
+            "queryP95Ms": 6.4701,
+            "cliHotP50Ms": 0.0,
+            "rssMb": 90.63,
+            "segments": 1
+          },
+          "max": {
+            "corpusBytes": 30624665,
+            "objectBytes": 30624665,
+            "indexBytes": 13689312,
+            "sidecarBytes": 31485952,
+            "indexTotalBytes": 45175264,
+            "indexTotalRatio": 1.4751,
+            "insertMs": 4697,
+            "queryP50Ms": 1.3081,
+            "queryP95Ms": 6.8422,
+            "cliHotP50Ms": 0.0,
+            "rssMb": 90.86,
+            "segments": 1
+          },
+          "values": {
+            "corpusBytes": [
+              30624665,
+              30624665,
+              30624665
+            ],
+            "objectBytes": [
+              30624665,
+              30624665,
+              30624665
+            ],
+            "indexBytes": [
+              13689312,
+              13689312,
+              13689312
+            ],
+            "sidecarBytes": [
+              31485952,
+              31485952,
+              31485952
+            ],
+            "indexTotalBytes": [
+              45175264,
+              45175264,
+              45175264
+            ],
+            "indexTotalRatio": [
+              1.4751,
+              1.4751,
+              1.4751
+            ],
+            "insertMs": [
+              4594,
+              4697,
+              4689
+            ],
+            "queryP50Ms": [
+              1.3081,
+              1.2634,
+              1.2467
+            ],
+            "queryP95Ms": [
+              6.8422,
+              6.4701,
+              6.4837
+            ],
+            "cliHotP50Ms": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rssMb": [
+              90.63,
+              90.64,
+              90.86
+            ],
+            "segments": [
+              1,
+              1,
+              1
+            ]
+          },
+          "wallSecondsMedian": 6.61,
+          "verdicts": {
+            "insertMs": {
+              "verdict": "✅",
+              "target": 30000,
+              "reason": "median 4689 ≤ target 30000 (headroom 84.4%)"
+            },
+            "queryP50Ms": {
+              "verdict": "✅",
+              "target": 5.0,
+              "reason": "median 1.2634 ≤ target 5 (headroom 74.7%)"
+            },
+            "queryP95Ms": {
+              "verdict": "✅",
+              "target": 20.0,
+              "reason": "median 6.4837 ≤ target 20 (headroom 67.6%)"
+            },
+            "indexTotalRatio": {
+              "verdict": "✅",
+              "target": 2.0,
+              "reason": "median 1.4751 ≤ target 2 (headroom 26.2%)"
+            },
+            "rssMb": {
+              "verdict": "⚠️",
+              "target": "≤80 MB (daemon steady state)",
+              "reason": "grain bench rssMb is an in-process harness number, not the §9.1 daemon steady-state RSS; judged separately from rss-50k-*.json"
+            }
+          }
+        }
+      }
+    }
+  },
+  "rss50k": {
+    "windows": {
+      "file": "rss-50k-windows.json",
+      "status": "ok",
+      "passed": true,
+      "statusNote": "",
+      "docs": 50000,
+      "generatedAt": "2026-12-05T11:06:18.8725531+08:00",
+      "binary": {
+        "path": "E:\\M\\Rust\\grain\\target\\release\\grain.exe",
+        "bytes": 17464320,
+        "timestamp": "2026-12-05T10:43:56.8572742+08:00"
+      },
+      "corpusBytes": 30610257,
+      "rssMb": 40.73,
+      "preQuerySteadyMb": 37.7,
+      "rssSecondary": 31.79,
+      "rssSecondaryName": "steadyPrivateMb",
+      "peakMb": 109.39,
+      "peakName": "peakWorkingSetMb",
+      "method": "Windows Get-Process WorkingSet64 / PrivateMemorySize64 / PeakWorkingSet64",
+      "queryWall": {
+        "count": 20,
+        "wallMinMs": 18.03,
+        "wallP50Ms": 21.39,
+        "wallMaxMs": 27.22,
+        "note": "CLI wall time per query (process spawn + IPC + search); §9.1 p95 is a daemon-internal measure, so these numbers are NOT comparable to it."
+      },
+      "index": {
+        "rows": 50000,
+        "segments": 1,
+        "tantivyBytes": 12905331,
+        "sidecarBytes": 31784960,
+        "indexTotalBytes": 44690291,
+        "indexTotalRatio": 1.46
+      },
+      "daemonStartElapsedMs": 2459,
+      "rebuildStep": {
+        "name": "index rebuild --accept-external (background CLI + daemon-completion poll)",
+        "elapsedMs": 392106,
+        "ok": true,
+        "cliExitCode": 0,
+        "cliWallMs": 392106,
+        "daemonCompletionMs": 392106,
+        "rows": 50000,
+        "acceptedCount": 50000
+      },
+      "verdict": {
+        "verdict": "✅",
+        "target": "≤80 MB",
+        "reason": "daemon steady 40.73 MB ≤ target (headroom 49.1%)"
+      },
+      "daemonLog": null,
+      "limitations": [
+        "Synthetic 50k corpus (uniform ~600 B notes, small vocabulary, no deletes/updates/tombstones, no 8 MiB bodies): absolute latency is optimistic vs. real notes (§9.4 caveat R10).",
+        "Single run per platform (not a 3-run median); RSS can vary with allocator state and page-cache warmth.",
+        "The binary is a release build built on this host at the recorded timestamp; the harness/CLI is not a shipped artifact.",
+        "Query wall times include CLI process spawn + IPC and are not §9.1 daemon-internal p95.",
+        "PeakWorkingSet64 covers the whole process lifetime, including the in-process rebuild (§9.2 rebuild writer 200 MB only during rebuild).",
+        "The adoption of 50k previously unregistered files via index rebuild --accept-external takes longer than the CLI IPC client's fixed 300 s read timeout; the daemon-side rebuild was observed through index status and its CLI timeout is recorded in steps, not hidden. This wall time is an adoption-path cost, not the §9.1 index rebuild target (which the in-process bench measures on an already-authoritative corpus)."
+      ],
+      "measurementKind": "full-flow (adoption + rebuild + steady samples in one daemon process); peak includes the in-process rebuild",
+      "note": "daemon steady state, synthetic 50k corpus, single full-flow run per platform",
+      "restart": {
+        "file": "rss-50k-windows-restart.json",
+        "status": "pass",
+        "passed": true,
+        "statusNote": "pass = steady-state RSS measurement round completed on the previously built 50k index (daemon start -> steady samples -> 20 queries -> steady samples -> stop). The adoption/rebuild of this data dir happened in the previous round and is kept under history.previousRun; it is not re-run here.",
+        "docs": 50000,
+        "generatedAt": "2026-12-05T11:10:22.0338785+08:00",
+        "binary": {
+          "path": "E:\\M\\Rust\\grain\\target\\release\\grain.exe",
+          "bytes": 17464320,
+          "timestamp": "2026-12-05T10:43:56.8572742+08:00"
+        },
+        "corpusBytes": 30610257,
+        "rssMb": 48.01,
+        "preQuerySteadyMb": 42.25,
+        "rssSecondary": 38.55,
+        "rssSecondaryName": "steadyPrivateMb",
+        "peakMb": 69.09,
+        "peakName": "peakWorkingSetMb",
+        "method": "Windows Get-Process WorkingSet64 / PrivateMemorySize64 / PeakWorkingSet64",
+        "queryWall": {
+          "count": 20,
+          "wallMinMs": 23.66,
+          "wallP50Ms": 28.86,
+          "wallMaxMs": 50.1,
+          "note": "CLI wall time per query (process spawn + IPC + search); §9.1 p95 is a daemon-internal measure, so these numbers are NOT comparable to it."
+        },
+        "index": {
+          "rows": 50000,
+          "segments": 1,
+          "tantivyBytes": 12905331,
+          "sidecarBytes": 31784960,
+          "indexTotalBytes": 44690291,
+          "indexTotalRatio": 1.46
+        },
+        "daemonStartElapsedMs": 4182,
+        "rebuildStep": {
+          "name": "verify pre-built 50k index active (no adoption/rebuild this round)",
+          "elapsedMs": 75,
+          "ok": true,
+          "cliExitCode": null,
+          "cliWallMs": null,
+          "daemonCompletionMs": null,
+          "rows": 50000,
+          "acceptedCount": null
+        },
+        "verdict": {
+          "verdict": "✅",
+          "target": "≤80 MB",
+          "reason": "daemon steady 48.01 MB ≤ target (headroom 40.0%)"
+        },
+        "daemonLog": null,
+        "limitations": [
+          "Synthetic 50k corpus (uniform ~600 B notes, small vocabulary, no deletes/updates/tombstones, no 8 MiB bodies): absolute latency is optimistic vs. real notes (§9.4 caveat R10).",
+          "This is the measurement phase of a two-round run: the data dir was adopted/rebuilt by the previous round (whose CLI timed out at 300 s while the daemon completed in the background); adoption is not re-exercised here, and the previous record is preserved under history.previousRun.",
+          "Single measurement round on this platform (not a 3-run median); RSS can vary with allocator state and page-cache warmth.",
+          "PeakWorkingSet64 in this round excludes the in-process rebuild (no rebuild happened); the rebuild peak is only in history.previousRun.",
+          "The binary is a release build built on this host at the recorded timestamp; the harness/CLI is not a shipped artifact.",
+          "Query wall times include CLI process spawn + IPC and are not §9.1 daemon-internal p95."
+        ],
+        "measurementKind": "restart on the already-built index (steady state only; peak excludes the rebuild)"
+      }
+    },
+    "linux": {
+      "file": "rss-50k-linux.json",
+      "status": "ok",
+      "passed": true,
+      "statusNote": "ok = full-flow run completed (adoption/rebuild converged, steady RSS sampled, 20 queries answered, daemon stopped).",
+      "docs": 50000,
+      "generatedAt": "2026-12-05T11:48:23.967256+08:00",
+      "binary": {
+        "path": "/root/grain-bench/target/release/grain",
+        "bytes": 18415992,
+        "timestamp": "2026-12-05 11:45:03.417892171 +0800"
+      },
+      "corpusBytes": 30610257,
+      "rssMb": 126.73,
+      "preQuerySteadyMb": 124.25,
+      "rssSecondary": 115756,
+      "rssSecondaryName": "steadyRssAnonKb",
+      "peakMb": 144.73,
+      "peakName": "peakVmHwmMb",
+      "method": "Linux /proc/<pid>/status VmRSS / VmHWM (RssAnon as secondary)",
+      "queryWall": {
+        "count": 20,
+        "wallMinMs": 5,
+        "wallP50Ms": 7,
+        "wallMaxMs": 15,
+        "note": "CLI wall time per query (process spawn + IPC + search); §9.1 p95 is a daemon-internal measure, so these numbers are NOT comparable to it."
+      },
+      "index": {
+        "rows": 50000,
+        "segments": 1,
+        "tantivyBytes": 12909427,
+        "sidecarBytes": 31784960,
+        "indexTotalBytes": 44694387,
+        "indexTotalRatio": 1.4601
+      },
+      "daemonStartElapsedMs": 104,
+      "rebuildStep": {
+        "name": "index rebuild --accept-external (background CLI + daemon-completion poll)",
+        "elapsedMs": 175506,
+        "ok": true,
+        "cliExitCode": "0",
+        "cliWallMs": "175505",
+        "daemonCompletionMs": "170496",
+        "rows": 50000,
+        "acceptedCount": 50000
+      },
+      "verdict": {
+        "verdict": "❌",
+        "target": "≤80 MB",
+        "reason": "daemon steady 126.73 MB > target 80 MB"
+      },
+      "daemonLog": {
+        "files": [
+          {
+            "name": "daemon.log",
+            "bytes": 3790
+          }
+        ],
+        "totalBytes": 3790,
+        "largestFileBytes": 3790,
+        "eventCounts": {
+          "reconcile.completed": 1,
+          "reconcile.unregistered": 2,
+          "recovery.completed": 1
+        },
+        "watchOverflowEvents": 0,
+        "reconcileUnregisteredEvents": 2,
+        "note": "daemon.log* measured after the daemon stopped; watchOverflowEvents>0 or log growth beyond daemon.logMaxBytes x keepFiles indicates a watcher/logging feedback loop",
+        "maxBytesSetting": 10485760,
+        "keepFilesSetting": 5,
+        "largestFileWithinMaxSetting": true,
+        "eventFloodDetected": false
+      },
+      "limitations": [
+        "Synthetic 50k corpus (uniform ~600 B notes, small vocabulary, no deletes/updates/tombstones, no 8 MiB bodies): absolute latency is optimistic vs. real notes (§9.4 caveat R10).",
+        "Single run per platform (not a 3-run median); RSS can vary with allocator state and page-cache warmth.",
+        "VmRSS includes page-cache-backed mmap of the Tantivy index; it is not directly comparable to the index size.",
+        "The binary is a release build built in this WSL2 copy of the repository; WSL2 vCPU count/resources differ from native Windows (4 vCPU here vs 16 on Windows).",
+        "Query wall times include CLI process spawn and IPC and are not §9.1 daemon-internal p95.",
+        "This run is a full-flow run (adoption + rebuild) rather than a pure steady-state restart: the daemon process lifetime includes the rebuild, so peak VmHWM/VmPeak is a rebuild-inclusive upper bound, not the steady-state budget."
+      ],
+      "measurementKind": "full-flow (adoption + rebuild + steady samples in one daemon process); peak includes the in-process rebuild",
+      "note": "daemon steady state, synthetic 50k corpus, single full-flow run per platform",
+      "restart": {
+        "file": "rss-50k-linux-restart.json",
+        "status": "pass",
+        "passed": true,
+        "statusNote": "pass = steady-state RSS measurement round completed on the already-built 50k index (daemon start -> steady samples -> 20 queries -> steady samples -> stop). No adoption/rebuild is run in this round; the full-flow result is kept under history.previousRun.",
+        "docs": 50000,
+        "generatedAt": "2026-12-05T11:48:44.466420+08:00",
+        "binary": {
+          "path": "/root/grain-bench/target/release/grain",
+          "bytes": 18415992,
+          "timestamp": "2026-12-05 11:45:03.417892171 +0800"
+        },
+        "corpusBytes": 30610257,
+        "rssMb": 94.78,
+        "preQuerySteadyMb": 87.22,
+        "rssSecondary": 80216,
+        "rssSecondaryName": "steadyRssAnonKb",
+        "peakMb": 94.78,
+        "peakName": "peakVmHwmMb",
+        "method": "Linux /proc/<pid>/status VmRSS / VmHWM (RssAnon as secondary)",
+        "queryWall": {
+          "count": 20,
+          "wallMinMs": 4,
+          "wallP50Ms": 6,
+          "wallMaxMs": 12,
+          "note": "CLI wall time per query (process spawn + IPC + search); §9.1 p95 is a daemon-internal measure, so these numbers are NOT comparable to it."
+        },
+        "index": {
+          "rows": 50000,
+          "segments": 1,
+          "tantivyBytes": 12909427,
+          "sidecarBytes": 31784960,
+          "indexTotalBytes": 44694387,
+          "indexTotalRatio": 1.4601
+        },
+        "daemonStartElapsedMs": 204,
+        "rebuildStep": {
+          "name": "verify pre-built 50k index active (no adoption/rebuild this round)",
+          "elapsedMs": 67,
+          "ok": true,
+          "cliExitCode": null,
+          "cliWallMs": null,
+          "daemonCompletionMs": null,
+          "rows": 50000,
+          "acceptedCount": null
+        },
+        "verdict": {
+          "verdict": "❌",
+          "target": "≤80 MB",
+          "reason": "daemon steady 94.78 MB > target 80 MB"
+        },
+        "daemonLog": {
+          "files": [
+            {
+              "name": "daemon.log",
+              "bytes": 1909
+            }
+          ],
+          "totalBytes": 1909,
+          "largestFileBytes": 1909,
+          "eventCounts": {
+            "recovery.completed": 1
+          },
+          "watchOverflowEvents": 0,
+          "reconcileUnregisteredEvents": 0,
+          "logsClearedAtStart": true,
+          "note": "logs were cleared at the start of this restart round; daemon.log* measured after the daemon stopped; watchOverflowEvents>0 or growth beyond daemon.logMaxBytes x keepFiles indicates a watcher/logging feedback loop",
+          "maxBytesSetting": 10485760,
+          "keepFilesSetting": 5,
+          "largestFileWithinMaxSetting": true,
+          "eventFloodDetected": false
+        },
+        "limitations": [
+          "Synthetic 50k corpus (uniform ~600 B notes, small vocabulary, no deletes/updates/tombstones, no 8 MiB bodies): absolute latency is optimistic vs. real notes (§9.4 caveat R10).",
+          "This is the restart measurement round: the data dir was adopted/rebuilt by the previous full-flow round; adoption is not re-exercised here, and the previous record is preserved under history.previousRun.",
+          "Single measurement round (not a 3-run median); RSS can vary with allocator state and page-cache warmth.",
+          "This round's peak excludes the in-process rebuild; the rebuild-inclusive peak is only in history.previousRun.",
+          "Query wall times include CLI process spawn + IPC and are not §9.1 daemon-internal p95; WSL2 (4 vCPU) differs from native Windows (16 vCPU)."
+        ],
+        "measurementKind": "restart on the already-built index (steady state only; peak excludes the rebuild)"
+      },
+      "diagnosticPrefix": {
+        "v": 1,
+        "kind": "diagnostic-watch-overflow-observation",
+        "platform": "linux-wsl2",
+        "status": "observation",
+        "purpose": "Explain why the Linux full-flow 50k daemon RSS (713 MB) is far above a long-running daemon budget: with no operator writes/queries, the daemon keeps logging watch.overflow events and its log/RSS grow. Not a §9.1 measurement.",
+        "dataDir": "/root/grain-rss-50k",
+        "generatedAt": "2026-12-05T11:23:15.857823+08:00",
+        "daemonPid": 144323,
+        "observations": [
+          {
+            "tSeconds": 5,
+            "logBytes": 1424,
+            "vmRssKb": 113316,
+            "rssAnonKb": 102796,
+            "events": "      2 \"event\":\"watch.overflow\";      1 \"event\":\"recovery.completed\";"
+          },
+          {
+            "tSeconds": 15,
+            "logBytes": 1809,
+            "vmRssKb": 172728,
+            "rssAnonKb": 162208,
+            "events": "      7 \"event\":\"watch.overflow\";      1 \"event\":\"recovery.completed\";"
+          },
+          {
+            "tSeconds": 25,
+            "logBytes": 2271,
+            "vmRssKb": 229160,
+            "rssAnonKb": 218640,
+            "events": "     13 \"event\":\"watch.overflow\";      1 \"event\":\"recovery.completed\";"
+          }
+        ],
+        "derived": {
+          "logGrowthBytesPerSecond_t5_t25": 42.4,
+          "vmRssGrowthKbPerSecond_t5_t25": 5792.2,
+          "vmRssAt5sMb": 110.66,
+          "vmRssAt25sMb": 223.79
+        },
+        "context": {
+          "note": "The full-flow run (run-rss-linux.sh) also showed a 287,425,021 B daemon.log.1 with 2,445,325 reconcile.unregistered + 99 watch.overflow + 97 reconcile.completed events despite the daemon.logMaxBytes=10 MiB rotation policy (the writer that kept appending is not determined here). Windows full-flow daemon.log was ~11.7 MB with no watch.overflow.",
+          "daemonStopped": false
+        },
+        "file": "rss-50k-linux-overflow-observation.json"
+      },
+      "diagnostic": {
+        "v": 2,
+        "kind": "diagnostic-watch-overflow-observation",
+        "label": "post-fix",
+        "platform": "linux-wsl2",
+        "status": "pass",
+        "purpose": "30 s quiescent observation after the Linux watcher/logging fix (watch CORE mask + Engine event sink -> rotating Logger): check that daemon RSS is flat, daemon.log* stays inside the rotation policy, and watch.overflow/reconcile.unregistered no longer flood.",
+        "dataDir": "/root/grain-rss-50k",
+        "generatedAt": "2026-12-05T11:49:33.088524+08:00",
+        "daemonPid": 146649,
+        "daemonStartElapsedMs": 154,
+        "binary": {
+          "path": "/root/grain-bench/target/release/grain",
+          "bytes": 18415992,
+          "timestamp": "2026-12-05 11:45:03.417892171 +0800"
+        },
+        "observations": [
+          {
+            "tSeconds": 5.0,
+            "at": "2026-12-05T11:49:02+08:00",
+            "vmRssKb": 84760,
+            "vmRssMb": 82.77,
+            "vmHwmKb": 84760,
+            "vmHwmMb": 82.77,
+            "vmPeakKb": 1162492,
+            "vmPeakMb": 1135.25,
+            "rssAnonKb": 74612,
+            "rssFileKb": 10148,
+            "daemonLog": {
+              "files": [
+                {
+                  "name": "daemon.log",
+                  "bytes": 1270
+                }
+              ],
+              "totalBytes": 1270,
+              "eventCounts": {
+                "recovery.completed": 1
+              },
+              "watchOverflowEvents": 0,
+              "reconcileUnregisteredEvents": 0
+            }
+          },
+          {
+            "tSeconds": 20.1,
+            "at": "2026-12-05T11:49:17+08:00",
+            "vmRssKb": 84776,
+            "vmRssMb": 82.79,
+            "vmHwmKb": 84776,
+            "vmHwmMb": 82.79,
+            "vmPeakKb": 1162492,
+            "vmPeakMb": 1135.25,
+            "rssAnonKb": 74628,
+            "rssFileKb": 10148,
+            "daemonLog": {
+              "files": [
+                {
+                  "name": "daemon.log",
+                  "bytes": 1270
+                }
+              ],
+              "totalBytes": 1270,
+              "eventCounts": {
+                "recovery.completed": 1
+              },
+              "watchOverflowEvents": 0,
+              "reconcileUnregisteredEvents": 0
+            }
+          },
+          {
+            "tSeconds": 35.0,
+            "at": "2026-12-05T11:49:32+08:00",
+            "vmRssKb": 84776,
+            "vmRssMb": 82.79,
+            "vmHwmKb": 84776,
+            "vmHwmMb": 82.79,
+            "vmPeakKb": 1162492,
+            "vmPeakMb": 1135.25,
+            "rssAnonKb": 74628,
+            "rssFileKb": 10148,
+            "daemonLog": {
+              "files": [
+                {
+                  "name": "daemon.log",
+                  "bytes": 1270
+                }
+              ],
+              "totalBytes": 1270,
+              "eventCounts": {
+                "recovery.completed": 1
+              },
+              "watchOverflowEvents": 0,
+              "reconcileUnregisteredEvents": 0
+            }
+          }
+        ],
+        "derived": {
+          "windowSeconds": 30.0,
+          "vmRssAtStartMb": 82.77,
+          "vmRssAtEndMb": 82.79,
+          "vmRssMinMb": 82.77,
+          "vmRssMaxMb": 82.79,
+          "vmRssGrowthKbPerSecond": 0.5,
+          "logTotalBytesAtStart": 1270,
+          "logTotalBytesAtEnd": 1270,
+          "watchOverflowEventsTotal": 0,
+          "reconcileUnregisteredEventsTotal": 0
+        },
+        "daemonLog": {
+          "files": [
+            {
+              "name": "daemon.log",
+              "bytes": 1270
+            }
+          ],
+          "totalBytes": 1270,
+          "eventCounts": {
+            "recovery.completed": 1
+          },
+          "watchOverflowEvents": 0,
+          "reconcileUnregisteredEvents": 0,
+          "maxBytesSetting": 10485760,
+          "keepFilesSetting": 5,
+          "largestFileWithinMaxSetting": true,
+          "eventFloodDetected": false,
+          "note": "daemon.log* cleared at observation start; measured after the daemon stopped"
+        },
+        "beforeAfter": {
+          "note": "pre-fix observation is the previous run's rss-50k-linux-overflow-observation.json; post-fix observation is this file",
+          "prefixObservation": {
+            "file": "rss-50k-linux-overflow-observation.json",
+            "vmRssGrowthKbPerSecond": 5792.2,
+            "vmRssAtStartMb": 110.66,
+            "vmRssAtEndMb": 223.79,
+            "samples": [
+              {
+                "tSeconds": 5,
+                "vmRssKb": 113316,
+                "logBytes": 1424,
+                "events": "      2 \"event\":\"watch.overflow\";      1 \"event\":\"recovery.completed\";"
+              },
+              {
+                "tSeconds": 15,
+                "vmRssKb": 172728,
+                "logBytes": 1809,
+                "events": "      7 \"event\":\"watch.overflow\";      1 \"event\":\"recovery.completed\";"
+              },
+              {
+                "tSeconds": 25,
+                "vmRssKb": 229160,
+                "logBytes": 2271,
+                "events": "     13 \"event\":\"watch.overflow\";      1 \"event\":\"recovery.completed\";"
+              }
+            ]
+          }
+        },
+        "checks": {
+          "rssNoGrowth": true,
+          "rssAtEndUnder80Mb": false,
+          "noWatchOverflow": true,
+          "daemonLogWithinRotationPolicy": true
+        },
+        "limitations": [
+          "30 s observation on a synthetic 50k corpus; not a 24 h soak.",
+          "WSL2 (4 vCPU), not native Linux; VmRSS includes mmap'd Tantivy index pages (§9.4).",
+          "daemon.log* was cleared at the start to isolate this observation window; the full-flow/restart rounds recorded their own daemonLog metrics before this script ran."
+        ],
+        "file": "rss-50k-linux-overflow-observation-v2.json"
+      }
+    }
+  },
+  "closure": {
+    "verdictCounts": {
+      "✅": 22,
+      "⚠️": 2,
+      "❌": 0
+    },
+    "rssVerdicts": {
+      "windows": {
+        "fullFlow": {
+          "file": "rss-50k-windows.json",
+          "status": "ok",
+          "steadyMb": 40.73,
+          "peakMb": 109.39,
+          "verdict": "✅",
+          "daemonLog": null
+        },
+        "restart": {
+          "file": "rss-50k-windows-restart.json",
+          "status": "pass",
+          "steadyMb": 48.01,
+          "peakMb": 69.09,
+          "verdict": "✅",
+          "daemonLog": null
+        }
+      },
+      "linux": {
+        "fullFlow": {
+          "file": "rss-50k-linux.json",
+          "status": "ok",
+          "steadyMb": 126.73,
+          "peakMb": 144.73,
+          "verdict": "❌",
+          "daemonLog": {
+            "files": [
+              {
+                "name": "daemon.log",
+                "bytes": 3790
+              }
+            ],
+            "totalBytes": 3790,
+            "largestFileBytes": 3790,
+            "eventCounts": {
+              "reconcile.completed": 1,
+              "reconcile.unregistered": 2,
+              "recovery.completed": 1
+            },
+            "watchOverflowEvents": 0,
+            "reconcileUnregisteredEvents": 2,
+            "note": "daemon.log* measured after the daemon stopped; watchOverflowEvents>0 or log growth beyond daemon.logMaxBytes x keepFiles indicates a watcher/logging feedback loop",
+            "maxBytesSetting": 10485760,
+            "keepFilesSetting": 5,
+            "largestFileWithinMaxSetting": true,
+            "eventFloodDetected": false
+          }
+        },
+        "restart": {
+          "file": "rss-50k-linux-restart.json",
+          "status": "pass",
+          "steadyMb": 94.78,
+          "peakMb": 94.78,
+          "verdict": "❌",
+          "daemonLog": {
+            "files": [
+              {
+                "name": "daemon.log",
+                "bytes": 1909
+              }
+            ],
+            "totalBytes": 1909,
+            "largestFileBytes": 1909,
+            "eventCounts": {
+              "recovery.completed": 1
+            },
+            "watchOverflowEvents": 0,
+            "reconcileUnregisteredEvents": 0,
+            "logsClearedAtStart": true,
+            "note": "logs were cleared at the start of this restart round; daemon.log* measured after the daemon stopped; watchOverflowEvents>0 or growth beyond daemon.logMaxBytes x keepFiles indicates a watcher/logging feedback loop",
+            "maxBytesSetting": 10485760,
+            "keepFilesSetting": 5,
+            "largestFileWithinMaxSetting": true,
+            "eventFloodDetected": false
+          }
+        },
+        "diagnostic": {
+          "file": "rss-50k-linux-overflow-observation-v2.json",
+          "label": "post-fix",
+          "derived": {
+            "windowSeconds": 30.0,
+            "vmRssAtStartMb": 82.77,
+            "vmRssAtEndMb": 82.79,
+            "vmRssMinMb": 82.77,
+            "vmRssMaxMb": 82.79,
+            "vmRssGrowthKbPerSecond": 0.5,
+            "logTotalBytesAtStart": 1270,
+            "logTotalBytesAtEnd": 1270,
+            "watchOverflowEventsTotal": 0,
+            "reconcileUnregisteredEventsTotal": 0
+          },
+          "checks": {
+            "rssNoGrowth": true,
+            "rssAtEndUnder80Mb": false,
+            "noWatchOverflow": true,
+            "daemonLogWithinRotationPolicy": true
+          }
+        }
+      }
+    },
+    "linuxWatcherLoggingFixed": true,
+    "verified": [
+      "18 次 bench 真实运行（Windows/Linux × 2k/10k/50k × 3 rep），每指标取 3 次中位；原始 JSON 全部保留。",
+      "设计 schema 的查询 p50/p95 在双平台三档均显著低于 §9.1 目标（见 §1/§2）。",
+      "索引重建（bench insertMs）双平台三档均在 §9.1 目标内。",
+      "indexTotalRatio（含 meta.db 侧车）双平台三档约 1.49–1.56×，低于 ≤2.0× 目标。",
+      "daemon 50k 稳态 RSS 双平台都有真实进程采样证据（Windows Get-Process / Linux /proc，见 §3）；RSS 判定使用 daemon 数，不使用 bench 进程 rssMb。**判定结果：Windows ✅（40.73 / 重启 48.01 MB ≤80 MB）；Linux ❌（全流程 126.73 / 重启 94.78 MB；30 s 空载稳态 82.77–82.79 MB，增长 0.5 kB/s；watch.overflow=0；daemon.log* 最大 3,790 B (0.00 MB)）**。",
+      "Windows 50k 数据目录在完整重建后可正常重启并复用（重启测量 `rss-50k-windows-restart.json` status=pass，稳态 RSS 约 48 MB）；此前一次重启失败经查是另一个进程在 10:38:59 中止式删除对象桶导致（对象目录被部分清空、notes 与 authority.db 完好），不是 grain recovery 缺陷，取证见 `logs/rss-50k-windows-degraded-datadir.json`。",
+      "IPC 长任务修复已验证：`index rebuild --accept-external` 收编 50k 文件的 CLI 调用在修复后自行跑完——Windows 全流程轮 cliExit=0 / cliWall=392106 ms（直接超过旧 300 s 全局读超时仍成功），Linux 全流程轮 cliExit=0 / cliWall=175505 ms（见 §3 明细）。",
+      "Windows 与 Linux 的 bench 数字口径一致（同一 bench 二进制源码、同一确定性语料、同一指标 schema）；RSS 口径按平台分别为 WorkingSet64 / VmRSS，已在 §3 标注。",
+      "Linux watcher/logging 修复复测：30 s 空载 RSS 增长 0.5 kB/s（修复前约 5,792.2 kB/s）；watch.overflow 0 次（修复前单轮 99 次）；daemon.log* 共 3,790 B (0.00 MB)、最大文件 3,790 B (0.00 MB)，在 daemon.logMaxBytes×keep 轮转约束内（修复前一次全流程运行残留 287,425,021 B 的 daemon.log.1 与 2,445,325 条 reconcile.unregistered）。修复前证据保留为 `rss-50k-linux-overflow-observation.json` 与 `logs/rss-50k-linux-prefix-*.json`。"
+    ],
+    "notClosed": [
+      "真实用户语料：bench/ RSS 均使用确定性合成语料（~613 B/篇、词表小、无删除/更新/tombstone、无 8 MiB 正文），绝对延迟偏乐观（§9.4 R10）；真实语料 p95 未测。",
+      "RSS/长稳态：每个平台各两次运行（全流程 + 重启测量）+ Linux 一次 30 s 空载观察，未做 3 次中位、未做 24 h soak / 段合并 / watch 压力下的 RSS 漂移验证。",
+      "**Linux 修复后 RSS 仍未完全进入 §9.1 ≤80 MB（❌ 轻微超标，剩余优化/评审项）**：30 s 空载稳态 82.77–82.79 MB（RssAnon≈74.6 MB + RssFile≈10.1 MB，增长 0.5 kB/s），重启测量 post-start 87.22 MB / 20 查询后 94.78 MB，全流程轮 126.73 MB（含进程内重建后的分配器保留）。距 ≤80 MB 目标差 3.5%–18.5%；watcher/logging 修复目标（不增长、无 overflow、日志受轮转约束）已达成，但 RSS 预算需继续优化或按 §9.1 校准政策评审（WSL2 4 vCPU，VmRSS 含 mmap 索引页）。",
+      "§9.1「CLI 热态中位 ≤50 ms」：`cliHotP50Ms` 在本 bench harness 中未测（原始 JSON 记为 0.0），属于未验证；只有 RSS 证据里附带 20 次 CLI wall（含进程启动+IPC，约 21–29 ms，仅作冒烟参考）。",
+      "§9.1「启动到 /health.ready ≤150/200/300 ms」：daemon start 实测含启动对账/恢复（Windows 约 2.5 s、Linux 约 0.1–0.3 s 重启），口径与目标不同，未按目标判定。",
+      "bench 的 `rssMb` 是进程内 harness 数，Linux 约 90 MB 与 daemon 稳态不是同一口径（daemon 数见 §3）；不得把 bench rssMb 当 daemon 预算。",
+      "Windows bench 与 Linux bench 的整进程 wallSec 差异很大（50k：Windows 约 176–184 s，Linux 约 6.6 s），主要来自 NTFS 上逐篇写 50k 对象文件的 I/O 成本，不是索引/查询差异；§9.1 的 insertMs 口径相同（见 §1/§2）。",
+      "两平台 CPU 配额不同（Windows 16 vCPU vs WSL2 4 vCPU），查询/重建中位不可直接横比到同一预算判定，只分别对照 §9.1；Linux 数字来自 WSL2，原生 Linux 未测。",
+      "Linux release 二进制约 18.4 MB，未 strip；§9.1 目标 Linux ≤14 MB，需 strip 后复测（Windows 17.5 MB 在 ≤36 MB 内）。"
+    ]
+  }
+}

@@ -1,0 +1,103 @@
+{
+  "schema": "grain-p0-e2e-v1",
+  "generatedAt": "2026-12-05T02:29:16Z",
+  "suite": "crates/grain/tests/e2e_acceptance.rs",
+  "command": "cargo test -p grain --test e2e_acceptance -- --test-threads=1 --nocapture",
+  "profile": "debug",
+  "environment": {
+    "os": "Microsoft Windows 11 专业版 10.0.26100 (build 26100, 64 位)",
+    "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+    "toolchainPinned": "1.100.1-x86_64-pc-windows-gnu",
+    "grainVersion": "grain 0.1.0",
+    "machineTmp": "E:\\M\\Rust\\grain\\.buildtmp",
+    "dataDirPolicy": "每个用例一个 tempfile::TempDir + free loopback port（临时 .grain/settings.json 的 daemon.port）；不读写真实用户数据"
+  },
+  "result": {
+    "total": 9,
+    "pass": 9,
+    "fail": 0,
+    "testResultLine": "test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 152.14s",
+    "runs": [
+      "run1 2026-12-05T10:22Z: 9 passed / 0 failed, finished in 234.05s",
+      "run2 2026-12-05T10:28Z (final, evidence log): 9 passed / 0 failed, finished in 152.14s"
+    ]
+  },
+  "cases": [
+    {
+      "name": "cli_contract_exit_codes_and_json_stdout",
+      "status": "pass",
+      "ms": 11437,
+      "command": "cargo test -p grain --test e2e_acceptance -- --test-threads=1 --nocapture cli_contract_exit_codes_and_json_stdout",
+      "detail": "status=0、未知命令=2、notes get=3、零命中=1（reason=no_results）"
+    },
+    {
+      "name": "crash_recovery_restart_and_second_instance_lock",
+      "status": "pass",
+      "ms": 15705,
+      "command": "cargo test -p grain --test e2e_acceptance -- --test-threads=1 --nocapture crash_recovery_restart_and_second_instance_lock",
+      "detail": "kill pid=18380 → restart pid=6260，2 篇笔记一致；第二实例 E_LOCKED=6260"
+    },
+    {
+      "name": "daemon_lifecycle_start_health_record_stop",
+      "status": "pass",
+      "ms": 24842,
+      "command": "cargo test -p grain --test e2e_acceptance -- --test-threads=1 --nocapture daemon_lifecycle_start_health_record_stop",
+      "detail": "pid=8012 port=51069 默认设置；stop 后 pid=null、进程退出、可再次启动"
+    },
+    {
+      "name": "index_rebuild_conflict_and_accept_external",
+      "status": "pass",
+      "ms": 13249,
+      "command": "cargo test -p grain --test e2e_acceptance -- --test-threads=1 --nocapture index_rebuild_conflict_and_accept_external",
+      "detail": "E_CONFLICT 含路径 notes/grain/重建冲突笔记.md（exit 3）；--accept-external 后正文含外部标记并重建 rows="
+    },
+    {
+      "name": "mcp_http_8mib_round_trip_and_limits",
+      "status": "pass",
+      "ms": 36413,
+      "command": "cargo test -p grain --test e2e_acceptance -- --test-threads=1 --nocapture mcp_http_8mib_round_trip_and_limits",
+      "detail": "len=8388608 fnv1a=c124480f73cbba0d 经 MCP kb_get 与 IPC notes.get 完整往返；8MiB+1/U+0007 被 E_INVALID 拒绝"
+    },
+    {
+      "name": "mcp_http_tools_auth_version_and_crud",
+      "status": "pass",
+      "ms": 10710,
+      "command": "cargo test -p grain --test e2e_acceptance -- --test-threads=1 --nocapture mcp_http_tools_auth_version_and_crud",
+      "detail": "8 tools; CJK note notes/知识库/缓存穿透与连接池.md; 401/400 gates; CRUD 一致"
+    },
+    {
+      "name": "stdio_proxy_mirrors_http_and_exits_zero",
+      "status": "pass",
+      "ms": 10837,
+      "command": "cargo test -p grain --test e2e_acceptance -- --test-threads=1 --nocapture stdio_proxy_mirrors_http_and_exits_zero",
+      "detail": "8 个工具、kb_list 1 条与 HTTP 一致；EOF 退出 0，stdout 无日志污染"
+    },
+    {
+      "name": "watch_drift_restore_and_evidence",
+      "status": "pass",
+      "ms": 15661,
+      "command": "cargo test -p grain --test e2e_acceptance -- --test-threads=1 --nocapture watch_drift_restore_and_evidence",
+      "detail": "外部字节已留证 E:\\M\\Rust\\grain\\.buildtmp\\.tmpxHzUAh\\.grain\\drift\\20261205T022838Z\\notes\\grain\\漂移还原笔记.md（len=212 fnv1a=7fe87a46cda4ddb8）并还原权威 len=178 fnv1a=4c06ee6d8f7d9a93"
+    },
+    {
+      "name": "windows_non_ascii_notes_and_doctor",
+      "status": "pass",
+      "ms": 13281,
+      "command": "cargo test -p grain --test e2e_acceptance -- --test-threads=1 --nocapture windows_non_ascii_notes_and_doctor",
+      "detail": "非 ASCII 路径 notes/知识库/非ASCII笔记：缓存穿透与连接池.md；长标题路径 139；doctor 健康=0、发现=3、fix-acl=Some(0)"
+    }
+  ],
+  "uncovered": [
+    "Linux (ext4) 双平台 e2e 未在本机执行（本机 Windows 11；在 ext4 上用同一 cargo test 命令复跑即可）",
+    "release profile 未跑（本轮证据为 debug；release 复跑命令 cargo test -p grain --release --test e2e_acceptance -- --test-threads=1 --nocapture）",
+    "50k 索引重建/稳态 RSS/bench（任务 4.8/4.9、验收 27）由 bench 任务单独取证，不在本套件",
+    "8 MiB 正文经 stdio 传输未测（stdio 仅验证 tools/list、kb_list 与 HTTP 一致；HTTP 与 IPC 已覆盖 8 MiB）",
+    "MCP body 上限 413、token 轮换、旧 initialize 拒绝由 grain-server 单元/e2e 测试覆盖，不在本套件重复",
+    "断电级 fsync 持久性、真实语料 p95、审计/备份/分享（P1 能力）不在 P0 验收范围",
+    "daemon.json 正常退出时 pid 字段由 serde skip_serializing_if 省略（语义为 null/None）；测试接受 null 或缺省"
+  ],
+  "notes": [
+    "用例耗时来自最终单次串行运行；机器同时有其他 cargo/bench 进程时单用例 10–55s 波动，套件整体 152–234s",
+    "失败用例会打印 E2E_CASE ... fail 行并照常让 cargo test 失败；本文件由真实运行日志解析生成（cargo-test.log）"
+  ]
+}

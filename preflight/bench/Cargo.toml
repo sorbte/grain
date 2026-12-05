@@ -1,0 +1,18 @@
+[package]
+name = "grain-schema-bench"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[[bin]]
+name = "grain-schema-bench"
+path = "src/main.rs"
+
+[dependencies]
+tantivy = "=0.27.0"
+unicode-normalization = "0.1"
+serde_json = "1"
+
+[profile.release]
+opt-level = 3
+debug = false

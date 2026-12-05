@@ -1,0 +1,416 @@
+{
+  "v": 1,
+  "kind": "daemon-50k-rss",
+  "platform": "windows",
+  "status": "pass",
+  "statusSemantics": "pass = steady-state RSS measurement round completed on the previously built 50k index (daemon start -> steady samples -> 20 queries -> steady samples -> stop). The adoption/rebuild of this data dir happened in the previous round and is kept under history.previousRun; it is not re-run here.",
+  "measurementRound": 2,
+  "os": "Microsoft Windows NT 10.0.26100.0",
+  "cpu": "11th Gen Intel(R) Core(TM) i7-11700 @ 2.50GHz",
+  "logicalCpus": 16,
+  "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+  "rustcNote": "binary built with rustc 1.100.1-x86_64-pc-windows-gnu (release)",
+  "binary": "E:\\M\\Rust\\grain\\target\\release\\grain.exe",
+  "binaryBytes": 17464320,
+  "binaryTimestamp": "2026-12-05T10:43:56.8572742+08:00",
+  "dataDir": "E:\\M\\Rust\\grain\\.buildtmp\\rss-50k-windows",
+  "generatedAt": "2026-12-05T11:10:22.0338785+08:00",
+  "totalWallMs": 22590,
+  "corpus": {
+    "docs": 50000,
+    "notesOnDisk": 50000,
+    "corpusBytes": 30610257,
+    "bytesPerNote": 612.2,
+    "synthetic": true,
+    "generator": "preflight/p0-bench/gen-50k.ps1",
+    "shape": "notes/<project>/<year>/<month>/note-NNNNN.md, ~600 B, CJK+ASCII frontmatter+body (deterministic LCG)"
+  },
+  "settings": {
+    "path": "E:\\M\\Rust\\grain\\.buildtmp\\rss-50k-windows\\.grain\\settings.json",
+    "daemonPort": 56366,
+    "daemonStartTimeoutSeconds": 300,
+    "daemonPortNote": "47821 is held by wslrelay.exe on this host; an idle ephemeral port was chosen"
+  },
+  "daemon": {
+    "pid": 19020,
+    "record": {
+      "pid": 19020,
+      "host": "127.0.0.1",
+      "port": 56366,
+      "protocolVersion": "2026-07-28",
+      "state": "ready",
+      "ipcMode": "http",
+      "startedAt": "2026-12-05T03:10:05.023Z"
+    },
+    "health": {
+      "version": "0.1.0",
+      "protocolVersion": "2026-07-28",
+      "ready": true,
+      "indexReady": true,
+      "state": "ready",
+      "host": "ROOT"
+    }
+  },
+  "rssMeasurement": {
+    "method": "Windows Get-Process -Id <pid>: WorkingSet64 / PrivateMemorySize64 / PeakWorkingSet64 (GetProcessMemoryInfo not exposed, same documented approximation as grain bench §9.3)",
+    "samplingCmd": "Get-Process -Id <pid> | Select-Object WorkingSet64,PrivateMemorySize64,PeakWorkingSet64",
+    "steadyRule": "ready + 2 s settle, then 3 samples 1 s apart; median reported (§9.1 steady-state definition)",
+    "postStart": {
+      "phase": "post-start-steady",
+      "samples": [
+        {
+          "phase": "post-start-steady/sample1",
+          "at": "2026-12-05T11:10:08.9529391+08:00",
+          "workingSetBytes": 43016192,
+          "workingSetMb": 41.02,
+          "privateBytes": 36831232,
+          "privateMb": 35.12,
+          "peakWorkingSetBytes": 72450048,
+          "peakWorkingSetMb": 69.09,
+          "peakPrivateBytes": 68382720
+        },
+        {
+          "phase": "post-start-steady/sample2",
+          "at": "2026-12-05T11:10:09.9808260+08:00",
+          "workingSetBytes": 44298240,
+          "workingSetMb": 42.25,
+          "privateBytes": 38408192,
+          "privateMb": 36.63,
+          "peakWorkingSetBytes": 72450048,
+          "peakWorkingSetMb": 69.09,
+          "peakPrivateBytes": 68382720
+        },
+        {
+          "phase": "post-start-steady/sample3",
+          "at": "2026-12-05T11:10:10.9983600+08:00",
+          "workingSetBytes": 44486656,
+          "workingSetMb": 42.43,
+          "privateBytes": 38408192,
+          "privateMb": 36.63,
+          "peakWorkingSetBytes": 72450048,
+          "peakWorkingSetMb": 69.09,
+          "peakPrivateBytes": 68382720
+        }
+      ],
+      "workingSetMedianMb": 42.25,
+      "workingSetMaxMb": 42.43,
+      "privateMedianMb": 36.63,
+      "privateMaxMb": 36.63
+    },
+    "postQuery": {
+      "phase": "post-query-steady",
+      "samples": [
+        {
+          "phase": "post-query-steady/sample1",
+          "at": "2026-12-05T11:10:13.8987007+08:00",
+          "workingSetBytes": 49627136,
+          "workingSetMb": 47.33,
+          "privateBytes": 39989248,
+          "privateMb": 38.14,
+          "peakWorkingSetBytes": 72450048,
+          "peakWorkingSetMb": 69.09,
+          "peakPrivateBytes": 68382720
+        },
+        {
+          "phase": "post-query-steady/sample2",
+          "at": "2026-12-05T11:10:14.9186168+08:00",
+          "workingSetBytes": 50343936,
+          "workingSetMb": 48.01,
+          "privateBytes": 40427520,
+          "privateMb": 38.55,
+          "peakWorkingSetBytes": 72450048,
+          "peakWorkingSetMb": 69.09,
+          "peakPrivateBytes": 68382720
+        },
+        {
+          "phase": "post-query-steady/sample3",
+          "at": "2026-12-05T11:10:15.9207183+08:00",
+          "workingSetBytes": 51105792,
+          "workingSetMb": 48.74,
+          "privateBytes": 41295872,
+          "privateMb": 39.38,
+          "peakWorkingSetBytes": 72450048,
+          "peakWorkingSetMb": 69.09,
+          "peakPrivateBytes": 68382720
+        }
+      ],
+      "workingSetMedianMb": 48.01,
+      "workingSetMaxMb": 48.74,
+      "privateMedianMb": 38.55,
+      "privateMaxMb": 39.38
+    },
+    "steadyWorkingSetMb": 48.01,
+    "steadyPrivateMb": 38.55,
+    "peakWorkingSetMb": 69.09,
+    "peakPrivateMb": 65.21,
+    "note": "This round's PeakWorkingSet64 covers startup scan + 20 queries only (no in-process rebuild); the previous round's peak (105.27 MB) included the rebuild and is kept under history.previousRun. Steady samples are taken after 2 s settle."
+  },
+  "index": {
+    "rows": 50000,
+    "segments": 1,
+    "indexReady": true,
+    "state": "ok",
+    "generation": "000000000002",
+    "tantivyBytes": 12905331,
+    "sidecarBytes": 31784960,
+    "indexTotalBytes": 44690291,
+    "corpusBytes": 30610257,
+    "indexTotalRatio": 1.46,
+    "indexDirBytesAllGenerations": 44755660,
+    "authorityDirBytes": 45426337,
+    "objectsBytes": 30660257,
+    "note": "indexTotalBytes = index/<current>/tantivy + index/<current>/meta.db (same split as grain bench sidecarBytes/indexTotalBytes, §9.1); filesystem-measured, no estimation"
+  },
+  "queries": {
+    "stats": {
+      "count": 20,
+      "wallMinMs": 23.66,
+      "wallP50Ms": 28.86,
+      "wallMaxMs": 50.1,
+      "note": "CLI wall time per query (process spawn + IPC + search); §9.1 p95 is a daemon-internal measure, so these numbers are NOT comparable to it."
+    },
+    "results": [
+      {
+        "round": 1,
+        "query": "连接",
+        "exitCode": 0,
+        "totalHits": 27892,
+        "wallMs": 25.84
+      },
+      {
+        "round": 1,
+        "query": "数据库连接",
+        "exitCode": 0,
+        "totalHits": 10000,
+        "wallMs": 31.63
+      },
+      {
+        "round": 1,
+        "query": "缓存穿透",
+        "exitCode": 0,
+        "totalHits": 34696,
+        "wallMs": 36.09
+      },
+      {
+        "round": 1,
+        "query": "链路追踪",
+        "exitCode": 0,
+        "totalHits": 18277,
+        "wallMs": 31.52
+      },
+      {
+        "round": 1,
+        "query": "throughput",
+        "exitCode": 0,
+        "totalHits": 35188,
+        "wallMs": 28.35
+      },
+      {
+        "round": 1,
+        "query": "GetNamedSecurityInfo",
+        "exitCode": 0,
+        "totalHits": 7264,
+        "wallMs": 28.21
+      },
+      {
+        "round": 1,
+        "query": "kb_store",
+        "exitCode": 0,
+        "totalHits": 7210,
+        "wallMs": 30.15
+      },
+      {
+        "round": 1,
+        "query": "v1.2.3",
+        "exitCode": 0,
+        "totalHits": 7111,
+        "wallMs": 28.04
+      },
+      {
+        "round": 1,
+        "query": "GORM连接池",
+        "exitCode": 0,
+        "totalHits": 7229,
+        "wallMs": 27.71
+      },
+      {
+        "round": 1,
+        "query": "HTTP/2",
+        "exitCode": 0,
+        "totalHits": 7109,
+        "wallMs": 27.23
+      },
+      {
+        "round": 2,
+        "query": "连接",
+        "exitCode": 0,
+        "totalHits": 27892,
+        "wallMs": 50.1
+      },
+      {
+        "round": 2,
+        "query": "数据库连接",
+        "exitCode": 0,
+        "totalHits": 10000,
+        "wallMs": 33.72
+      },
+      {
+        "round": 2,
+        "query": "缓存穿透",
+        "exitCode": 0,
+        "totalHits": 34696,
+        "wallMs": 35.67
+      },
+      {
+        "round": 2,
+        "query": "链路追踪",
+        "exitCode": 0,
+        "totalHits": 18277,
+        "wallMs": 29.19
+      },
+      {
+        "round": 2,
+        "query": "throughput",
+        "exitCode": 0,
+        "totalHits": 35188,
+        "wallMs": 28.86
+      },
+      {
+        "round": 2,
+        "query": "GetNamedSecurityInfo",
+        "exitCode": 0,
+        "totalHits": 7264,
+        "wallMs": 24.75
+      },
+      {
+        "round": 2,
+        "query": "kb_store",
+        "exitCode": 0,
+        "totalHits": 7210,
+        "wallMs": 23.72
+      },
+      {
+        "round": 2,
+        "query": "v1.2.3",
+        "exitCode": 0,
+        "totalHits": 7111,
+        "wallMs": 24.46
+      },
+      {
+        "round": 2,
+        "query": "GORM连接池",
+        "exitCode": 0,
+        "totalHits": 7229,
+        "wallMs": 44.83
+      },
+      {
+        "round": 2,
+        "query": "HTTP/2",
+        "exitCode": 0,
+        "totalHits": 7109,
+        "wallMs": 23.66
+      }
+    ]
+  },
+  "steps": [
+    {
+      "name": "daemon start (existing indexed data dir)",
+      "command": "grain --data-dir <tmp> daemon start",
+      "elapsedMs": 4182,
+      "ok": true,
+      "output": "正在启动 daemon…\r\ndaemon 已就绪（http://127.0.0.1:56366/mcp）\r\npid: 19020\r\nport: 56366"
+    },
+    {
+      "name": "verify pre-built 50k index active (no adoption/rebuild this round)",
+      "command": "grain --data-dir <tmp> index status --json",
+      "elapsedMs": 75,
+      "ok": true,
+      "rows": 50000,
+      "unindexedCount": 0,
+      "segments": 1,
+      "indexReady": true,
+      "generation": null,
+      "note": "adoption + rebuild --accept-external were performed by the previous round (generatedAt=12/05/2026 11:06:18) and the CLI long call completed by itself with exit code 0 (no 300 s global read timeout in the fixed client); this round only measures steady state"
+    },
+    {
+      "name": "20 notes search queries",
+      "command": "grain --data-dir <tmp> notes search <q> --limit 20 --json",
+      "elapsedMs": 614,
+      "ok": true
+    },
+    {
+      "name": "daemon stop",
+      "command": "grain --data-dir <tmp> daemon stop",
+      "elapsedMs": 4090,
+      "ok": true,
+      "exitCode": 0,
+      "output": "正在停止 daemon…\r\ndaemon 已停止"
+    }
+  ],
+  "history": {
+    "note": "The previous full-flow run is preserved verbatim (including its failed status) in logs/rss-50k-windows.previous-run.json; its adoption facts are summarized below. Nothing in this file overrides that record.",
+    "previousRun": {
+      "status": "ok",
+      "generatedAt": "2026-12-05T11:06:18.8725531+08:00",
+      "binaryTimestamp": "2026-12-05T10:43:56.8572742+08:00",
+      "binaryBytes": 17464320,
+      "adoptionSteps": [
+        {
+          "name": "wait for startup reconcile (unindexedCount=docs)",
+          "command": "grain --data-dir <tmp> index status --json",
+          "elapsedMs": 10980,
+          "ok": true,
+          "unindexedCount": 50000
+        },
+        {
+          "name": "index rebuild --accept-external (background CLI + daemon-completion poll)",
+          "command": "grain --data-dir <tmp> index rebuild --accept-external",
+          "elapsedMs": 392106,
+          "ok": true,
+          "attempts": 1,
+          "cliExitCode": 0,
+          "cliWallMs": 392106,
+          "daemonCompletionMs": 392106,
+          "serverDurationMs": 391843,
+          "rows": 50000,
+          "acceptedCount": 50000,
+          "log": "logs/rebuild-accept-external-windows.log",
+          "note": "CLI IPC read timeout is fixed at 300 s (ipc_client DEFAULT_READ_TIMEOUT); adopting 50k unregistered files exceeds it, so the daemon-side completion is observed via index status and the CLI timeout is recorded instead of being hidden."
+        },
+        {
+          "name": "index ready after rebuild (rows=docs)",
+          "command": "grain --data-dir <tmp> index status --json",
+          "ok": true
+        }
+      ],
+      "steadyWorkingSetMb": 40.73,
+      "peakWorkingSetMb": 109.39,
+      "index": {
+        "rows": 50000,
+        "segments": 1,
+        "indexReady": true,
+        "state": "ok",
+        "generation": "000000000002",
+        "tantivyBytes": 12905331,
+        "sidecarBytes": 31784960,
+        "indexTotalBytes": 44690291,
+        "corpusBytes": 30610257,
+        "indexTotalRatio": 1.46,
+        "indexDirBytesAllGenerations": 44755660,
+        "authorityDirBytes": 49847201,
+        "objectsBytes": 30660257,
+        "note": "indexTotalBytes = index/<current>/tantivy + index/<current>/meta.db (same split as grain bench sidecarBytes/indexTotalBytes, §9.1); filesystem-measured, no estimation"
+      },
+      "backupFile": "logs/rss-50k-windows.previous-run.json",
+      "ipcTimeoutNote": "The previous round's rebuild --accept-external CLI completed by itself with exit code 0 after 392106 ms (the fixed client has no global read timeout); this round's measurement reuses that index."
+    }
+  },
+  "limitations": [
+    "Synthetic 50k corpus (uniform ~600 B notes, small vocabulary, no deletes/updates/tombstones, no 8 MiB bodies): absolute latency is optimistic vs. real notes (§9.4 caveat R10).",
+    "This is the measurement phase of a two-round run: the data dir was adopted/rebuilt by the previous round (whose CLI timed out at 300 s while the daemon completed in the background); adoption is not re-exercised here, and the previous record is preserved under history.previousRun.",
+    "Single measurement round on this platform (not a 3-run median); RSS can vary with allocator state and page-cache warmth.",
+    "PeakWorkingSet64 in this round excludes the in-process rebuild (no rebuild happened); the rebuild peak is only in history.previousRun.",
+    "The binary is a release build built on this host at the recorded timestamp; the harness/CLI is not a shipped artifact.",
+    "Query wall times include CLI process spawn + IPC and are not §9.1 daemon-internal p95."
+  ]
+}

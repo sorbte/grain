@@ -1,0 +1,4 @@
+long_path len=310 create_write=true
+rename_over_open_target ok=true err=None
+content_after_rename=Some([110, 101, 119])
+dir_open_fsync ok=false err=Some(Os { code: 5, kind: PermissionDenied, message: "拒绝访问。" })

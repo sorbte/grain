@@ -1,0 +1,12 @@
+[11:48:33] previous full-flow result backed up: /root/grain-rss-results/rss-50k-linux.json -> /root/grain-rss-results/rss-50k-linux-restart.json.previous.json
+[11:48:34] data dir: /root/grain-rss-50k
+[11:48:34] starting daemon on the existing indexed 50k corpus (no rebuild this round)...
+[11:48:34] daemon start exit=0 elapsed=204ms: 正在启动 daemon… daemon 已就绪（http://127.0.0.1:38959/mcp） pid: 146310 port: 38959 
+[11:48:34] daemon pid=146310 port=38959
+[11:48:34] index active (no rebuild): rows=50000 indexReady=True unindexed=0 segments=1 state=ok
+[11:48:39] RSS post-start steady: vmRssMedian≈87.22MB (3 samples)
+[11:48:39] running 20 notes search queries (2 x 10)...
+[11:48:39] queries: 20 runs, query wall total 137ms
+[11:48:43] RSS post-query steady: vmRssMedian≈94.78MB
+[11:48:43] daemon stop exit=0 processExited=1
+[11:48:45] copied to /mnt/e/M/Rust/grain/preflight/results/p0/bench/rss-50k-linux-restart.json

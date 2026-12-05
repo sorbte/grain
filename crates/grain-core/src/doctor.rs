@@ -1,0 +1,703 @@
+//! `doctor check [--deep] [--perf] [--fix-acl]` backend (`§7.1`).
+//! Read-only unless `--fix-acl`; never reports a degraded system as healthy.
+
+use std::collections::HashSet;
+use std::time::{Duration, Instant};
+
+use serde_json::json;
+
+use crate::authority::intent_state;
+use crate::engine::Engine;
+use crate::error::{GrainError, Result};
+use crate::index::BuiltWith;
+use crate::layout::now_rfc3339;
+use crate::platform;
+use crate::types::{DoctorIssue, DoctorReport, IndexHealthState};
+use crate::watch;
+
+/// `doctor` reports intent failures seen in `daemon.log` during this window.
+const INTENT_FAILURE_LOOKBACK: Duration = Duration::from_secs(7 * 24 * 60 * 60);
+/// Deep object-integrity sampling bound (deterministic stride sampling).
+const OBJECT_SAMPLE_MAX: usize = 64;
+/// Path lists included in issue details are capped so reports stay small.
+const DETAIL_SAMPLE_MAX: usize = 20;
+
+/// Repair hints must name commands that actually exist in the P0 CLI (`§7.1`).
+/// There is no `grain recovery` command: recovery runs inside daemon startup.
+const REPAIR_RESTART_HINT: &str = "重启 daemon（grain daemon restart，启动时自动执行 recovery）";
+const REPAIR_INDEX_REBUILD_HINT: &str = "执行 grain index rebuild";
+#[cfg(test)]
+const REPAIR_RESTART: &str = "grain daemon restart";
+#[cfg(test)]
+const REPAIR_INDEX_REBUILD: &str = "grain index rebuild";
+
+pub fn check(engine: &Engine, deep: bool, perf: bool, fix_acl: bool) -> Result<DoctorReport> {
+    let started = Instant::now();
+    let mut issues: Vec<DoctorIssue> = Vec::new();
+    let mut fixed: Vec<String> = Vec::new();
+    let mut timings: Vec<String> = Vec::new();
+
+    // --- Authority integrity -------------------------------------------------
+    if let Err(error) = engine.authority().integrity_check() {
+        issues.push(issue(
+            "authority_integrity",
+            format!("权威库完整性检查失败：{}", error.message),
+            json!({ "reason": error.reason() }),
+        ));
+    }
+
+    let files = match engine.authority().files() {
+        Ok(files) => Some(files),
+        Err(error) => {
+            issues.push(issue(
+                "authority_unreadable",
+                format!("权威库读取失败：{}", error.message),
+                json!({ "reason": error.reason() }),
+            ));
+            None
+        }
+    };
+
+    // --- Index health --------------------------------------------------------
+    let index_health_started = Instant::now();
+    let health = engine.index().health();
+    timings.push(format!(
+        "indexHealth={}ms",
+        index_health_started.elapsed().as_millis()
+    ));
+    match health.state {
+        IndexHealthState::Ok => {}
+        IndexHealthState::Pending => issues.push(issue(
+            "index_pending",
+            format!("索引未就绪（pending）：检索结果可能不完整；{REPAIR_INDEX_REBUILD_HINT}"),
+            json!({ "pendingCount": health.pending_count }),
+        )),
+        IndexHealthState::Degraded => issues.push(issue(
+            "index_degraded",
+            format!("索引处于降级状态：检索结果可能不完整；{REPAIR_INDEX_REBUILD_HINT}"),
+            json!({ "reason": health.reason }),
+        )),
+        IndexHealthState::Corrupt => issues.push(issue(
+            "index_corrupt",
+            format!("索引损坏：检索不可用；{REPAIR_INDEX_REBUILD_HINT} 从权威重建"),
+            json!({ "reason": health.reason }),
+        )),
+    }
+    if health.pending_count > 0 {
+        issues.push(issue(
+            "index_pending_docs",
+            format!(
+                "{} 条权威记录尚未补进索引；{REPAIR_RESTART_HINT} 或{REPAIR_INDEX_REBUILD_HINT}",
+                health.pending_count
+            ),
+            json!({
+                "count": health.pending_count,
+                "sample": health.pending.iter().take(DETAIL_SAMPLE_MAX).cloned().collect::<Vec<_>>(),
+            }),
+        ));
+    }
+    let built_with = BuiltWith::from_settings(engine.settings());
+    if health.built_with != built_with {
+        issues.push(issue(
+            "index_built_with_mismatch",
+            "分词/归一化设置与当前索引不一致，需重建索引后检索才一致",
+            json!({
+                "builtWith": {
+                    "nfkc": health.built_with.nfkc,
+                    "asciiIdentifierSplit": health.built_with.ascii_identifier_split,
+                },
+                "current": {
+                    "nfkc": built_with.nfkc,
+                    "asciiIdentifierSplit": built_with.ascii_identifier_split,
+                },
+            }),
+        ));
+    }
+
+    // --- Unindexed / unregistered working-tree files -------------------------
+    if let Some(files) = &files {
+        let registered: HashSet<&str> = files.iter().map(|record| record.path.as_str()).collect();
+        let scan_started = Instant::now();
+        match watch::scan_managed_files(engine.data_dir()) {
+            Ok(present) => {
+                timings.push(format!("treeScan={}ms", scan_started.elapsed().as_millis()));
+                let mut unindexed: Vec<String> = present
+                    .into_iter()
+                    .filter(|path| !registered.contains(path.as_str()))
+                    .collect();
+                unindexed.sort();
+                if !unindexed.is_empty() {
+                    issues.push(issue(
+                        "unindexed_files",
+                        format!(
+                            "{} 个未登记文件不会进入知识库/索引；确认后用 grain index rebuild --accept-external 收编或移走",
+                            unindexed.len()
+                        ),
+                        json!({
+                            "count": unindexed.len(),
+                            "sample": unindexed.iter().take(DETAIL_SAMPLE_MAX).cloned().collect::<Vec<_>>(),
+                        }),
+                    ));
+                }
+            }
+            Err(error) => issues.push(issue(
+                "working_tree_scan_incomplete",
+                "工作区扫描不完整，无法确认未登记文件",
+                json!({ "reason": watch::short_reason(&error) }),
+            )),
+        }
+    }
+
+    // --- Drift evidence ------------------------------------------------------
+    let drift_scan = watch::drift::scan_evidence(engine.data_dir());
+    if !drift_scan.complete {
+        issues.push(issue(
+            "drift_scan_incomplete",
+            "漂移留证目录扫描不完整；保留策略已跳过删除，请人工检查 .grain/drift",
+            json!({ "batches": drift_scan.items.len() }),
+        ));
+    }
+    match watch::drift::pending_restores(engine.authority()) {
+        Ok(pending) if !pending.is_empty() => issues.push(issue(
+            "drift_restore_pending",
+            format!(
+                "{} 个漂移还原失败仍在重试；确认目标文件未被占用后{REPAIR_RESTART_HINT}",
+                pending.len()
+            ),
+            json!({
+                "count": pending.len(),
+                "sample": pending.iter().take(DETAIL_SAMPLE_MAX).map(|item| json!({
+                    "path": item.path,
+                    "reason": item.reason,
+                })).collect::<Vec<_>>(),
+            }),
+        )),
+        Ok(_) => {}
+        Err(error) => issues.push(issue(
+            "drift_meta_corrupt",
+            "漂移待还原记录损坏，恢复流程无法重试该现场",
+            json!({ "reason": watch::short_reason(&error) }),
+        )),
+    }
+
+    // --- Trash ---------------------------------------------------------------
+    match trash_stats(engine) {
+        Ok((count, bytes)) => {
+            let max_bytes = engine.settings().trash_max_bytes();
+            if max_bytes != 0 && bytes > max_bytes {
+                issues.push(issue(
+                    "trash_over_limit",
+                    format!(
+                        "回收站占用 {} 字节超过 trash.maxBytes={} 字节；运行 grain trash purge",
+                        bytes, max_bytes
+                    ),
+                    json!({ "entries": count, "bytes": bytes, "maxBytes": max_bytes }),
+                ));
+            }
+        }
+        Err(error) => issues.push(issue(
+            "trash_unreadable",
+            format!("回收站记录读取失败：{}", error.message),
+            json!({ "reason": error.reason() }),
+        )),
+    }
+
+    // --- Intents -------------------------------------------------------------
+    match engine.authority().intents() {
+        Ok(intents) => {
+            let unfinished: Vec<_> = intents
+                .iter()
+                .filter(|intent| intent.state != intent_state::FAILED)
+                .collect();
+            if !unfinished.is_empty() {
+                issues.push(issue(
+                    "unfinished_intents",
+                    format!(
+                        "{} 个未完成事务（intent）未收敛；{REPAIR_RESTART_HINT} 并查看 daemon.log",
+                        unfinished.len()
+                    ),
+                    json!({
+                        "count": unfinished.len(),
+                        "sample": unfinished.iter().take(DETAIL_SAMPLE_MAX).map(|intent| json!({
+                            "kind": intent.kind,
+                            "path": intent.path,
+                            "state": intent.state,
+                        })).collect::<Vec<_>>(),
+                    }),
+                ));
+            }
+            let failed: Vec<_> = intents
+                .iter()
+                .filter(|intent| intent.state == intent_state::FAILED)
+                .collect();
+            if !failed.is_empty() {
+                issues.push(issue(
+                    "stale_failed_intents",
+                    format!(
+                        "{} 个 failed 事务未被清理（应在写日志后清理）",
+                        failed.len()
+                    ),
+                    json!({
+                        "count": failed.len(),
+                        "sample": failed.iter().take(DETAIL_SAMPLE_MAX).map(|intent| json!({
+                            "kind": intent.kind,
+                            "path": intent.path,
+                            "reason": intent.reason,
+                        })).collect::<Vec<_>>(),
+                    }),
+                ));
+            }
+        }
+        Err(error) => issues.push(issue(
+            "authority_intents_unreadable",
+            format!("事务表读取失败：{}", error.message),
+            json!({ "reason": error.reason() }),
+        )),
+    }
+
+    let failures = watch::recent_intent_failures(engine, INTENT_FAILURE_LOOKBACK);
+    if !failures.is_empty() {
+        issues.push(issue(
+            "recent_intent_failures",
+            format!(
+                "最近 {} 天有 {} 条事务失败记录；按 daemon.log 的 reason 修复后{REPAIR_RESTART_HINT}",
+                INTENT_FAILURE_LOOKBACK.as_secs() / 86_400,
+                failures.len()
+            ),
+            json!({
+                "count": failures.len(),
+                "sample": failures.iter().take(DETAIL_SAMPLE_MAX).map(|failure| json!({
+                    "kind": failure.kind,
+                    "path": failure.path,
+                    "reason": failure.reason,
+                    "ts": failure.ts,
+                })).collect::<Vec<_>>(),
+            }),
+        ));
+    }
+
+    // --- Reported degraded state --------------------------------------------
+    if engine.is_degraded() {
+        issues.push(issue(
+            "degraded",
+            format!(
+                "daemon 处于降级状态；按上述问题修复后{REPAIR_RESTART_HINT}，索引类问题{REPAIR_INDEX_REBUILD_HINT}"
+            ),
+            json!({ "reasons": engine.degraded_reasons() }),
+        ));
+    }
+
+    // --- Permissions / ACL ---------------------------------------------------
+    let directories = private_directories(engine);
+    if fix_acl {
+        for directory in &directories {
+            if !directory.exists() {
+                continue;
+            }
+            // `ensure_private_dir` is the documented repair path: it sets the
+            // directory ACE without the Windows inherit-only trap that `icacls
+            // /T` produces (lead's platform change).
+            match platform::ensure_private_dir(directory) {
+                Ok(()) => fixed.push(directory.display().to_string()),
+                Err(error) => issues.push(issue(
+                    "acl_fix_failed",
+                    format!("收紧 ACL 失败：{}", directory.display()),
+                    json!({ "path": directory.display().to_string(), "reason": watch::short_reason(&error) }),
+                )),
+            }
+        }
+        // Sensitive files shared with the daemon: `daemon.lock` is excluded from
+        // private-dir scanning, so handle the three documented ones explicitly.
+        let sensitive_files = [
+            engine.data_dir().token_path(),
+            engine.data_dir().daemon_lock_path(),
+            engine.data_dir().settings_path(),
+        ];
+        for path in &sensitive_files {
+            if !path.is_file() {
+                continue;
+            }
+            match platform::set_private_perms(path, false) {
+                Ok(()) => fixed.push(path.display().to_string()),
+                Err(error) => issues.push(issue(
+                    "acl_fix_failed",
+                    format!("收紧文件权限失败：{}", path.display()),
+                    json!({ "path": path.display().to_string(), "reason": watch::short_reason(&error) }),
+                )),
+            }
+        }
+    }
+    for directory in &directories {
+        if !directory.exists() {
+            continue;
+        }
+        if let Err(error) = platform::verify_private(directory, true) {
+            issues.push(issue(
+                "acl_not_private",
+                format!(
+                    "目录权限不是仅当前用户可访问：{}（可用 doctor --fix-acl）",
+                    directory.display()
+                ),
+                json!({
+                    "path": directory.display().to_string(),
+                    "reason": watch::short_reason(&error),
+                }),
+            ));
+        }
+    }
+
+    // --- Deep object sampling ------------------------------------------------
+    if deep {
+        let sample_started = Instant::now();
+        match sample_object_integrity(engine) {
+            Ok((checked, mismatches)) => {
+                timings.push(format!(
+                    "objectSample={}ms",
+                    sample_started.elapsed().as_millis()
+                ));
+                if !mismatches.is_empty() {
+                    issues.push(issue(
+                        "object_integrity",
+                        format!(
+                            "对象抽样校验失败：{} / {} 个对象缺失或哈希不符；读取会返回 E_IO，需从备份/回收站恢复或重建",
+                            mismatches.len(),
+                            checked + mismatches.len()
+                        ),
+                        json!({
+                            "checked": checked,
+                            "mismatched": mismatches.len(),
+                            "sample": mismatches.iter().take(DETAIL_SAMPLE_MAX).cloned().collect::<Vec<_>>(),
+                        }),
+                    ));
+                }
+            }
+            Err(error) => issues.push(issue(
+                "object_sample_failed",
+                format!("对象抽样校验无法完成：{}", error.message),
+                json!({ "reason": error.reason() }),
+            )),
+        }
+    }
+
+    // --- Report --------------------------------------------------------------
+    let duration_ms = started.elapsed().as_millis() as u64;
+    let mut summary = if issues.is_empty() {
+        "健康：权威库、索引、漂移留证、回收站与权限检查均通过".to_string()
+    } else {
+        let codes: Vec<&str> = issues.iter().map(|issue| issue.code.as_str()).collect();
+        format!("发现 {} 个问题：{}", issues.len(), codes.join(", "))
+    };
+    if perf {
+        summary.push_str(&format!(
+            "（perf: total={duration_ms}ms, {}）",
+            timings.join(", ")
+        ));
+    }
+    Ok(DoctorReport {
+        ok: issues.is_empty(),
+        issues,
+        checked_at: now_rfc3339(),
+        duration_ms,
+        summary,
+        fixed: if fix_acl { Some(fixed) } else { None },
+    })
+}
+
+fn issue(code: &str, message: impl Into<String>, details: serde_json::Value) -> DoctorIssue {
+    DoctorIssue {
+        code: code.to_string(),
+        message: message.into(),
+        details: Some(details),
+    }
+}
+
+fn private_directories(engine: &Engine) -> Vec<std::path::PathBuf> {
+    let data_dir = engine.data_dir();
+    vec![
+        data_dir.grain_dir(),
+        data_dir.authority_dir(),
+        data_dir.objects_dir(),
+        data_dir.index_dir(),
+        data_dir.drift_dir(),
+        data_dir.shares_dir(),
+        data_dir.backup_dir(),
+    ]
+}
+
+fn trash_stats(engine: &Engine) -> Result<(usize, u64)> {
+    let mut offset = 0usize;
+    let mut bytes = 0u64;
+    let mut count = 0usize;
+    let mut total = 0usize;
+    for _ in 0..100 {
+        let (rows, page_total) = engine.authority().list_trash(1000, offset)?;
+        total = page_total;
+        offset += rows.len();
+        count += rows.len();
+        bytes = rows
+            .iter()
+            .fold(bytes, |acc, row| acc.saturating_add(row.size));
+        if rows.is_empty() || offset >= total {
+            break;
+        }
+    }
+    Ok((total.max(count), bytes))
+}
+
+/// Sample object hashes for `files` and `trash` rows (deterministic stride).
+fn sample_object_integrity(engine: &Engine) -> Result<(usize, Vec<String>)> {
+    let files = engine.authority().files()?;
+    let mut trash = Vec::new();
+    let mut offset = 0usize;
+    for _ in 0..100 {
+        let (rows, total) = engine.authority().list_trash(1000, offset)?;
+        offset += rows.len();
+        trash.extend(rows);
+        if offset >= total {
+            break;
+        }
+    }
+
+    let mut checked = 0usize;
+    let mut mismatches = Vec::new();
+    for index in sample_indices(files.len(), OBJECT_SAMPLE_MAX / 2) {
+        let record = &files[index];
+        match engine.objects().get(&record.sha256) {
+            Ok(_) => checked += 1,
+            Err(_) => mismatches.push(format!("files:{}", record.path)),
+        }
+    }
+    for index in sample_indices(trash.len(), OBJECT_SAMPLE_MAX / 2) {
+        let record = &trash[index];
+        match engine.objects().get(&record.sha256) {
+            Ok(_) => checked += 1,
+            Err(_) => mismatches.push(format!("trash:{}", record.path)),
+        }
+    }
+    Ok((checked, mismatches))
+}
+
+fn sample_indices(length: usize, max: usize) -> Vec<usize> {
+    if length == 0 || max == 0 {
+        return Vec::new();
+    }
+    if length <= max {
+        return (0..length).collect();
+    }
+    (0..max).map(|index| index * length / max).collect()
+}
+
+/// Helper kept for future callers that need the stable ACL failure code.
+#[allow(dead_code)]
+pub(crate) fn acl_error(message: impl Into<String>) -> GrainError {
+    GrainError::io_reason("permissions_not_private", message)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::authority::{intent_kind, intent_source, intent_state, FileRecord, IntentRecord};
+    use crate::layout::DataDir;
+    use crate::types::Domain;
+    use tempfile::tempdir;
+
+    const NOTE_A: &str = "---\ntitle: A\nproject: grain\nkeywords:\n  - demo\ncreated: 2026-12-05\nupdated: 2026-12-05\n---\n\nbody a\n";
+
+    fn harness() -> (tempfile::TempDir, Engine) {
+        let dir = tempdir().unwrap();
+        let data = DataDir::resolve_with(Some(dir.path()), None, None).unwrap();
+        data.ensure_runtime().unwrap();
+        data.ensure_user_skeleton().unwrap();
+        let engine = Engine::open(data).unwrap();
+        crate::recovery::repair_index(&engine).expect("build empty index generation");
+        (dir, engine)
+    }
+
+    fn register_note(engine: &Engine, relative: &str, bytes: &[u8]) -> String {
+        let sha = engine.objects().put(bytes).unwrap();
+        engine
+            .authority()
+            .upsert_file(&FileRecord {
+                path: relative.to_string(),
+                domain: Domain::Notes,
+                sha256: sha.clone(),
+                size: bytes.len() as u64,
+                written_by: "ai".to_string(),
+                written_at: crate::layout::now_rfc3339(),
+            })
+            .unwrap();
+        let path = engine.data_dir().absolute(relative);
+        if let Some(parent) = path.parent() {
+            std::fs::create_dir_all(parent).unwrap();
+        }
+        std::fs::write(path, bytes).unwrap();
+        sha
+    }
+
+    fn codes(report: &DoctorReport) -> Vec<&str> {
+        report
+            .issues
+            .iter()
+            .map(|issue| issue.code.as_str())
+            .collect()
+    }
+
+    #[test]
+    fn healthy_vault_reports_ok_and_is_read_only() {
+        let (_dir, engine) = harness();
+        register_note(&engine, "notes/grain/a.md", NOTE_A.as_bytes());
+        engine.run_recovery().unwrap();
+        let report = engine.doctor_check(false, false, false).unwrap();
+        assert!(report.ok, "unexpected issues: {:?}", report.issues);
+        assert!(report.issues.is_empty());
+        assert!(report.fixed.is_none());
+        assert!(!report.checked_at.is_empty());
+    }
+
+    #[test]
+    fn unfinished_intents_and_recent_failures_are_reported() {
+        let (_dir, engine) = harness();
+        let now = crate::layout::now_rfc3339();
+        engine
+            .authority()
+            .insert_intent(&IntentRecord {
+                id: "diag-1".to_string(),
+                kind: intent_kind::WRITE.to_string(),
+                source: intent_source::OBJECT.to_string(),
+                path: "notes/grain/a.md".to_string(),
+                target_path: None,
+                new_sha256: Some("00".repeat(32)),
+                old_sha256: None,
+                written_by: "ai".to_string(),
+                state: intent_state::PREPARED.to_string(),
+                reason: None,
+                created_at: now.clone(),
+                updated_at: now,
+            })
+            .unwrap();
+        crate::watch::log_event(
+            &engine,
+            "intent.failed",
+            serde_json::json!({
+                "kind": "write",
+                "path": "notes/grain/b.md",
+                "reason": "sharing_violation",
+            }),
+        );
+
+        let report = engine.doctor_check(false, false, false).unwrap();
+        assert!(!report.ok);
+        let codes = codes(&report);
+        assert!(codes.contains(&"unfinished_intents"), "codes: {codes:?}");
+        assert!(
+            codes.contains(&"recent_intent_failures"),
+            "codes: {codes:?}"
+        );
+        assert!(report.summary.contains("问题"));
+    }
+
+    #[test]
+    fn deep_check_reports_corrupt_objects() {
+        let (_dir, engine) = harness();
+        let sha = register_note(&engine, "notes/grain/a.md", NOTE_A.as_bytes());
+        std::fs::remove_file(engine.objects().root().join(&sha[..2]).join(&sha)).unwrap();
+
+        let report = engine.doctor_check(true, false, false).unwrap();
+        assert!(!report.ok);
+        let codes = codes(&report);
+        assert!(codes.contains(&"object_integrity"), "codes: {codes:?}");
+        let issue = report
+            .issues
+            .iter()
+            .find(|issue| issue.code == "object_integrity")
+            .unwrap();
+        // The report must never leak object bytes/content.
+        assert!(!issue.message.contains("body a"));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn fix_acl_repairs_loose_directory_permissions() {
+        use std::os::unix::fs::PermissionsExt;
+        let (_dir, engine) = harness();
+        let grain = engine.data_dir().grain_dir();
+        std::fs::set_permissions(&grain, std::fs::Permissions::from_mode(0o777)).unwrap();
+        let before = engine.doctor_check(false, false, false).unwrap();
+        assert!(codes(&before).contains(&"acl_not_private"));
+
+        let fixed = engine.doctor_check(false, false, true).unwrap();
+        assert!(fixed.fixed.as_ref().is_some_and(|paths| !paths.is_empty()));
+        assert!(!codes(&fixed).contains(&"acl_not_private"));
+    }
+
+    #[test]
+    fn doctor_repair_hints_name_executable_commands() {
+        // WARNING: earlier hints told operators to run `recovery`, a command the
+        // P0 CLI does not have. Every hint must name a real command (`§7.1`).
+        let (_dir, engine) = harness();
+        let now = crate::layout::now_rfc3339();
+        engine
+            .authority()
+            .insert_intent(&IntentRecord {
+                id: "hint-1".to_string(),
+                kind: intent_kind::WRITE.to_string(),
+                source: intent_source::OBJECT.to_string(),
+                path: "notes/grain/hint.md".to_string(),
+                target_path: None,
+                new_sha256: Some("00".repeat(32)),
+                old_sha256: None,
+                written_by: "ai".to_string(),
+                state: intent_state::PREPARED.to_string(),
+                reason: None,
+                created_at: now.clone(),
+                updated_at: now,
+            })
+            .unwrap();
+        let sha = engine.objects().put(NOTE_A.as_bytes()).unwrap();
+        crate::watch::drift::record_pending_restore(
+            engine.authority(),
+            "notes/grain/pending.md",
+            &sha,
+            None,
+            "sharing_violation",
+        )
+        .unwrap();
+        engine.mark_degraded("drift_restore_failed:notes/grain/pending.md");
+        engine.set_lifecycle(crate::types::HealthState::Degraded);
+
+        // Drive the index into a pending state so the rebuild hint is exercised.
+        let mut health = engine.index().health();
+        health.state = IndexHealthState::Pending;
+        health.reason = Some("test_pending".to_string());
+        engine.index().save_health(&health).unwrap();
+
+        let report = engine.doctor_check(false, false, false).unwrap();
+        let message = |code: &str| {
+            report
+                .issues
+                .iter()
+                .find(|issue| issue.code == code)
+                .map(|issue| issue.message.as_str())
+                .unwrap_or_else(|| panic!("missing issue {code}: {:?}", codes(&report)))
+        };
+
+        assert!(message("unfinished_intents").contains(REPAIR_RESTART));
+        assert!(message("drift_restore_pending").contains(REPAIR_RESTART));
+        assert!(message("degraded").contains(REPAIR_RESTART));
+        assert!(message("degraded").contains(REPAIR_INDEX_REBUILD));
+        assert!(message("index_pending").contains(REPAIR_INDEX_REBUILD));
+
+        for issue in &report.issues {
+            assert!(
+                !issue.message.contains("grain recovery"),
+                "hint names a non-existent command: {}",
+                issue.message
+            );
+            assert!(
+                !issue.message.contains("运行 recovery"),
+                "hint names a non-existent command: {}",
+                issue.message
+            );
+        }
+    }
+}

@@ -1,0 +1,14 @@
+{
+  "platform": "linux-wsl2",
+  "binary": "/root/grain-bench/target/release/grain",
+  "binaryBytes": 18390008,
+  "binaryMtime": 1796436882428978087,
+  "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+  "cargo": "cargo 1.100.1 (3acc79c0c 2026-11-05)",
+  "cpu": "11th Gen Intel(R) Core(TM) i7-11700 @ 2.50GHz",
+  "logicalCpus": 4,
+  "kernel": "5.15.167.4-microsoft-standard-WSL2",
+  "filesystem": "ext4 (TMPDIR=$TMPDIR, repo/data on /root)",
+  "startedAt": "2026-12-05T10:26:38.919833+08:00",
+  "notes": "release profile; separate process per rep; synthetic deterministic corpus; TMPDIR forced to ext4 (never /mnt/*)"
+}

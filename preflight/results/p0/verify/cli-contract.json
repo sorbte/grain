@@ -1,0 +1,438 @@
+{
+  "spec": "openspec/changes/p0-foundation/specs/cli-contract/spec.md（6 条 ADDED Requirement、12 个 Scenario）",
+  "capability": "cli-contract",
+  "change": "p0-foundation",
+  "verified_at": "2026-12-05T12:06:00+08:00",
+  "platform": "Windows 11 x64（MSYS2 UCRT64，rustc 1.100.1-x86_64-pc-windows-gnu）；Linux x64 未运行",
+  "verdict": "PASS_WITH_WARNINGS",
+  "summary": "CLI 契约 6 条 Requirement、12 个 Scenario 全部有实现映射与可运行证据：命令树/全局 --data-dir/分层 help/顶层 --version/未知命令退 2、--json 只读命令注册、stdout/stderr 纪律、0/1/2/3 退出码、E_* 与零命中 reason、notes list/get/search 与 MCP 同源语义、index/daemon/mcp/doctor/settings/drift/trash/disk/skill/bench 覆盖、daemon 后台派生+等待就绪+status 未运行退 0+logs/set-port、非 ASCII 路径、bench 临时目录隔离均通过真实命令或真实 daemon e2e 验证；无 CRITICAL。存在 5 条 WARNING：最终快照（12:06）在并发构建/daemon 高负载下 ignored e2e 2/4 失败，暴露 daemon restart 的停-起竞态（E_LOCKED）与端口冲突启动失败诊断依赖日志时间窗两个稳定性/可操作性弱点；另有 7.9/7.4/7.7 的测试证据缺口。验证期间仓库被 lead 持续并发编辑（11:24–12:02，grain-core/grain-server/grain-cli/e2e 均变动）：11:20 观察到的 §4.6『data 目录不存在时 daemon start 创建 .grain』分歧已于 11:39 修复并经 11:56 手工探针确认（缺数据根目录时读命令/daemon 启动自动创建根目录）；bench --tolerance 默认值分母错误（0.20 vs 1.20 倍率）已于 11:34 修复并经 11:56 手工探针确认。快照基线：grain-cli 源码在 9:42–11:46 间仅 lib.rs 有 bench 容差修正，本报告结论以 12:06 为止的最新可编译状态为准。",
+  "requirements": [
+    {
+      "id": "R1",
+      "name": "Global options, exit codes and errors（全局选项/退出码/错误）",
+      "status": "verified",
+      "implementation": [
+        "crates/grain-cli/src/lib.rs:41-42（--data-dir global=true，任意层级）",
+        "crates/grain-cli/src/lib.rs:49-72（命令树 notes/index/doctor/settings/daemon/mcp/drift/trash/disk/skill/bench）",
+        "crates/grain-cli/src/lib.rs:31-38（version 仅顶层；disable_help_subcommand）",
+        "crates/grain-cli/src/lib.rs:391-400（未知命令/选项：打印可用命令并 exit 2；help/version 走 clap 正常退出 0）",
+        "crates/grain-cli/src/output.rs:44-69（错误按 {code,message,data?} 输出，json_mode 时 stderr 一个 JSON；退出码映射）",
+        "crates/grain-core/src/error.rs:239-249（E_*→退出码：E_INVALID=2，其余=3；search 零命中=1）、:252-259（to_json 稳定形状）",
+        "crates/grain-cli/src/commands/mod.rs:79-121（execute→normalize_error→fail；未知/缺失 reason 不谎报知识库为空）",
+        "crates/grain-cli/src/human.rs:21-75（--json 只注册在只读命令，写命令带 --json 退 2）"
+      ],
+      "scenarios": [
+        {
+          "id": "R1S1",
+          "name": "Unknown command",
+          "status": "verified",
+          "evidence": "clap 未知命令/选项 exit 2 且 stderr 列『可用命令』：crates/grain-cli/src/lib.rs:391-400；测试 cli_contract.rs:128-138（解析层）与 :337-353（真实二进制，stdout 为空、stderr 含『可用命令』）通过；手工探针 `grain definitely-not-a-command` code=2 stdout 空 stderr 含可用命令。"
+        },
+        {
+          "id": "R1S2",
+          "name": "Search with no results",
+          "status": "verified",
+          "evidence": "crates/grain-cli/src/commands/mod.rs:284-287（空结果→search_zero_hit）+ output.rs:44-69（search 零命中 exit 1）；真实 daemon e2e：cli_contract.rs:546-573（exit 1、stdout 空、stderr JSON code=E_NOT_FOUND 且 data.context.reason ∈ 4 种）；手工探针同样得到 code=1、reason=no_results、message=『知识库没有相关内容』。"
+        }
+      ],
+      "tests": [
+        "crates/grain-cli/tests/cli_contract.rs:84-268（version/help/unknown/--json 写命令拒绝/global --data-dir/过滤解析/非 ASCII 参数）",
+        "crates/grain-cli/tests/cli_contract.rs:324-437（真实二进制：version、unknown、未知选项、写命令 --json、skill、E_INVALID、非 ASCII/长路径参数）",
+        "crates/grain-cli/src/output.rs:77-110（退出码映射/错误 JSON 形状）",
+        "cargo test -p grain-cli：34 unit + 16 integration 全通过（4 ignored），见 tests_run"
+      ],
+      "gaps": [
+        "『错误与日志不含密钥/明文/正文』无专门负向测试（仅代码审查 + daemon.log 中 bearer 被 `<redacted>` 的手工证据；mcp info 不含 token 有测试覆盖）。",
+        "OpenSpec spec 第 10 行写『documented 0/1/2/3/4』，而 docs/architecture.md §7.6 只定义 0/1/2/3；实现为 0/1/2/3（无 4），属 spec 文字与事实源不一致（见 suggestions）。"
+      ]
+    },
+    {
+      "id": "R2",
+      "name": "Notes read commands（notes list/get/search）",
+      "status": "verified",
+      "implementation": [
+        "crates/grain-cli/src/commands/mod.rs:219-311（list/get/search；get 前 layout::normalize_relative）",
+        "crates/grain-cli/src/commands/mod.rs:182-208（只读命令经 IPC，未运行则自动拉 daemon；不创建 notes/secrets）",
+        "crates/grain-cli/src/human.rs:150-163（get 人类输出=frontmatter+body，共享 §5.2 序列化器）、:124-133（零命中 reason 由 indexStale/substringScan 推导）",
+        "crates/grain-core/src/engine/read.rs:20-58（get/list/search 唯一读入口，CLI 与 MCP 共用）",
+        "crates/grain-core/src/search/mod.rs:689-815（检索主路径+兜底+诚实 reason）、:875-945（list 索引路径、path 升序、project 精确/tags any-match）、:947+（索引不可用回退权威对象）",
+        "crates/grain-core/src/engine/read.rs:225-235（limit 越界 E_INVALID，默认 100/上限 1000）"
+      ],
+      "scenarios": [
+        {
+          "id": "R2S1",
+          "name": "List with filters",
+          "status": "verified",
+          "evidence": "手工真实 daemon 探针（.buildtmp/verify-cli-manual3.ps1）：2 篇不同 project/tags 笔记，`notes list --json` total=2 且按 path 升序、返回 total/limit/offset/indexStale；`--project grain --tags rust,go`（多 tag 任一命中）total=1；`--limit 1 --offset 1` 分页返回第 2 条且 metadata 正确；`tags=go&project=grain` total=0。引擎侧 tests：crates/grain-core/src/engine/read.rs:339-361（排序/分页）、:933+（project 精确/tags any-match）通过。"
+        },
+        {
+          "id": "R2S2",
+          "name": "Get a note",
+          "status": "verified",
+          "evidence": "手工真实 daemon 探针：经 MCP kb_store 写入含中文标题/正文的笔记后，`grain notes get <path>` exit 0、stdout 为完整 Markdown（frontmatter+body，与权威文件内容一致，仅补 1 个行尾换行）、`--json` 返回 {path,title,project,tags,keywords,created,updated,body} 且 body 与写入完全一致；`notes get` 不存在路径 exit 3 E_NOT_FOUND（真实 daemon e2e cli_contract.rs:530-544）。"
+        }
+      ],
+      "tests": [
+        "crates/grain-cli/tests/cli_contract.rs:192-253（过滤/分页参数解析）、:255-268（非 ASCII 路径解析）",
+        "crates/grain-cli/tests/cli_contract.rs:507-714（真实 daemon：list JSON 形状、get 缺失 E_NOT_FOUND/exit3、search 零命中 exit1+reason）",
+        "cargo test -p grain-core --lib engine::read：19 passed（含 list_from_index_sorts_and_pages、search_zero_hit_reasons_are_honest、search_and_list_apply_project_exact_and_tags_any_filters、out_of_range_limits_are_rejected_with_e_invalid）",
+        "手工 CLI↔MCP 同语义对比：kb_list 与 notes list 返回路径序列一致；kb_search(缓存) 与 notes search(缓存) 命中路径一致"
+      ],
+      "gaps": [
+        "『与 MCP 同语义』由两侧共用 grain-core::engine::read（read.rs:20-58）保证，并有手工跨面一致性证据，但仓库内没有自动化的 CLI↔MCP 结果一致性测试（见 suggestions）。"
+      ]
+    },
+    {
+      "id": "R3",
+      "name": "Index and daemon management commands",
+      "status": "verified-with-gaps",
+      "implementation": [
+        "crates/grain-cli/src/lib.rs:116-133（index status/rebuild --accept-external）、:176-202（daemon start/ensure/status/stop/restart/logs/set-port）",
+        "crates/grain-cli/src/commands/mod.rs:317-352（index status JSON/人类输出；rebuild 前 stderr 提示、E_CONFLICT 明细由 output.rs:52-66 打印路径）",
+        "crates/grain-cli/src/commands/daemon.rs:72-166（start/ensure/restart/后台派生/wait_ready/可操作失败信息+日志尾）、:169-267（DETACHED_PROCESS|CREATE_NEW_PROCESS_GROUP / setsid、stdio 重定向、data 根目录创建）、:379-434（status 读 daemon.json+/health，未运行退 0）、:437-468（stop 幂等）、:470-622（logs 最近 200 行+轮转信息）、:623-651（set-port 校验/运行中 E_BUSY）",
+        "crates/grain-core/src/ipc_client.rs:426-459（等待 ready，超时带可操作提示）、:462-467（is_running）、:470-498（stop_daemon）"
+      ],
+      "scenarios": [
+        {
+          "id": "R3S1",
+          "name": "Rebuild with drift",
+          "status": "verified",
+          "evidence": "e2e_acceptance::index_rebuild_conflict_and_accept_external 通过（11:2x 运行 26.99s 批次内 2/2 pass）：外部改文件后未加 --accept-external 时 `index rebuild` exit 3、stdout 空、stderr 含 E_CONFLICT 与漂移路径、权威内容未被覆盖；--accept-external 后 exit 0 且 采用外部字节。真实 daemon e2e 亦验证 index status JSON（suggestedAction/rowCount）与 rebuild 成功输出（cli_contract.rs:575-584）。"
+        },
+        {
+          "id": "R3S2",
+          "name": "Daemon not running",
+          "status": "verified",
+          "evidence": "cli_contract.rs:786-799（真实二进制、无 daemon 的临时数据目录）exit 0 且 stdout 含『未运行』，独立运行通过；手工探针同样 code=0『daemon 未运行』；status 对不存在的 data 目录也退 0（手工）。"
+        }
+      ],
+      "tests": [
+        "cargo test -p grain-cli --test cli_contract -- --ignored --test-threads=1：4/4 通过 ×3 次（11:35 57.30s / 11:42 46.91s / 11:50 43.47s）；12:06 在并发构建高负载下 2/4 失败（见 warnings）",
+        "cargo test -p grain --test e2e_acceptance index_rebuild_conflict_and_accept_external windows_non_ascii_notes_and_doctor：2/2 通过（26.99s）",
+        "grain-core tests：engine/rebuild.rs 与 search/mod.rs 重建相关单测（未在本次必跑集合内，见 unverifiable）"
+      ],
+      "gaps": [
+        "『rebuild 流式、不阻塞读』无 CLI 层测试（无『重建进行中并发 notes list 仍可用』的 e2e）；实现经由 daemon writer 维护门，读路径独立，但未实测。",
+        "daemon restart 的停-起竞态在高负载下暴露（见 WARNING-1）。"
+      ]
+    },
+    {
+      "id": "R4",
+      "name": "MCP management commands（info/rotate-token/stdio）",
+      "status": "verified",
+      "implementation": [
+        "crates/grain-cli/src/lib.rs:204-220（McpSub::Info/RotateToken/Stdio；stdio 由二进制直接分发）",
+        "crates/grain-cli/src/commands/mod.rs:531-569（info JSON/人类字段；rotate-token 只经 IPC mcp.rotateToken，不直接改文件；stdio 不走 CLI 分发层）",
+        "crates/grain-cli/src/main.rs:11（Mode::StdioProxy → grain_server::stdio_proxy::run）",
+        "crates/grain-server/src/ipc.rs:514-522（mcp.rotateToken → token.rotate 原子写）、crates/grain-server/src/token.rs:94+（旧 token 立即失效）"
+      ],
+      "scenarios": [
+        {
+          "id": "R4S1",
+          "name": "Token rotation",
+          "status": "verified",
+          "evidence": "真实 daemon e2e：cli_contract.rs:620-628（rotate-token exit 0，随后 notes list 仍可访问）；手工探针用真实 HTTP：rotated 前旧 token 请求 /mcp 得到 400（鉴权通过、请求形状被拒），rotate 后旧 token → 401、新 token → 400（鉴权通过）；token 文件内容 64 hex 变化且 stdout 不回显新旧 token；icacls 显示 token 仅当前用户 (F) + 完整性标签。服务端测试 grain-server/src/e2e_tests.rs:834-847 断言轮换后旧 token 401。"
+        },
+        {
+          "id": "R4S2",
+          "name": "Info output",
+          "status": "verified",
+          "evidence": "真实 daemon e2e cli_contract.rs:594-618：`mcp info --json` 含 url/tokenPath/pid/host/protocolVersion/tools 六字段，url 端口正确，tools=8（P0 工具面），stdout 不含 token 值（读出 token 文件逐字比对）；手工探针一致。"
+        }
+      ],
+      "tests": [
+        "cargo test -p grain-cli --test cli_contract -- --ignored（mcp info/rotate-token 用例）×3 通过",
+        "cargo test -p grain --test e2e_acceptance stdio_proxy_mirrors_http_and_exits_zero：1/1 通过（9.12s，stdout 只有 NDJSON 协议帧、stdin EOF 退 0）",
+        "手工 raw HTTP rotate 前后旧/新 token 401/鉴权通过对比"
+      ],
+      "gaps": []
+    },
+    {
+      "id": "R5",
+      "name": "Doctor, settings and diagnostics",
+      "status": "verified-with-gaps",
+      "implementation": [
+        "crates/grain-cli/src/lib.rs:135-173（doctor check --deep/--perf/--fix-acl --json；settings get/set）、:222-290（drift/trash/disk 子命令）、:68-71（skill/bench）",
+        "crates/grain-cli/src/commands/mod.rs:357-404（doctor 报告 JSON/人类输出，发现退 3 仍输出报告 §7.7 例外）、:409-526（settings get 形状兼容 {values:{...}} 与单值、set 先本地 validate）、:574-713（drift/trash list/show/restore/purge）、:718-730（disk usage）、:125-128（skill 本地输出共享手册）",
+        "crates/grain-server/src/ipc.rs:556-573（doctor.check：fix_acl 走写者 DoctorFix，否则只读读路径）",
+        "crates/grain-core/src/doctor.rs:25+（只读除非 fix_acl；健康不得谎报）"
+      ],
+      "scenarios": [
+        {
+          "id": "R5S1",
+          "name": "Doctor finds nothing",
+          "status": "verified",
+          "evidence": "e2e_acceptance::windows_non_ascii_notes_and_doctor（11:2x 运行通过）：健康系统 `doctor check --json` exit 0、ok=true；grain-core doctor::tests::healthy_vault_reports_ok_and_is_read_only 通过（只读不修改数据）。"
+        },
+        {
+          "id": "R5S2",
+          "name": "Doctor finds an issue",
+          "status": "verified",
+          "evidence": "同一 e2e_acceptance 用例：写入未登记工作树文件后 `doctor check --json` exit 3、stdout 仍输出报告 ok=false 且 issues 非空（§7.7 例外）；人类模式输出含修复提示（human.rs:136-144 suggestedAction）。"
+        }
+      ],
+      "tests": [
+        "cargo test -p grain --test e2e_acceptance windows_non_ascii_notes_and_doctor：通过（含 doctor 健康=0/发现=3/--fix-acl 0或3 不 panic）",
+        "cargo test -p grain-core --lib doctor：3 passed（healthy_vault_reports_ok_and_is_read_only、deep_check_reports_corrupt_objects、unfinished_intents_and_recent_failures_are_reported；fix_acl_repairs_loose_directory_permissions 为 #[cfg(unix)] 在 Windows 被过滤）",
+        "手工探针：settings get --json/{values}、单 key 返回值、set 往返、未知键保留；drift/trash list JSON 形状；disk usage dataDir/freeBytes；skill 逐字输出"
+      ],
+      "gaps": [
+        "--fix-acl 在 Windows 上的『真实修复』无测试（e2e 只断言退出 0/3 且不 panic；修复测试是 #[cfg(unix)]，Windows DACL 校验测试由 lead 在 11:5x 新增但不在本次必跑证据内）。",
+        "--deep/--perf 行为在 CLI 层只验证了参数可解析并透传（grain-core deep 测试通过了深检行为），没有进程级 CLI 用例。"
+      ]
+    },
+    {
+      "id": "R6",
+      "name": "Cross-platform CLI behavior",
+      "status": "verified-with-gaps",
+      "implementation": [
+        "crates/grain-core/src/layout.rs:22-61（--data-dir > GRAIN_HOME > 平台默认；/mnt 拒绝）、:249-276（绝对路径归一化/越界拒绝）、:283-305（相对路径拒绝绝对/.. /NUL）、:173-199（ensure_runtime 创建 .grain；11:39 修复后缺失数据根目录也会创建）",
+        "crates/grain-cli/src/commands/daemon.rs:169-190（CLI 侧创建 data 根目录后只建 .grain，不建 notes/secrets）",
+        "crates/grain-core/src/bench.rs:112-145（bench 仅用临时目录、结束删除）、:448-455（临时目录 = std::env::temp_dir()/grain-bench-<pid>-<nanos>）",
+        "crates/grain-core/src/platform/mod.rs（私有权限/ACL 错误以 E_IO+路径+操作输出，不 panic）"
+      ],
+      "scenarios": [
+        {
+          "id": "R6S1",
+          "name": "Non-ASCII path",
+          "status": "verified",
+          "evidence": "e2e_acceptance::windows_non_ascii_notes_and_doctor 通过：非 ASCII project/标题笔记经 MCP 写入后，`grain notes list --project 知识库 --json` 与 `grain notes get <非 ASCII 路径> --json` exit 0、UTF-8 往返一致；手工探针同样用『数据 dir』『缓存穿透与连接池.md』完成 list/get/search。"
+        },
+        {
+          "id": "R6S2",
+          "name": "Bench isolation",
+          "status": "verified",
+          "evidence": "手工探针（TEMP 指向 .buildtmp）：`grain bench --docs 100/200 --json` exit 0、stdout 为单一 schema v1 JSON、`--out` 写出报告文件、结束后 TEMP 下无 grain-bench-* 残留、未在用户数据目录产生任何文件；只读命令/bench 均未创建 notes/secrets 骨架（手工检查）。"
+        }
+      ],
+      "tests": [
+        "crates/grain-cli/tests/cli_contract.rs:408-437（非 ASCII/长 data-dir 参数不 panic——但见 WARNING-3 其构造被 daemon.port 0 短路）",
+        "cargo test -p grain --test e2e_acceptance windows_non_ascii_notes_and_doctor：通过（非 ASCII + doctor）",
+        "手工探针：data 目录不存在时读命令自动创建根目录（§4.6 修复验证）、bench 临时目录隔离、长路径 334/370 字符 → E_IO acl_apply 无 panic、路径 escapes ../ 与反斜杠越界退 2 E_INVALID"
+      ],
+      "gaps": [
+        ">260 字符 Windows 长路径：仅手工观察到 E_IO『设置 ACL 失败（icacls 退出码 Some(3)）』（无 panic、含路径但无『长路径』原因提示），无自动化测试，也未在开启 LongPathsEnabled 的受控条件下验证可运行性。",
+        "Linux 权限错误/UTF-8/AF_UNIX 行为本环境无法运行。"
+      ]
+    }
+  ],
+  "critical": [],
+  "warnings": [
+    {
+      "issue": "WARNING-1 daemon restart 的停-起竞态：高负载下 12:06 ignored e2e 报 `daemon restart failed: E_IO … E_LOCKED pid=27828`（旧进程日志显示『daemon 已退出』后 13s 才『daemon 进程结束』）。stop_impl 只等 /health 与 IPC 消失就返回，未等单实例锁释放/进程退出，restart 立刻派生新子进程即撞 E_LOCKED（exit 3）。要求 R3 虽只明文要求 start 等待就绪，但 7.5 的 restart 进程测试因此不稳定，用户侧 restart 可能间歇失败。",
+      "location": "crates/grain-cli/src/commands/daemon.rs:99-105（restart）、:437-468（stop_impl 等 is_running 而非锁释放）；crates/grain-core/src/ipc_client.rs:462-467（is_running 判据）、:470-498（stop_daemon）",
+      "recommendation": "stop_impl 返回前额外等待旧进程释放 daemon.lock（尝试获取锁成功即视为可重启）或等待 daemon.json pid=null+进程退出；restart/start 对 E_LOCKED 做短暂重试（如 5s 内每 100ms），并把『旧实例仍在退出』写成可操作提示。测试侧可在 restart 前轮询锁可用。"
+    },
+    {
+      "issue": "WARNING-2 端口冲突启动失败的『可操作错误』依赖日志时间窗：12:06 `e2e_daemon_port_conflict_reports_actionable_error` 失败——5s 预算内子进程只写了『daemon 启动中/单实例锁已取得』（高负载下取锁就花了 3s），绑定失败日志还没落盘，父进程超时后只能报『未能就绪/最后状态：未响应』，stderr 无端口/占用/无法监听字样，测试断言失败。等预算正常时该用例稳定通过（×3）。",
+      "location": "crates/grain-cli/src/commands/daemon.rs:128-160（start_and_wait/startup_failure_message）、crates/grain-core/src/ipc_client.rs:426-459（wait_until_ready 只轮询 health，不感知子进程已退出）",
+      "recommendation": "父进程在超时前探测子进程是否已退出（如记录子 pid / 观察 `.grain/daemon.stdio.log` 尾部出现的 E_IO/E_LOCKED 立即失败并附原因）；或让子进程在 bind 前 flush 关键日志；测试把 startTimeoutSeconds 提至 15–20s 以抵抗负载抖动。"
+    },
+    {
+      "issue": "WARNING-3 任务 7.9 的『非 ASCII/长路径测试』实际未覆盖路径处理：`process_non_ascii_and_long_data_dir_arguments_do_not_panic` 固定传 `settings set daemon.port 0`，命令在触碰 --data-dir 前就以 E_INVALID 退 2，非 ASCII 与 300 字符长路径两个断言都只验证了同一短路行为；真实长路径行为只有本次手工探针证据（E_IO acl_apply，无 panic），且该错误未提示长路径原因。",
+      "location": "crates/grain-cli/tests/cli_contract.rs:408-437（process_non_ascii_and_long_data_dir_arguments_do_not_panic）；crates/grain-core/src/platform/mod.rs:313-330（Windows ACL 失败消息）",
+      "recommendation": "改用不提前失败的参数（如 `settings get --data-dir <非ASCII/长路径>` 或 `daemon status`），断言路径解析/错误可操作性；为 >260 字符长路径单独加用例（若支持则成功、不支持则 E_IO 且提示『路径过长，请缩短数据目录或启用长路径』）。"
+    },
+    {
+      "issue": "WARNING-4 Windows 上 `doctor check --fix-acl` 的真实修复未被测试：e2e 仅断言退出 0/3 且无 panic；实际修复路径的测试 `fix_acl_repairs_loose_directory_permissions` 是 #[cfg(unix)]，Windows 上只有新加的 DACL 校验单测（不在本次必跑集合内），任务 7.7『验证健康/异常/ACL 修复测试』证据不完整。",
+      "location": "crates/grain-core/src/doctor.rs（fix_acl_repairs_loose_directory_permissions，cfg(unix)）；crates/grain/tests/e2e_acceptance.rs（windows_non_ascii_notes_and_doctor 仅冒烟）",
+      "recommendation": "在 Windows 上构造宽松 DACL（如给 Everyone F）后运行 `doctor check --fix-acl --json`，断言 exit 0、报告 ok=true/fixed 非空、复验 ACL 已收紧；失败路径断言 exit 3 且不 panic。"
+    },
+    {
+      "issue": "WARNING-5 『index rebuild 流式、不阻塞读』无 CLI 层证据：现有测试只覆盖 rebuild 成功与漂移 E_CONFLICT，没有『重建进行中并发 notes list/get/search 仍及时返回』的用例；实现依赖 daemon 的维护门写阻断+读用当前代际（crates/grain-core/src/engine/rebuild.rs 设计），但任务 7.4 的『流式、不阻塞读』验证缺真实证据。",
+      "location": "crates/grain-cli/src/commands/mod.rs:328-352（rebuild 仅同步等待 IPC）；crates/grain-cli/tests/cli_contract.rs（无并发读用例）",
+      "recommendation": "增加进程级 e2e：造 2k+ 笔记后后台启动 `index rebuild`，同时循环 `notes list/search --json` 断言在数百毫秒内返回且不报 E_BUSY；记录重建期间读延迟作为 7.4 证据。"
+    }
+  ],
+  "suggestions": [
+    {
+      "issue": "S-1 人类输出路径的 println! 在 stdout 管道提前关闭时会 panic（print_stdout 有保护，print_line/print_json 没有）：`grain notes list | head -1` 这类用法可能以 panic 退出 101。",
+      "location": "crates/grain-cli/src/output.rs:16-26（print_json/print_line 用 println!）、:31-36（print_stdout 已忽略写失败）",
+      "recommendation": "print_line/print_json 改用与 print_stdout 相同的『写失败即忽略并退出 0』逻辑（或统一走一个 write_stdout 助手），并加一条管道关闭的测试。"
+    },
+    {
+      "issue": "S-2 --json 模式下自动拉起 daemon 的进度提示（如『daemon 未运行，正在启动（首次启动/恢复可能需要一些时间）…』）与最终错误 JSON 混在同一 stderr 流，脚本无法直接把 stderr 当单一 JSON 解析；实测 `notes get missing --json` 在未启动 daemon 时 stderr 为『提示行 + JSON 对象』。",
+      "location": "crates/grain-cli/src/commands/mod.rs:182-198（connect 自动 stage 提示）、crates/grain-cli/src/output.rs:44-50（fail 写 JSON）",
+      "recommendation": "json_mode 下把自动启动进度改为写 stderr 但加固定前缀/或整体抑制（失败时仍以 JSON 错误为主），并文档化『--json 失败时 stderr 末尾是唯一 JSON 对象』；或在 e2e 中固定断言该混合行为不算契约。"
+    },
+    {
+      "issue": "S-3 `notes list`/`notes get` 的 JSON 在笔记没有 type 时会省略 `type` 键，与 docs/architecture.md §7.7 列出的 {…,type,…} 稳定形状有细微差异（MCP structuredContent 同样省略，两侧一致）。",
+      "location": "crates/grain-core/src/types.rs:34-46（NoteMeta）、:48-64（Note）的 skip_serializing_if",
+      "recommendation": "在 §7.7 注明可选字段缺省时省略，或改为始终输出 `type:null`，并在契约测试中断言。"
+    },
+    {
+      "issue": "S-4 §4.6 写后台子进程 stdout/stderr 重定向到 `.grain/daemon.log`，实现改用 `.grain/daemon.stdio.log`（代码注释说明为避免 Windows 上 CLI 长持有句柄阻塞 Logger 轮转；daemon logs 同时读两者）。文档与实现不一致但可观察行为（日志可查）满足。",
+      "location": "crates/grain-cli/src/commands/daemon.rs:8-14、:35、:169-196（stdio log）；docs/architecture.md §4.6(:263-273)",
+      "recommendation": "把该实现细化写回 docs/architecture.md §4.6（两条日志文件职责/轮转归属），避免后续实现者按文档改回造成轮转失败。"
+    },
+    {
+      "issue": "S-5 OpenSpec cli-contract spec 第 10 行写『documented 0/1/2/3/4』，但 docs/architecture.md §7.6（唯一设计事实源）只定义 0/1/2/3，实现也只用 0/1/2/3（4 无任何文档定义）。",
+      "location": "openspec/changes/p0-foundation/specs/cli-contract/spec.md:10；docs/architecture.md:1251-1258",
+      "recommendation": "把 spec 改为『0/1/2/3』，或在架构 §7.6 补充 4 的语义（当前建议前者，避免新增未使用退出码）。"
+    },
+    {
+      "issue": "S-6 `daemon set-port` 在数据根目录不存在时仍返回 E_IO『数据目录不存在』，而同一提交后 `daemon start`/只读命令已按 §4.6 自动创建数据根目录，两个 daemon 控制命令对缺失目录行为不一致。",
+      "location": "crates/grain-cli/src/commands/daemon.rs:623-651（set_port 内 root.is_dir 检查）",
+      "recommendation": "set-port 与 start 对齐：缺失时创建根目录（只建 .grain 写 settings.json）；或明确文档化『set-port 要求目录已存在』并给出与 start 一致的提示。"
+    },
+    {
+      "issue": "S-7 bench 临时目录创建失败时错误信息只有底层 OS 文案（如『错误 [E_IO]: 拒绝访问。 (os error 5)』），不带路径/操作，不如其他 E_IO 可操作；本次在受限 TEMP 环境复现。",
+      "location": "crates/grain-core/src/bench.rs:448-455（create_temp_dir 直接 `?` 转 GrainError::from(io)）",
+      "recommendation": "用 io_reason(\"bench_temp_dir\", format!(\"无法创建 bench 临时目录 {}：{error}\", path.display())) 包装，并在错误里说明可设置 TMP/TEMP 指向可写目录。"
+    },
+    {
+      "issue": "S-8 `daemon logs --follow`（crates/grain-cli/src/commands/daemon.rs:586-618）无任何测试；人类输出/轮转/截断分支未被验证。",
+      "location": "crates/grain-cli/src/commands/daemon.rs:470-493（logs）、:586-618（follow_logs）",
+      "recommendation": "加一个进程级测试：启动 daemon 后 `daemon logs --follow` 子进程，追加日志断言新行出现，关闭 stdin/kill 后退出码 0。"
+    },
+    {
+      "issue": "S-9 缺自动化 CLI↔MCP 同语义测试：CLI notes.list/get/search 与 MCP kb_list/kb_get/kb_search 共用 grain-core::engine::read，但仓库内没有同一个数据集上比对两侧输出（路径序列/零命中 reason/分页 total）的测试；本次仅手工比对。",
+      "location": "crates/grain-cli/tests/cli_contract.rs（无跨面用例）；crates/grain-core/src/engine/read.rs:20-58（共享入口）",
+      "recommendation": "在 e2e_acceptance 或 cli_contract 的 ignored 集合加一条：真实 daemon + 若干笔记，分别经 CLI 与 HTTP MCP 调用 list/search/get，断言 path 序列、total/limit/offset、零命中 reason 完全一致。"
+    }
+  ],
+  "tests_run": [
+    {
+      "command": "cargo test -p grain-cli",
+      "env": "PATH+=C:\\Users\\xian\\.cargo\\bin;E:\\msys64\\ucrt64\\bin; RUSTUP_TOOLCHAIN=1.100.1-x86_64-pc-windows-gnu; RUSTUP_AUTO_INSTALL=0; TEMP=TMP=E:\\M\\Rust\\grain\\.buildtmp; cwd=E:\\M\\Rust\\grain",
+      "result": "PASS — 34 unit passed; 16 integration passed, 4 ignored; 0 failed（11:35/11:42/11:50/12:06 四次快照一致；12:06 为最新：34 passed + 16 passed/4 ignored，finish 0.52s）",
+      "evidence": "unit：commands::tests::{every_cli_ipc_method_is_registered_by_the_daemon, known_search_reasons_pass_through, unknown_search_reason_never_claims_absence, invalid_write_inputs_exit_two_without_a_daemon, skill_is_printed_locally_without_a_daemon…}、human::tests::json_mode_only_for_documented_read_only_commands、output::tests::{exit_codes_follow_the_contract, error_json_shape_is_serialized_for_stderr}、daemon::tests::{background_command_uses_same_data_dir_and_foreground, startup_failure_message_includes_log_tail_and_hint, start_timeout_uses_settings_default…}、lib.rs bench_tolerance_defaults_to_120_multiplier；integration：cli_contract.rs 的解析/分发/真实二进制 process_* 用例全过（含 process_non_ascii_and_long_data_dir_arguments_do_not_panic）。"
+    },
+    {
+      "command": "cargo test -p grain-cli --test cli_contract -- --ignored --test-threads=1",
+      "env": "同上",
+      "result": "PASS ×3（11:35: 4 passed, 57.30s；11:42: 4 passed, 46.91s；11:50: 4 passed, 43.47s）；FAIL at 12:06（2 passed; 2 failed, 124.37s）——高负载并发构建（编译期 file lock 等待 1m38s）下：e2e_daemon_port_conflict_reports_actionable_error（stderr 未含端口冲突解释）与 e2e_read_commands_against_real_daemon（daemon restart 撞 E_LOCKED）失败，见 WARNING-1/2；按 lead 收尾指令未再重跑",
+      "evidence": "4 个真实 daemon e2e：read 命令 list/get/search/index/doctor/mcp info/rotate/settings/drift/trash/disk/ensure/logs/set-port/restart/stop；无 daemon 时 status 退 0；端口冲突退 3 可操作。失败快照日志 .buildtmp/verify-cli-final-latest.log:145-185。"
+    },
+    {
+      "command": "cargo test -p grain --test e2e_acceptance cli_contract -- --test-threads=1",
+      "env": "同上",
+      "result": "PASS 1/1 ×3（11:33 11.85s；11:43 11.68s；12:01 16.00s，此时 14 filtered——同期 lead 已扩充测试集）",
+      "evidence": "assert status=0、未知命令=2、notes get=3/E_NOT_FOUND、notes search 零命中=1/E_NOT_FOUND+reason∈4 种且 no_results 才含『知识库没有』、--json stdout 单对象、stderr 无泄漏。"
+    },
+    {
+      "command": "cargo test -p grain --test e2e_acceptance -- --test-threads=1 index_rebuild_conflict windows_non_ascii",
+      "env": "同上",
+      "result": "PASS — 2 passed; 0 failed; finished 26.99s",
+      "evidence": "index rebuild 漂移 E_CONFLICT（exit 3、stdout 空、stderr 含路径）+ --accept-external 采用外部字节；非 ASCII project/标题 list/get/search + doctor 健康=0/发现=3/--fix-acl 0或3 不 panic。"
+    },
+    {
+      "command": "cargo test -p grain --test e2e_acceptance stdio_proxy -- --test-threads=1",
+      "env": "同上",
+      "result": "PASS — 1 passed; 0 failed; finished 9.12s",
+      "evidence": "真实 `grain mcp stdio` 代理镜像 HTTP 工具面、stdout 只有 NDJSON 协议帧、stdin EOF 退 0。"
+    },
+    {
+      "command": "cargo test -p grain-core --lib doctor -- --test-threads=1",
+      "env": "同上",
+      "result": "PASS — 3 passed; 0 failed; finished 1.53s（fix_acl_repairs_loose_directory_permissions 为 cfg(unix) 不在 Windows 运行）",
+      "evidence": "doctor::tests::{healthy_vault_reports_ok_and_is_read_only, deep_check_reports_corrupt_objects, unfinished_intents_and_recent_failures_are_reported} 全过，支撑 R5 只读/深检/报告语义。"
+    },
+    {
+      "command": "cargo test -p grain-core --lib engine::read -- --test-threads=1",
+      "env": "同上",
+      "result": "PASS — 19 passed; 0 failed; finished 17.31s",
+      "evidence": "list 路径分页/排序、project 精确+tags any-match、权威回退+indexStale、零命中 reason 诚实性、limit 越界 E_INVALID、get round-trip、trash 分页等；是 CLI notes 命令的服务端语义证据。"
+    },
+    {
+      "command": "手工真实 daemon 探针（.buildtmp/verify-cli-manual.ps1、manual2.ps1、manual3.ps1、manual5.ps1、manual6.ps1、manual7.ps1；临时数据目录 + 空闲端口 settings，跑完 stop 且无残留 daemon）",
+      "env": "target/debug/grain.exe（12:0x 前最新构建），TEMP 按 bench/cargo 需要指向 .buildtmp",
+      "result": "PASS（除环境限制项外全部符合契约）",
+      "evidence": "①解析/退出码：--version 0、notes --version 2、未知命令 2+可用命令、notes list --help 全选项、写命令 --json 2、../etc/passwd 与反斜杠越界 2/E_INVALID、notes search 空查询 2/E_INVALID、limit 0/2000 2/E_INVALID(field=limit)、daemon set-port 0/70000 2；②JSON/形状：index status 14 字段、notes list/get/search、mcp info(6 字段, 无 token)、settings {values}/单值、doctor、drift/trash list、disk usage 与 §7.7 一致；③退出码：status 未运行=0、get 缺失=3、search 零命中=1(reason)、rebuild 0、doctor 健康 0、set-port 运行中 3/E_BUSY、stop 幂等 0；④daemon：后台派生+等待 ready、ensure 幂等、logs 输出+轮转信息（stderr 日志目录、stdout 日志行）、restart、set-port 持久化、stop 无残留；⑤安全：mcp rotate-token 后旧 token HTTP 401/新 token 鉴权通过、新旧 token 均不回显、token ACL 仅当前用户；⑥CLI↔MCP：kb_list 与 notes list 路径一致、kb_search 与 notes search 命中一致；⑦隔离：bench --json/--out 正常、TEMP 无残留、未创建用户骨架；⑧§4.6：缺失数据根目录时读命令/daemon 自动创建根目录（11:39 修复后验证），notes/secrets 未被创建；⑨长路径 334/370 字符：E_IO acl_apply、无 panic（缺长路径提示，见 WARNING-3）。"
+    }
+  ],
+  "task_evidence": [
+    {
+      "task": "7.1 实现 clap 命令树、全局 --data-dir/--version/分层 help、未知命令/选项退 2，验证 CLI 契约测试通过",
+      "can_check": true,
+      "evidence": "lib.rs:41-72/391-400；cli_contract.rs:84-189 + process_* 用例；cargo test -p grain-cli 34+16(4 ignored) 全过；手工验证 --version 仅顶层、--data-dir 任意层级、未知命令/选项退 2。",
+      "gaps": "无（Linux 上的同一套测试未运行，见 unverifiable）。"
+    },
+    {
+      "task": "7.2 实现退出码/E_*/--json 输出层与人类可读输出分离（stdout/stderr），验证错误 JSON 不含密钥/正文",
+      "can_check": false,
+      "evidence": "output.rs:16-69 + :77-110（退出码映射/错误 JSON 形状）；cli_contract.rs:337-437（真实二进制 stdout 空、stderr E_INVALID）；e2e 验证 JSON 成功 stdout 单对象、错误 stdout 空；手工验证 rotate 不回显 token、daemon.log bearer 为 `<redacted>`。",
+      "gaps": "『错误 JSON 不含密钥/明文/正文』没有专门负向测试（无构造含 token/正文的错误并断言不泄漏的用例），目前只有代码审查 + 间接日志证据，不能据此勾选该验证条款。"
+    },
+    {
+      "task": "7.3 实现 notes list/get/search（过滤、分页、零命中退 1、诚实 reason），验证与 MCP 同语义测试",
+      "can_check": true,
+      "evidence": "commands/mod.rs:219-311；engine/read.rs:20-58 两侧共用；cli_contract ignored e2e 覆盖 list/get/search 真实 daemon 行为；engine::read 19 测试全过；手工 CLI↔MCP 结果一致（kb_list/notes list、kb_search/notes search）。",
+      "gaps": "跨面一致性是手工证据，仓库无自动化 CLI↔MCP 对比测试（S-9）。"
+    },
+    {
+      "task": "7.4 实现 index status/rebuild --accept-external（流式、不阻塞读、漂移未确认 E_CONFLICT），验证重建/冲突测试",
+      "can_check": false,
+      "evidence": "commands/mod.rs:317-352；cli_contract ignored e2e index status/rebuild 通过；e2e_acceptance index_rebuild_conflict_and_accept_external 通过（E_CONFLICT+路径+--accept-external 采用外部字节）。",
+      "gaps": "『流式、不阻塞读』无 CLI 层并发读测试（WARNING-5），该子条款不能在 P0 交付时声称已验证。"
+    },
+    {
+      "task": "7.5 实现 daemon start/ensure/status/stop/restart/logs/set-port（status 未运行也退 0、start 等待就绪），验证双平台进程测试",
+      "can_check": true,
+      "evidence": "commands/daemon.rs:50-651；cli_contract ignored e2e 覆盖 start/ensure/status/stop/restart/logs/set-port（4/4 三次通过）；手工验证 stop 幂等、set-port 运行中 E_BUSY、日志/轮转、端口冲突退 3。",
+      "gaps": "Linux 双平台部分未验证（unverifiable）；高负载下 restart 竞态与端口冲突诊断见 WARNING-1/2，不能声称稳定通过。"
+    },
+    {
+      "task": "7.6 实现 mcp info/rotate-token/stdio（info 不含 token 值、rotate 立即失效、stdio 代理），验证 CLI 与 HTTP/stdio 集成测试",
+      "can_check": true,
+      "evidence": "commands/mod.rs:531-569；CLI ignored e2e 验证 info 字段/不含 token/rotate 后 IPC 可用；手工 HTTP 验证 rotate 后旧 token 401、新 token 鉴权通过；stdio e2e_acceptance 通过（stdout 只有协议帧）。",
+      "gaps": "无。"
+    },
+    {
+      "task": "7.7 实现 doctor check --deep --perf --fix-acl（默认只读、发现问题退 3、修复需显式 flag），验证健康/异常/ACL 修复测试",
+      "can_check": false,
+      "evidence": "commands/mod.rs:357-404；e2e_acceptance windows_non_ascii 用例：健康=0、未登记文件=3 且 issues 非空、--fix-acl=0/3 不 panic；grain-core doctor 单测（只读/深检/未完成 intent）通过。",
+      "gaps": "Windows 上 --fix-acl 真实修复无测试（WARNING-4）；--deep/--perf 无 CLI 进程级用例；不能勾选『ACL 修复测试』子条款。"
+    },
+    {
+      "task": "7.8 实现 drift list/show/restore/purge、trash list/restore/purge、disk usage、skill、bench，验证分页/保留期/隔离目录测试",
+      "can_check": true,
+      "evidence": "commands/mod.rs:574-730 与 lib.rs:222-290；手工真实 daemon 验证 drift/trash list JSON 形状、disk usage、skill 逐字、bench 临时目录隔离（--json/--out、无残留、不触用户数据）；引擎侧分页/保留期测试（engine::read::trash_list_paginates、maintenance::drift_purge_retention_and_list_pagination、trash_purge_respects_age_and_capacity）存在；cli 单测覆盖 drift/trash 参数解析。",
+      "gaps": "drift show/restore/purge 与 trash restore/purge 只有解析层+共享 IPC 提交，无 CLI 进程级 e2e；daemon logs --follow 无测试（S-8）。"
+    },
+    {
+      "task": "7.9 为 CLI 添加 Windows 非 ASCII/长路径和 Linux 权限错误测试，验证错误可操作且不 panic",
+      "can_check": false,
+      "evidence": "非 ASCII 路径由 e2e_acceptance windows_non_ascii_notes_and_doctor 覆盖（通过）；长路径手工探针显示 E_IO acl_apply、无 panic；Linux 权限错误未运行。",
+      "gaps": "自动化『非 ASCII/长路径』用例被 daemon.port 0 提前失败短路（WARNING-3）；长路径错误缺原因提示且无自动化；Linux 权限错误测试本环境不可运行。"
+    },
+    {
+      "task": "8.4 验收 1–6（CLI 相关部分）：零命中诚实性、外部修改留证/还原、删除恢复等逐条记录证据",
+      "can_check": true,
+      "evidence": "CLI 可观察的零命中诚实性有真实证据：cli_contract e2e reason∈4 种、no_results 才含『知识库没有』、不完整 reason 用『可能不完整/漏检』；手工探针复现。其余 8.4 条目（单实例/索引失败不误还原/部分索引失败/外部修改留证还原/删除恢复）属 local-daemon、crash-recovery、watch-drift 能力，本次未跑对应 e2e（drift/恢复类用例存在但不在 cli-contract 必跑集合）。",
+      "gaps": "8.4 的多数条目不是 CLI 契约范围，需由对应能力 verifier 出具证据。"
+    },
+    {
+      "task": "8.6 验收 18–21（CLI 相关部分）：列表分页/回退、零命中原因分级",
+      "can_check": true,
+      "evidence": "列表分页/回退：engine::read 19 测试（分页/排序/权威回退/indexStale）+ 真实 daemon e2e list JSON + 手工 project/tags/limit/offset 验证；零命中原因分级：engine::read::search_zero_hit_reasons_are_honest + cli e2e reason 集合断言 + 手工复现 no_results。",
+      "gaps": "kb_rename 一致性、大小写/NFC 冲突矩阵不是 CLI 面（MCP/note-store 能力），未覆盖。"
+    }
+  ],
+  "unverifiable": [
+    {
+      "item": "Linux x64 的 CLI 行为（AF_UNIX IPC、权限错误 E_IO、daemon start/stop/restart、非 ASCII）",
+      "reason": "本会话仅有 Windows 11 x64 环境；7.5 双平台进程测试与 7.9 Linux 权限错误测试无法在本机执行（AGENTS.md 要求 Linux 数据目录在 ext4）。"
+    },
+    {
+      "item": "Windows 上 `doctor check --fix-acl` 的真实 ACL 修复效果",
+      "reason": "e2e 只断言退出 0/3 不 panic；实际修复测试为 #[cfg(unix)]；本次未构造宽松 DACL 后跑修复复验（属 doctor/local-daemon 证据，见 WARNING-4）。"
+    },
+    {
+      "item": ">260 字符 Windows 长路径的完整支持/明确拒绝语义",
+      "reason": "手工 334/370 字符探针得到 E_IO『设置 ACL 失败（icacls 退出码 Some(3)）』（无 panic、含路径），但未在 LongPathsEnabled 受控条件下验证能否成功，也无自动化测试；错误文案未提示长路径原因。"
+    },
+    {
+      "item": "`daemon logs --follow` 交互式跟随与轮转交叉行为",
+      "reason": "需要长驻进程与人工中断，未纳入本次必跑证据（S-8）。"
+    },
+    {
+      "item": "index rebuild 期间读不被阻塞（并发读实测）",
+      "reason": "需要大语料+并发进程的专项 e2e，本次未运行（WARNING-5）；实现设计（维护门写阻断、读当前代际）支持，但未实测。"
+    },
+    {
+      "item": "最终快照 ignored e2e 的 2 个失败是否稳定复现",
+      "reason": "12:06 在高负载并发构建/daemon 期间失败；此前三次 4/4 通过；按 lead 收尾指令未再重跑（重试任务已取消）。失败原因与负载相关，已以 WARNING-1/2 记录行为弱点，而非直接判 CRITICAL。"
+    }
+  ]
+}

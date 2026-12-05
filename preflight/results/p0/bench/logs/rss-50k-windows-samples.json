@@ -1,0 +1,35 @@
+[
+  {
+    "phase": "post-query-steady/sample1",
+    "at": "2026-12-05T11:10:13.8987007+08:00",
+    "workingSetBytes": 49627136,
+    "workingSetMb": 47.33,
+    "privateBytes": 39989248,
+    "privateMb": 38.14,
+    "peakWorkingSetBytes": 72450048,
+    "peakWorkingSetMb": 69.09,
+    "peakPrivateBytes": 68382720
+  },
+  {
+    "phase": "post-query-steady/sample2",
+    "at": "2026-12-05T11:10:14.9186168+08:00",
+    "workingSetBytes": 50343936,
+    "workingSetMb": 48.01,
+    "privateBytes": 40427520,
+    "privateMb": 38.55,
+    "peakWorkingSetBytes": 72450048,
+    "peakWorkingSetMb": 69.09,
+    "peakPrivateBytes": 68382720
+  },
+  {
+    "phase": "post-query-steady/sample3",
+    "at": "2026-12-05T11:10:15.9207183+08:00",
+    "workingSetBytes": 51105792,
+    "workingSetMb": 48.74,
+    "privateBytes": 41295872,
+    "privateMb": 39.38,
+    "peakWorkingSetBytes": 72450048,
+    "peakWorkingSetMb": 69.09,
+    "peakPrivateBytes": 68382720
+  }
+]

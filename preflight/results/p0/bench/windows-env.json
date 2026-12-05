@@ -1,0 +1,14 @@
+{
+  "platform": "windows",
+  "binary": "E:\\M\\Rust\\grain\\target\\release\\grain.exe",
+  "binaryBytes": 17464320,
+  "binaryTimestamp": "2026-12-05T10:13:42.4278128+08:00",
+  "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+  "cargo": "cargo 1.100.1 (3acc79c0c 2026-11-05)",
+  "cpu": "11th Gen Intel(R) Core(TM) i7-11700 @ 2.50GHz",
+  "logicalCpus": 16,
+  "os": "Microsoft Windows NT 10.0.26100.0",
+  "tempDir": "E:\\M\\Rust\\grain\\.buildtmp",
+  "startedAt": "2026-12-05T10:14:56.4525419+08:00",
+  "notes": "release profile; separate process per rep; synthetic deterministic corpus; TEMP inside repository .buildtmp (NTFS)"
+}

@@ -1,0 +1,294 @@
+//! Synchronous engine façade (`grain-core::Engine`).
+//!
+//! The daemon owns one `Engine` behind `Arc`; the writer thread serializes every
+//! mutation, while read methods are safe to call concurrently. Blocking SQLite/
+//! Tantivy work is therefore always executed off the async runtime by the
+//! caller (`spawn_blocking`) or on the dedicated writer thread.
+//!
+//! Method groups:
+//! - `engine/write.rs`: `kb_store`/`kb_update`/`kb_rename`/`kb_delete`/trash restore
+//! - `engine/read.rs`: get/list/search/index status/trash list/disk usage
+//! - `engine/maintenance.rs`: rebuild/recovery/doctor/drift/purge/reconcile
+
+mod maintenance;
+mod read;
+mod rebuild;
+mod write;
+
+use std::sync::Arc;
+
+use parking_lot::Mutex;
+
+use crate::authority::Authority;
+use crate::config::Settings;
+use crate::constants::{PROTOCOL_VERSION, VERSION};
+use crate::error::Result;
+use crate::index::IndexManager;
+use crate::layout::DataDir;
+use crate::objects::ObjectStore;
+use crate::platform;
+use crate::types::{Health, HealthState, RuntimeInfo};
+
+/// Internal daemon-facing state that is not persisted.
+#[derive(Debug)]
+pub(crate) struct EngineState {
+    pub lifecycle: HealthState,
+    pub index_ready: bool,
+    pub maintenance: bool,
+    pub degraded_reasons: Vec<String>,
+    pub last_recovery: Option<crate::types::RecoveryReport>,
+}
+
+/// Sink for structured daemon log events (one JSON object per line).
+///
+/// The daemon installs a sink backed by its rotating `Logger`; core-only users
+/// (unit tests, bench, CLI offline paths) keep the documented direct append
+/// fallback. Centralising this prevents core from bypassing log rotation
+/// (`daemon.logMaxBytes`/`daemon.logKeepFiles`) which caused an unbounded
+/// `daemon.log` during the Linux watcher feedback bug.
+pub type EventSink = Arc<dyn Fn(&str) + Send + Sync>;
+
+/// Domain façade shared by the daemon writer thread, HTTP/IPC handlers and tests.
+pub struct Engine {
+    pub(crate) data_dir: DataDir,
+    pub(crate) settings: Settings,
+    pub(crate) authority: Authority,
+    pub(crate) objects: ObjectStore,
+    pub(crate) index: IndexManager,
+    pub(crate) state: Mutex<EngineState>,
+    event_sink: parking_lot::RwLock<Option<EventSink>>,
+}
+
+impl std::fmt::Debug for Engine {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Engine")
+            .field("data_dir", &self.data_dir)
+            .finish()
+    }
+}
+
+impl Engine {
+    /// Open the domain layer against a data directory. Creates `.grain/` runtime
+    /// directories but never the `notes/`/`secrets/` user skeleton.
+    ///
+    /// Recovery is NOT run here: the daemon calls `run_recovery()` before it
+    /// reports ready (`§4.3`/§6.13).
+    pub fn open(data_dir: DataDir) -> Result<Self> {
+        let settings = Settings::load(&data_dir.settings_path())?;
+        Self::open_with_settings(data_dir, settings)
+    }
+
+    pub fn open_with_settings(data_dir: DataDir, settings: Settings) -> Result<Self> {
+        data_dir.ensure_runtime()?;
+        let authority = Authority::open(&data_dir)?;
+        let objects = ObjectStore::new(data_dir.objects_dir(), settings.zstd_objects());
+        let index = IndexManager::open(&data_dir, &settings)?;
+        Ok(Self {
+            data_dir,
+            settings,
+            authority,
+            objects,
+            index,
+            state: Mutex::new(EngineState {
+                lifecycle: HealthState::Starting,
+                index_ready: false,
+                maintenance: false,
+                degraded_reasons: Vec::new(),
+                last_recovery: None,
+            }),
+            event_sink: parking_lot::RwLock::new(None),
+        })
+    }
+
+    /// Install the daemon's rotating log sink. Idempotent; the last sink wins.
+    pub fn set_event_sink(&self, sink: EventSink) {
+        *self.event_sink.write() = Some(sink);
+    }
+
+    /// Emit one already-serialized structured log line.
+    ///
+    /// With a sink installed (daemon) the line goes through the rotating
+    /// `Logger`; without one (tests/bench/offline CLI) it is appended directly
+    /// and only while the file is below `daemon.logMaxBytes`, so a core-only
+    /// caller can never grow `daemon.log` without bound.
+    pub fn emit_log_line(&self, line: &str) {
+        let sink = self.event_sink.read().clone();
+        if let Some(sink) = sink {
+            sink(line);
+            return;
+        }
+        let path = self.data_dir.daemon_log_path();
+        let max = self.settings.daemon_log_max_bytes();
+        if let Ok(metadata) = std::fs::metadata(&path) {
+            if metadata.len() >= max {
+                return;
+            }
+        }
+        if let Some(parent) = path.parent() {
+            let _ = std::fs::create_dir_all(parent);
+        }
+        if let Ok(mut file) = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(&path)
+        {
+            use std::io::Write;
+            let truncated = truncate_utf8(line, 8 * 1024);
+            let _ = writeln!(file, "{truncated}");
+            let _ = file.flush();
+        }
+    }
+
+    pub fn data_dir(&self) -> &DataDir {
+        &self.data_dir
+    }
+
+    pub fn settings(&self) -> &Settings {
+        &self.settings
+    }
+
+    pub fn authority(&self) -> &Authority {
+        &self.authority
+    }
+
+    pub fn objects(&self) -> &ObjectStore {
+        &self.objects
+    }
+
+    pub fn index(&self) -> &IndexManager {
+        &self.index
+    }
+
+    pub fn runtime_info(&self) -> RuntimeInfo {
+        RuntimeInfo {
+            version: VERSION.to_string(),
+            protocol_version: PROTOCOL_VERSION.to_string(),
+        }
+    }
+
+    /// `/health` body. `ready` is only true after startup recovery finished.
+    pub fn health(&self) -> Health {
+        let state = self.state.lock();
+        let index_state = self.index.health().state;
+        Health {
+            version: VERSION.to_string(),
+            protocol_version: PROTOCOL_VERSION.to_string(),
+            ready: state.lifecycle == HealthState::Ready,
+            index_ready: state.index_ready && index_state.is_ready(),
+            state: state.lifecycle,
+            host: platform::current_hostname(),
+        }
+    }
+
+    pub fn lifecycle(&self) -> HealthState {
+        self.state.lock().lifecycle
+    }
+
+    pub fn set_lifecycle(&self, lifecycle: HealthState) {
+        self.state.lock().lifecycle = lifecycle;
+    }
+
+    pub fn mark_ready(&self) {
+        self.state.lock().lifecycle = HealthState::Ready;
+    }
+
+    pub fn set_index_ready(&self, ready: bool) {
+        self.state.lock().index_ready = ready;
+    }
+
+    pub fn maintenance_active(&self) -> bool {
+        self.state.lock().maintenance
+    }
+
+    pub(crate) fn set_maintenance(&self, active: bool) {
+        self.state.lock().maintenance = active;
+    }
+
+    pub fn is_degraded(&self) -> bool {
+        !self.state.lock().degraded_reasons.is_empty()
+            || self.state.lock().lifecycle == HealthState::Degraded
+    }
+
+    pub fn degraded_reasons(&self) -> Vec<String> {
+        self.state.lock().degraded_reasons.clone()
+    }
+
+    /// Record a degraded condition; never clears itself silently.
+    pub fn mark_degraded(&self, reason: impl Into<String>) {
+        let mut state = self.state.lock();
+        let reason = reason.into();
+        if !state.degraded_reasons.contains(&reason) {
+            state.degraded_reasons.push(reason);
+        }
+    }
+
+    pub fn clear_degraded(&self) {
+        let mut state = self.state.lock();
+        state.degraded_reasons.clear();
+        // `is_degraded` treats the lifecycle as authoritative too, so clearing
+        // the reasons must also leave the degraded lifecycle. The daemon then
+        // re-marks ready after a successful repair/restart.
+        if state.lifecycle == HealthState::Degraded {
+            state.lifecycle = HealthState::Starting;
+        }
+    }
+
+    pub(crate) fn record_recovery(&self, report: &crate::types::RecoveryReport) {
+        self.state.lock().last_recovery = Some(report.clone());
+    }
+
+    pub fn last_recovery(&self) -> Option<crate::types::RecoveryReport> {
+        self.state.lock().last_recovery.clone()
+    }
+
+    /// Shared handle used by the watcher thread and the daemon runtime.
+    pub fn into_arc(self) -> Arc<Self> {
+        Arc::new(self)
+    }
+}
+
+/// Truncate `text` to at most `max_bytes` without splitting a UTF-8 character.
+fn truncate_utf8(text: &str, max_bytes: usize) -> &str {
+    if text.len() <= max_bytes {
+        return text;
+    }
+    let mut end = max_bytes;
+    while end > 0 && !text.is_char_boundary(end) {
+        end -= 1;
+    }
+    &text[..end]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tempfile::tempdir;
+    #[test]
+    fn engine_is_send_and_sync() {
+        fn assert_send_sync<T: Send + Sync>() {}
+        assert_send_sync::<Engine>();
+        assert_send_sync::<Arc<Engine>>();
+    }
+
+    #[test]
+    fn health_starts_in_starting_state() {
+        let dir = tempdir().unwrap();
+        let data = DataDir::resolve_with(Some(dir.path()), None, None).unwrap();
+        let engine = Engine::open(data).unwrap();
+        let health = engine.health();
+        assert_eq!(health.version, VERSION);
+        assert_eq!(health.protocol_version, PROTOCOL_VERSION);
+        assert_eq!(health.state, HealthState::Starting);
+        assert!(!health.ready);
+        assert!(!health.index_ready);
+        assert!(!engine.maintenance_active());
+        assert!(!engine.is_degraded());
+
+        engine.set_lifecycle(HealthState::Degraded);
+        engine.mark_degraded("index_corrupt");
+        assert!(engine.is_degraded());
+        assert_eq!(engine.degraded_reasons(), vec!["index_corrupt".to_string()]);
+        engine.clear_degraded();
+        assert!(!engine.is_degraded());
+    }
+}

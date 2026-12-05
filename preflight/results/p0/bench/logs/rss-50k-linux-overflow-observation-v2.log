@@ -1,0 +1,8 @@
+[11:48:57] data dir: /root/grain-rss-50k (daemon.log* cleared for a clean observation window)
+[11:48:57] starting daemon on the existing indexed 50k corpus...
+[11:48:57] daemon pid=146649 start=154ms daemon.logMaxBytes=10485760
+[11:49:02] t=5.0s vmRss=84760kB logBytes=
+[11:49:17] t=20.1s vmRss=84776kB logBytes=
+[11:49:32] t=35.0s vmRss=84776kB logBytes=
+[11:49:32] daemon stop exit=0 processExited=1
+[11:49:33] copied to /mnt/e/M/Rust/grain/preflight/results/p0/bench/rss-50k-linux-overflow-observation-v2.json

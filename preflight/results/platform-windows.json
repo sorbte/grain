@@ -1,0 +1,93 @@
+{
+  "generatedAt": "2026-12-05T07:16:41.6147082+08:00",
+  "host": {
+    "os": "Microsoft Windows 11 专业版",
+    "build": "26100",
+    "arch": "64 位",
+    "cpuLogical": 16,
+    "ramGB": 31.9,
+    "psVersion": "7.7.0",
+    "longPathsEnabled": 0,
+    "git": "git version 2.55.0.windows.5",
+    "cargoOnPath": null,
+    "cargoAtCargoHome": true,
+    "rustcVersion": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+    "cargoVersion": "cargo 1.100.1 (3acc79c0c 2026-11-05)"
+  },
+  "paths": {
+    "drive": {
+      "D": {
+        "fs": "NTFS",
+        "sizeGB": 131.0,
+        "freeGB": 13.0
+      },
+      "C": {
+        "fs": "NTFS",
+        "sizeGB": 334.0,
+        "freeGB": 38.0
+      },
+      "E": {
+        "fs": "NTFS",
+        "sizeGB": 477.0,
+        "freeGB": 413.0
+      }
+    }
+  },
+  "caseSensitivity": {
+    "value": {
+      "lowerVisible": true,
+      "upperVisible": true
+    },
+    "ok": true
+  },
+  "lfBytes": {
+    "value": "61 0A 62 0A",
+    "ok": true
+  },
+  "aclDefaultEntries": {
+    "value": 11,
+    "ok": true
+  },
+  "afUnix": {
+    "value": {
+      "bind": "OK",
+      "secondBind": "FAIL: SocketException",
+      "socketFileAfterClose": false
+    },
+    "ok": true
+  },
+  "exclusiveLock": {
+    "value": {
+      "secondExclusive": "FAIL: IOException",
+      "pidReaderWithReadWriteShare": "OK"
+    },
+    "ok": true
+  },
+  "replaceWhileOpen": {
+    "value": "FAIL: IOException",
+    "ok": true
+  },
+  "directoryFlush": {
+    "value": {
+      "genericRead": "ok=False err=5",
+      "genericWrite": "ok=True err=0"
+    },
+    "ok": true
+  },
+  "longPath": {
+    "value": {
+      "pathLength": 340,
+      "longPathsEnabled": 0,
+      "createWrite": "OK"
+    },
+    "ok": true
+  },
+  "gitEol": {
+    "value": {
+      "autocrlfTrueNoAttributes": "61 0D 0A 62 0D 0A",
+      "autocrlfTrueWithGitattributes": "61 0A 62 0A"
+    },
+    "ok": true
+  },
+  "probeRoot": "C:\\Users\\xian\\AppData\\Local\\Temp\\grain-platform-probe-69022d60"
+}

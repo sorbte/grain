@@ -1,0 +1,42 @@
+[package]
+name = "grain-core"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+description = "Grain domain layer: configuration, note store, authority, index, search, watch and recovery"
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+serde_yaml.workspace = true
+indexmap.workspace = true
+sha2.workspace = true
+hex.workspace = true
+rand.workspace = true
+chrono.workspace = true
+thiserror.workspace = true
+parking_lot.workspace = true
+unicode-normalization.workspace = true
+rusqlite.workspace = true
+tantivy.workspace = true
+notify.workspace = true
+zstd.workspace = true
+fs2.workspace = true
+
+[target.'cfg(unix)'.dependencies]
+libc.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { workspace = true, features = [
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_Security_Authorization",
+    "Win32_Storage_FileSystem",
+    "Win32_System_Threading",
+    "Win32_System_IO",
+] }
+
+[dev-dependencies]
+tempfile.workspace = true

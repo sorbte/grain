@@ -1,0 +1,16 @@
+warn: installing msvc toolchain without its prerequisites
+info: profile set to minimal
+info: default host tuple is x86_64-pc-windows-msvc
+info: syncing channel updates for 1.100.1-x86_64-pc-windows-gnu
+info: latest update on 2026-11-27 for version 1.100.1 (20ddd0171 2026-11-25)
+info: downloading 4 components
+info: default toolchain set to 1.100.1-x86_64-pc-windows-gnu
+
+  1.100.1-x86_64-pc-windows-gnu installed - rustc 1.100.1 (20ddd0171 2026-11-25)
+
+
+Rust is installed now. Great!
+
+To get started you need Cargo's bin directory (%USERPROFILE%\.cargo\bin) in 
+your PATH
+environment variable. This has not been done automatically.

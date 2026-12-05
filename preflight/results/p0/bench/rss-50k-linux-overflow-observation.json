@@ -1,0 +1,43 @@
+{
+  "v": 1,
+  "kind": "diagnostic-watch-overflow-observation",
+  "platform": "linux-wsl2",
+  "status": "observation",
+  "purpose": "Explain why the Linux full-flow 50k daemon RSS (713 MB) is far above a long-running daemon budget: with no operator writes/queries, the daemon keeps logging watch.overflow events and its log/RSS grow. Not a §9.1 measurement.",
+  "dataDir": "/root/grain-rss-50k",
+  "generatedAt": "2026-12-05T11:23:15.857823+08:00",
+  "daemonPid": 144323,
+  "observations": [
+    {
+      "tSeconds": 5,
+      "logBytes": 1424,
+      "vmRssKb": 113316,
+      "rssAnonKb": 102796,
+      "events": "      2 \"event\":\"watch.overflow\";      1 \"event\":\"recovery.completed\";"
+    },
+    {
+      "tSeconds": 15,
+      "logBytes": 1809,
+      "vmRssKb": 172728,
+      "rssAnonKb": 162208,
+      "events": "      7 \"event\":\"watch.overflow\";      1 \"event\":\"recovery.completed\";"
+    },
+    {
+      "tSeconds": 25,
+      "logBytes": 2271,
+      "vmRssKb": 229160,
+      "rssAnonKb": 218640,
+      "events": "     13 \"event\":\"watch.overflow\";      1 \"event\":\"recovery.completed\";"
+    }
+  ],
+  "derived": {
+    "logGrowthBytesPerSecond_t5_t25": 42.4,
+    "vmRssGrowthKbPerSecond_t5_t25": 5792.2,
+    "vmRssAt5sMb": 110.66,
+    "vmRssAt25sMb": 223.79
+  },
+  "context": {
+    "note": "The full-flow run (run-rss-linux.sh) also showed a 287,425,021 B daemon.log.1 with 2,445,325 reconcile.unregistered + 99 watch.overflow + 97 reconcile.completed events despite the daemon.logMaxBytes=10 MiB rotation policy (the writer that kept appending is not determined here). Windows full-flow daemon.log was ~11.7 MB with no watch.overflow.",
+    "daemonStopped": false
+  }
+}

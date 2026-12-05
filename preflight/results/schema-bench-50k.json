@@ -1,0 +1,575 @@
+{
+  "buildMs": 3575.43,
+  "buildMsPerDoc": 0.0715,
+  "builtAtUnix": 1796430119,
+  "builtAtUtc": "2026-12-05T00:21:59Z",
+  "builtWith": {
+    "asciiIdentifierSplit": true,
+    "cjkBigram": true,
+    "fieldWeights": {
+      "body": 1.0,
+      "keywords": 4.0,
+      "title": 5.0
+    },
+    "nfkc": true,
+    "tagsFilterOnly": true,
+    "tagsScoring": false,
+    "tokenizer": "whitespace"
+  },
+  "checks": {
+    "docCountMatches": true,
+    "schema": [
+      {
+        "field": "path",
+        "indexedType": "STRING",
+        "stored": true
+      },
+      {
+        "field": "project",
+        "indexedType": "STRING",
+        "stored": true
+      },
+      {
+        "field": "tags",
+        "indexedType": "STRING",
+        "stored": true
+      },
+      {
+        "field": "title_display",
+        "indexedType": "STRING",
+        "stored": true
+      },
+      {
+        "field": "keywords_display",
+        "indexedType": "STRING",
+        "stored": true
+      },
+      {
+        "field": "created",
+        "indexedType": "STRING",
+        "stored": true
+      },
+      {
+        "field": "updated",
+        "indexedType": "STRING",
+        "stored": true
+      },
+      {
+        "field": "type",
+        "indexedType": "STRING",
+        "stored": true
+      },
+      {
+        "field": "title",
+        "indexOption": "WithFreqsAndPositions",
+        "indexedType": "TEXT(whitespace)",
+        "stored": false
+      },
+      {
+        "field": "keywords",
+        "indexOption": "WithFreqsAndPositions",
+        "indexedType": "TEXT(whitespace)",
+        "stored": false
+      },
+      {
+        "field": "body",
+        "indexOption": "WithFreqsAndPositions",
+        "indexedType": "TEXT(whitespace)",
+        "stored": false
+      }
+    ],
+    "schemaFieldCountIsEleven": true,
+    "segmentsAfterMergeIsOne": true,
+    "twoCharCjkQueryUsesTermQuery": true,
+    "zeroHitQueries": []
+  },
+  "corpusBytes": 30655695,
+  "corpusBytesPerDoc": 613.11,
+  "corpusDefinition": "rendered note source bytes = frontmatter (title/project/tags/type/created/updated/keywords) + '---' + body + newline (same definition as the prototype's raw note source bytes)",
+  "corpusKind": "synthetic",
+  "designSchema": "docs/architecture.md §5.6: 11 fields = 8 STRING+STORED (path/project/tags/title_display/keywords_display/created/updated/type; tags multi-value) + 3 TEXT+WithFreqsAndPositions not stored (title/keywords/body); whitespace tokenizer on preprocessed tokens",
+  "docs": 50000,
+  "docsIndexed": 50000,
+  "env": {
+    "arch": "x86_64",
+    "cpu": "11th Gen Intel(R) Core(TM) i7-11700 @ 2.50GHz",
+    "cpuCount": 4,
+    "host": "WSL2 Ubuntu-22.04; sources on /mnt/e, target+index on ext4 (/tmp)",
+    "os": "Ubuntu 22.04.5 LTS",
+    "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)"
+  },
+  "genMs": 118.01,
+  "generatedSeed": 20261205,
+  "indexBytes": 12978975,
+  "indexBytesBeforeMerge": 13652197,
+  "indexBytesPerCorpusByte": 0.4234,
+  "indexBytesPerDoc": 259.58,
+  "indexFileCount": 10,
+  "indexSettings": {
+    "commitEveryDocs": 1000,
+    "directory": "MmapDirectory",
+    "indexDir": "/tmp/grain-bench-index-50000-rep0",
+    "mergedToOneSegment": true,
+    "writerBudgetBytes": 209715200,
+    "writerThreads": 1
+  },
+  "medianRep": {
+    "run": 2,
+    "index": 1,
+    "selectedBy": "median buildMs across reps; each rep ran in its own process (docs/feasibility-report.md §7 #1: 3 runs, median)"
+  },
+  "mergeMs": 377.42,
+  "note": "synthetic corpus; design schema v1; WSL4vCPU",
+  "positionsTextFieldCount": 3,
+  "preprocessExamples": [
+    {
+      "input": "缓存穿透",
+      "queryShape": "cjk-phrase(缓存,存穿,穿透)",
+      "tokens": "缓存 存穿 穿透"
+    },
+    {
+      "input": "GetNamedSecurityInfo",
+      "queryShape": "camel-and(getnamedsecurityinfo,get,named,security,info)",
+      "tokens": "getnamedsecurityinfo get named security info"
+    },
+    {
+      "input": "kb_store",
+      "queryShape": "sep-phrase(kb,store)",
+      "tokens": "kb store"
+    },
+    {
+      "input": "v1.2.3",
+      "queryShape": "sep-phrase(v1,2,3)",
+      "tokens": "v1 2 3"
+    },
+    {
+      "input": "GORM连接池",
+      "queryShape": "ascii-term(gorm) & cjk-phrase(连接,接池)",
+      "tokens": "gorm 连接 接池"
+    },
+    {
+      "input": "连接",
+      "queryShape": "cjk-term(连接)",
+      "tokens": "连接"
+    },
+    {
+      "input": "C++",
+      "queryShape": "ascii-term(c)",
+      "tokens": "c"
+    },
+    {
+      "input": "ＡＢＣ１２３",
+      "queryShape": "ascii-term(abc123)",
+      "tokens": "abc123"
+    }
+  ],
+  "preprocessMs": 1641.53,
+  "preprocessShare": 0.4591,
+  "queries": [
+    {
+      "avgIterationsPerSample": 183.28,
+      "name": "throughput",
+      "p50Ms": 0.0548,
+      "p50MsWithCount": 0.1047,
+      "p95Ms": 0.0567,
+      "p95MsWithCount": 0.1086,
+      "samples": 25,
+      "shape": "ascii-term(throughput)",
+      "topDocsHits": 20,
+      "totalHits": 28750
+    },
+    {
+      "avgIterationsPerSample": 55.24,
+      "name": "缓存穿透",
+      "p50Ms": 0.1813,
+      "p50MsWithCount": 0.3608,
+      "p95Ms": 0.2042,
+      "p95MsWithCount": 0.405,
+      "samples": 25,
+      "shape": "cjk-phrase(缓存,存穿,穿透)",
+      "topDocsHits": 20,
+      "totalHits": 2000
+    },
+    {
+      "avgIterationsPerSample": 145.4,
+      "name": "链路追踪",
+      "p50Ms": 0.0687,
+      "p50MsWithCount": 0.1333,
+      "p95Ms": 0.0716,
+      "p95MsWithCount": 0.1374,
+      "samples": 25,
+      "shape": "cjk-phrase(链路,路追,追踪)",
+      "topDocsHits": 20,
+      "totalHits": 1250
+    },
+    {
+      "avgIterationsPerSample": 191.56,
+      "name": "连接",
+      "p50Ms": 0.0519,
+      "p50MsWithCount": 0.0949,
+      "p95Ms": 0.0568,
+      "p95MsWithCount": 0.0991,
+      "samples": 25,
+      "shape": "cjk-term(连接)",
+      "topDocsHits": 20,
+      "totalHits": 26912
+    },
+    {
+      "avgIterationsPerSample": 692.0,
+      "name": "GetNamedSecurityInfo",
+      "p50Ms": 0.0145,
+      "p50MsWithCount": 0.0235,
+      "p95Ms": 0.0152,
+      "p95MsWithCount": 0.0245,
+      "samples": 25,
+      "shape": "camel-and(getnamedsecurityinfo,get,named,security,info)",
+      "topDocsHits": 20,
+      "totalHits": 100
+    },
+    {
+      "avgIterationsPerSample": 8.2,
+      "name": "GORM连接池",
+      "p50Ms": 1.2815,
+      "p50MsWithCount": 2.4976,
+      "p95Ms": 1.3475,
+      "p95MsWithCount": 2.5774,
+      "samples": 25,
+      "shape": "ascii-term(gorm) & cjk-phrase(连接,接池)",
+      "topDocsHits": 20,
+      "totalHits": 100
+    },
+    {
+      "avgIterationsPerSample": 934.48,
+      "name": "v1.2.3",
+      "p50Ms": 0.0108,
+      "p50MsWithCount": 0.0194,
+      "p95Ms": 0.0114,
+      "p95MsWithCount": 0.0207,
+      "samples": 25,
+      "shape": "sep-phrase(v1,2,3)",
+      "topDocsHits": 20,
+      "totalHits": 100
+    },
+    {
+      "avgIterationsPerSample": 1207.92,
+      "name": "kb_store",
+      "p50Ms": 0.0084,
+      "p50MsWithCount": 0.0146,
+      "p95Ms": 0.0087,
+      "p95MsWithCount": 0.0157,
+      "samples": 25,
+      "shape": "sep-phrase(kb,store)",
+      "topDocsHits": 20,
+      "totalHits": 100
+    }
+  ],
+  "queryLimit": 20,
+  "querySampling": {
+    "asciiPrefixExpansion": "not exercised (tantivy 0.27 has no PrefixQuery; design allows PhrasePrefixQuery/RangeQuery; expected term-dict scan cost not measured)",
+    "method": "adaptive batch: tight TopDocs(limit=20) loop until each sample >= target ms (and >= 5 iterations); latency per sample = elapsed/iterations; p50/p95 over samples (nearest-rank)",
+    "minIterationsPerSample": 5,
+    "samples": 25,
+    "tagsInScoringPath": false,
+    "targetPerSampleMs": 10
+  },
+  "reps": [
+    {
+      "buildMs": 3590.07,
+      "corpusBytes": 30655695,
+      "docsIndexed": 50000,
+      "genMs": 137.07,
+      "indexBytes": 12980003,
+      "indexBytesPerCorpusByte": 0.4234,
+      "indexDir": "/tmp/grain-bench-index-50000-rep0",
+      "mergeMs": 350.13,
+      "preprocessMs": 1690.43,
+      "queries": [
+        {
+          "name": "throughput",
+          "p50Ms": 0.0605,
+          "p50MsWithCount": 0.1147,
+          "p95Ms": 0.0824,
+          "p95MsWithCount": 0.1577,
+          "totalHits": 28750
+        },
+        {
+          "name": "缓存穿透",
+          "p50Ms": 0.1843,
+          "p50MsWithCount": 0.3691,
+          "p95Ms": 0.1876,
+          "p95MsWithCount": 0.4101,
+          "totalHits": 2000
+        },
+        {
+          "name": "链路追踪",
+          "p50Ms": 0.0705,
+          "p50MsWithCount": 0.1348,
+          "p95Ms": 0.0731,
+          "p95MsWithCount": 0.1396,
+          "totalHits": 1250
+        },
+        {
+          "name": "连接",
+          "p50Ms": 0.0527,
+          "p50MsWithCount": 0.0955,
+          "p95Ms": 0.0566,
+          "p95MsWithCount": 0.0985,
+          "totalHits": 26912
+        },
+        {
+          "name": "GetNamedSecurityInfo",
+          "p50Ms": 0.0148,
+          "p50MsWithCount": 0.0236,
+          "p95Ms": 0.0153,
+          "p95MsWithCount": 0.0248,
+          "totalHits": 100
+        },
+        {
+          "name": "GORM连接池",
+          "p50Ms": 1.2649,
+          "p50MsWithCount": 2.4915,
+          "p95Ms": 1.3066,
+          "p95MsWithCount": 2.6075,
+          "totalHits": 100
+        },
+        {
+          "name": "v1.2.3",
+          "p50Ms": 0.0109,
+          "p50MsWithCount": 0.0197,
+          "p95Ms": 0.0114,
+          "p95MsWithCount": 0.021,
+          "totalHits": 100
+        },
+        {
+          "name": "kb_store",
+          "p50Ms": 0.0086,
+          "p50MsWithCount": 0.015,
+          "p95Ms": 0.009,
+          "p95MsWithCount": 0.0161,
+          "totalHits": 100
+        }
+      ],
+      "rep": 0,
+      "rssHwmKb": {
+        "afterBuild": 129544,
+        "afterQuery": 129544,
+        "beforeBuild": 84964
+      },
+      "rssKb": {
+        "afterBuild": 116288,
+        "afterQuery": 104764,
+        "beforeBuild": 84964
+      },
+      "segments": 1,
+      "segmentsBeforeMerge": 8,
+      "run": 0,
+      "sourceFile": "/tmp/grain-bench-rep-50000-0.json"
+    },
+    {
+      "buildMs": 3486.37,
+      "corpusBytes": 30655695,
+      "docsIndexed": 50000,
+      "genMs": 102.57,
+      "indexBytes": 12979793,
+      "indexBytesPerCorpusByte": 0.4234,
+      "indexDir": "/tmp/grain-bench-index-50000-rep0",
+      "mergeMs": 396.65,
+      "preprocessMs": 1585.16,
+      "queries": [
+        {
+          "name": "throughput",
+          "p50Ms": 0.0579,
+          "p50MsWithCount": 0.1081,
+          "p95Ms": 0.0615,
+          "p95MsWithCount": 0.1139,
+          "totalHits": 28750
+        },
+        {
+          "name": "缓存穿透",
+          "p50Ms": 0.1801,
+          "p50MsWithCount": 0.3643,
+          "p95Ms": 0.1891,
+          "p95MsWithCount": 0.3807,
+          "totalHits": 2000
+        },
+        {
+          "name": "链路追踪",
+          "p50Ms": 0.071,
+          "p50MsWithCount": 0.1352,
+          "p95Ms": 0.0748,
+          "p95MsWithCount": 0.1421,
+          "totalHits": 1250
+        },
+        {
+          "name": "连接",
+          "p50Ms": 0.0542,
+          "p50MsWithCount": 0.0973,
+          "p95Ms": 0.0561,
+          "p95MsWithCount": 0.1003,
+          "totalHits": 26912
+        },
+        {
+          "name": "GetNamedSecurityInfo",
+          "p50Ms": 0.0145,
+          "p50MsWithCount": 0.0234,
+          "p95Ms": 0.015,
+          "p95MsWithCount": 0.024,
+          "totalHits": 100
+        },
+        {
+          "name": "GORM连接池",
+          "p50Ms": 1.2686,
+          "p50MsWithCount": 2.5079,
+          "p95Ms": 1.555,
+          "p95MsWithCount": 2.7718,
+          "totalHits": 100
+        },
+        {
+          "name": "v1.2.3",
+          "p50Ms": 0.0113,
+          "p50MsWithCount": 0.0203,
+          "p95Ms": 0.0132,
+          "p95MsWithCount": 0.0217,
+          "totalHits": 100
+        },
+        {
+          "name": "kb_store",
+          "p50Ms": 0.0087,
+          "p50MsWithCount": 0.0155,
+          "p95Ms": 0.0091,
+          "p95MsWithCount": 0.0163,
+          "totalHits": 100
+        }
+      ],
+      "rep": 0,
+      "rssHwmKb": {
+        "afterBuild": 129488,
+        "afterQuery": 129488,
+        "beforeBuild": 84832
+      },
+      "rssKb": {
+        "afterBuild": 116232,
+        "afterQuery": 104640,
+        "beforeBuild": 84832
+      },
+      "segments": 1,
+      "segmentsBeforeMerge": 8,
+      "run": 1,
+      "sourceFile": "/tmp/grain-bench-rep-50000-1.json"
+    },
+    {
+      "buildMs": 3575.43,
+      "corpusBytes": 30655695,
+      "docsIndexed": 50000,
+      "genMs": 118.01,
+      "indexBytes": 12978975,
+      "indexBytesPerCorpusByte": 0.4234,
+      "indexDir": "/tmp/grain-bench-index-50000-rep0",
+      "mergeMs": 377.42,
+      "preprocessMs": 1641.53,
+      "queries": [
+        {
+          "name": "throughput",
+          "p50Ms": 0.0548,
+          "p50MsWithCount": 0.1047,
+          "p95Ms": 0.0567,
+          "p95MsWithCount": 0.1086,
+          "totalHits": 28750
+        },
+        {
+          "name": "缓存穿透",
+          "p50Ms": 0.1813,
+          "p50MsWithCount": 0.3608,
+          "p95Ms": 0.2042,
+          "p95MsWithCount": 0.405,
+          "totalHits": 2000
+        },
+        {
+          "name": "链路追踪",
+          "p50Ms": 0.0687,
+          "p50MsWithCount": 0.1333,
+          "p95Ms": 0.0716,
+          "p95MsWithCount": 0.1374,
+          "totalHits": 1250
+        },
+        {
+          "name": "连接",
+          "p50Ms": 0.0519,
+          "p50MsWithCount": 0.0949,
+          "p95Ms": 0.0568,
+          "p95MsWithCount": 0.0991,
+          "totalHits": 26912
+        },
+        {
+          "name": "GetNamedSecurityInfo",
+          "p50Ms": 0.0145,
+          "p50MsWithCount": 0.0235,
+          "p95Ms": 0.0152,
+          "p95MsWithCount": 0.0245,
+          "totalHits": 100
+        },
+        {
+          "name": "GORM连接池",
+          "p50Ms": 1.2815,
+          "p50MsWithCount": 2.4976,
+          "p95Ms": 1.3475,
+          "p95MsWithCount": 2.5774,
+          "totalHits": 100
+        },
+        {
+          "name": "v1.2.3",
+          "p50Ms": 0.0108,
+          "p50MsWithCount": 0.0194,
+          "p95Ms": 0.0114,
+          "p95MsWithCount": 0.0207,
+          "totalHits": 100
+        },
+        {
+          "name": "kb_store",
+          "p50Ms": 0.0084,
+          "p50MsWithCount": 0.0146,
+          "p95Ms": 0.0087,
+          "p95MsWithCount": 0.0157,
+          "totalHits": 100
+        }
+      ],
+      "rep": 0,
+      "rssHwmKb": {
+        "afterBuild": 129428,
+        "afterQuery": 129428,
+        "beforeBuild": 85044
+      },
+      "rssKb": {
+        "afterBuild": 116124,
+        "afterQuery": 104532,
+        "beforeBuild": 85044
+      },
+      "segments": 1,
+      "segmentsBeforeMerge": 8,
+      "run": 2,
+      "sourceFile": "/tmp/grain-bench-rep-50000-2.json"
+    }
+  ],
+  "repsCount": 3,
+  "rssHwmKb": {
+    "afterBuild": 129428,
+    "afterQuery": 129428,
+    "beforeBuild": 85044
+  },
+  "rssKb": {
+    "afterBuild": 116124,
+    "afterQuery": 104532,
+    "beforeBuild": 85044
+  },
+  "rssNote": "VmRSS/VmHWM from /proc/self/status (Linux). beforeBuild/afterBuild include the in-memory synthetic corpus (≈corpusBytes + Vec overhead) because this harness generates it; a real daemon rebuild streams from object storage. afterQuery measures after the corpus Vec was dropped, but still includes allocator/mmap memory retained by the rebuild writer, so it is NOT the daemon steady-state number of §9.1. Tantivy index pages are mmap page cache and belong to VmRSS only once touched.",
+  "schemaFieldCount": 11,
+  "segments": 1,
+  "segmentsBeforeMerge": 8,
+  "storedFieldCount": 8,
+  "timingDefinition": "buildMs = wall time from Index::create_in_dir through final commit after explicit merge-to-1-segment and wait_merging_threads (includes preprocessing and per-1000-doc commits); mergeMs = tail merge portion; writeMs = add_document + commits before merge",
+  "v": 1,
+  "wallMs": 7865.01,
+  "writeMs": 3197.87,
+  "processIsolation": "each rep ran in a separate process (fresh address space); RSS samples are therefore not inflated by allocator retention from earlier reps",
+  "wallMsTotal": 23544.94
+}

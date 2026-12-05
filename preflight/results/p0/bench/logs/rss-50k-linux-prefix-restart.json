@@ -1,0 +1,478 @@
+{
+  "v": 1,
+  "kind": "daemon-50k-rss",
+  "platform": "linux-wsl2",
+  "status": "pass",
+  "statusSemantics": "pass = steady-state RSS measurement round completed on the already-built 50k index (daemon start -> steady samples -> 20 queries -> steady samples -> stop). No adoption/rebuild is run in this round; the full-flow result is kept under history.previousRun.",
+  "measurementRound": 2,
+  "os": "Linux root 5.15.167.4-microsoft-standard-WSL2 #1 SMP Tue Nov 5 00:21:55 UTC 2024 x86_64 x86_64 x86_64 GNU/Linux",
+  "cpu": "11th Gen Intel(R) Core(TM) i7-11700 @ 2.50GHz",
+  "logicalCpus": 4,
+  "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+  "kernel": "5.15.167.4-microsoft-standard-WSL2",
+  "filesystem": "/dev/sde       ext4 1055762868 21966980 980092416   3% /",
+  "binary": "/root/grain-bench/target/release/grain",
+  "binaryBytes": 18389624,
+  "binaryTimestamp": "2026-12-05 11:05:48.039094893 +0800",
+  "dataDir": "/root/grain-rss-50k",
+  "generatedAt": "2026-12-05T11:21:39.164537+08:00",
+  "totalWallMs": 10187,
+  "corpus": {
+    "docs": 50000,
+    "notesOnDisk": 50000,
+    "corpusBytes": 30610257,
+    "bytesPerNote": 612.2,
+    "synthetic": true,
+    "generator": "preflight/p0-bench/gen-50k.sh",
+    "shape": "notes/<project>/<year>/<month>/note-NNNNN.md, ~600 B, CJK+ASCII frontmatter+body (deterministic LCG)"
+  },
+  "settings": {
+    "path": "/root/grain-rss-50k/.grain/settings.json",
+    "daemonPort": 39369,
+    "daemonStartTimeoutSeconds": 300
+  },
+  "daemon": {
+    "pid": 143968,
+    "record": {
+      "host": "127.0.0.1",
+      "port": 39369,
+      "protocolVersion": "2026-07-28",
+      "state": "stopping",
+      "ipcMode": "socket",
+      "startedAt": "2026-12-05T03:21:29.788Z"
+    },
+    "health": {
+      "version": "0.1.0",
+      "protocolVersion": "2026-07-28",
+      "ready": true,
+      "indexReady": true,
+      "state": "ready",
+      "host": "root"
+    }
+  },
+  "rssMeasurement": {
+    "method": "Linux /proc/<pid>/status VmRSS/VmHWM/VmPeak (and RssAnon/RssFile), §9.3 platform method",
+    "samplingCmd": "awk '$1==\"VmRSS:\" {print $2}' /proc/<pid>/status; same for VmHWM/VmPeak/RssAnon/RssFile",
+    "steadyRule": "ready + 2 s settle, then 3 samples 1 s apart; median reported (§9.1 steady-state definition)",
+    "postStart": {
+      "phase": "post-start-steady",
+      "samples": [
+        {
+          "phase": "post-start-steady/sample1",
+          "at": "2026-12-05T11:21:32+08:00",
+          "vmRssKb": 112880,
+          "vmRssMb": 110.23,
+          "vmHwmKb": 112880,
+          "vmHwmMb": 110.23,
+          "vmPeakKb": 1162468,
+          "vmPeakMb": 1135.22,
+          "rssAnonKb": 102580,
+          "rssFileKb": 10300
+        },
+        {
+          "phase": "post-start-steady/sample2",
+          "at": "2026-12-05T11:21:33+08:00",
+          "vmRssKb": 118160,
+          "vmRssMb": 115.39,
+          "vmHwmKb": 118160,
+          "vmHwmMb": 115.39,
+          "vmPeakKb": 1162468,
+          "vmPeakMb": 1135.22,
+          "rssAnonKb": 107860,
+          "rssFileKb": 10300
+        },
+        {
+          "phase": "post-start-steady/sample3",
+          "at": "2026-12-05T11:21:34+08:00",
+          "vmRssKb": 125024,
+          "vmRssMb": 122.09,
+          "vmHwmKb": 125024,
+          "vmHwmMb": 122.09,
+          "vmPeakKb": 1162468,
+          "vmPeakMb": 1135.22,
+          "rssAnonKb": 114724,
+          "rssFileKb": 10300
+        }
+      ],
+      "vmRssMedianMb": 115.39,
+      "vmRssMaxMb": 122.09,
+      "rssAnonMedianKb": 107860
+    },
+    "postQuery": {
+      "phase": "post-query-steady",
+      "samples": [
+        {
+          "phase": "post-query-steady/sample1",
+          "at": "2026-12-05T11:21:36+08:00",
+          "vmRssKb": 146516,
+          "vmRssMb": 143.08,
+          "vmHwmKb": 146516,
+          "vmHwmMb": 143.08,
+          "vmPeakKb": 1162468,
+          "vmPeakMb": 1135.22,
+          "rssAnonKb": 133272,
+          "rssFileKb": 13244
+        },
+        {
+          "phase": "post-query-steady/sample2",
+          "at": "2026-12-05T11:21:37+08:00",
+          "vmRssKb": 151004,
+          "vmRssMb": 147.46,
+          "vmHwmKb": 151004,
+          "vmHwmMb": 147.46,
+          "vmPeakKb": 1162468,
+          "vmPeakMb": 1135.22,
+          "rssAnonKb": 137760,
+          "rssFileKb": 13244
+        },
+        {
+          "phase": "post-query-steady/sample3",
+          "at": "2026-12-05T11:21:38+08:00",
+          "vmRssKb": 159716,
+          "vmRssMb": 155.97,
+          "vmHwmKb": 159716,
+          "vmHwmMb": 155.97,
+          "vmPeakKb": 1162468,
+          "vmPeakMb": 1135.22,
+          "rssAnonKb": 146472,
+          "rssFileKb": 13244
+        }
+      ],
+      "vmRssMedianMb": 147.46,
+      "vmRssMaxMb": 155.97,
+      "rssAnonMedianKb": 137760
+    },
+    "steadyVmRssMb": 147.46,
+    "steadyVmRssMaxMb": 155.97,
+    "steadyRssAnonKb": 137760,
+    "peakVmHwmMb": 155.97,
+    "vmPeakMb": 1135.22,
+    "note": "This round's VmHWM/VmPeak cover startup scan + 20 queries only (no in-process rebuild); the full-flow round's rebuild-inclusive peak is kept under history.previousRun. Steady samples are taken after 2 s settle. VmRSS includes mmap'd Tantivy index pages (§9.4)."
+  },
+  "index": {
+    "rows": 50000,
+    "segments": 1,
+    "indexReady": true,
+    "state": "ok",
+    "generation": "000000000002",
+    "tantivyBytes": 12909427,
+    "sidecarBytes": 31784960,
+    "indexTotalBytes": 44694387,
+    "corpusBytes": 30610257,
+    "indexTotalRatio": 1.4601,
+    "indexDirBytesAllGenerations": 44735134,
+    "authorityDirBytes": 51709601,
+    "objectsBytes": 36939425,
+    "note": "indexTotalBytes = index/<current>/tantivy + index/<current>/meta.db (same split as grain bench sidecarBytes/indexTotalBytes, §9.1); filesystem-measured, no estimation"
+  },
+  "queries": {
+    "stats": {
+      "count": 20,
+      "wallMinMs": 5,
+      "wallP50Ms": 7,
+      "wallMaxMs": 17,
+      "note": "CLI wall time per query (process spawn + IPC + search); §9.1 p95 is a daemon-internal measure, so these numbers are NOT comparable to it."
+    },
+    "results": [
+      {
+        "round": 1,
+        "query": "连接",
+        "exitCode": 0,
+        "wallMs": 7,
+        "totalHits": 27892
+      },
+      {
+        "round": 1,
+        "query": "数据库连接",
+        "exitCode": 0,
+        "wallMs": 14,
+        "totalHits": 10000
+      },
+      {
+        "round": 1,
+        "query": "缓存穿透",
+        "exitCode": 0,
+        "wallMs": 17,
+        "totalHits": 34696
+      },
+      {
+        "round": 1,
+        "query": "链路追踪",
+        "exitCode": 0,
+        "wallMs": 15,
+        "totalHits": 18277
+      },
+      {
+        "round": 1,
+        "query": "throughput",
+        "exitCode": 0,
+        "wallMs": 7,
+        "totalHits": 35188
+      },
+      {
+        "round": 1,
+        "query": "GetNamedSecurityInfo",
+        "exitCode": 0,
+        "wallMs": 6,
+        "totalHits": 7264
+      },
+      {
+        "round": 1,
+        "query": "kb_store",
+        "exitCode": 0,
+        "wallMs": 9,
+        "totalHits": 7210
+      },
+      {
+        "round": 1,
+        "query": "v1.2.3",
+        "exitCode": 0,
+        "wallMs": 8,
+        "totalHits": 7111
+      },
+      {
+        "round": 1,
+        "query": "GORM连接池",
+        "exitCode": 0,
+        "wallMs": 8,
+        "totalHits": 7229
+      },
+      {
+        "round": 1,
+        "query": "HTTP/2",
+        "exitCode": 0,
+        "wallMs": 6,
+        "totalHits": 7109
+      },
+      {
+        "round": 2,
+        "query": "连接",
+        "exitCode": 0,
+        "wallMs": 5,
+        "totalHits": 27892
+      },
+      {
+        "round": 2,
+        "query": "数据库连接",
+        "exitCode": 0,
+        "wallMs": 12,
+        "totalHits": 10000
+      },
+      {
+        "round": 2,
+        "query": "缓存穿透",
+        "exitCode": 0,
+        "wallMs": 12,
+        "totalHits": 34696
+      },
+      {
+        "round": 2,
+        "query": "链路追踪",
+        "exitCode": 0,
+        "wallMs": 7,
+        "totalHits": 18277
+      },
+      {
+        "round": 2,
+        "query": "throughput",
+        "exitCode": 0,
+        "wallMs": 7,
+        "totalHits": 35188
+      },
+      {
+        "round": 2,
+        "query": "GetNamedSecurityInfo",
+        "exitCode": 0,
+        "wallMs": 6,
+        "totalHits": 7264
+      },
+      {
+        "round": 2,
+        "query": "kb_store",
+        "exitCode": 0,
+        "wallMs": 5,
+        "totalHits": 7210
+      },
+      {
+        "round": 2,
+        "query": "v1.2.3",
+        "exitCode": 0,
+        "wallMs": 6,
+        "totalHits": 7111
+      },
+      {
+        "round": 2,
+        "query": "GORM连接池",
+        "exitCode": 0,
+        "wallMs": 6,
+        "totalHits": 7229
+      },
+      {
+        "round": 2,
+        "query": "HTTP/2",
+        "exitCode": 0,
+        "wallMs": 6,
+        "totalHits": 7109
+      }
+    ]
+  },
+  "steps": [
+    {
+      "name": "daemon start (existing indexed data dir)",
+      "command": "grain --data-dir <tmp> daemon start",
+      "elapsedMs": 205,
+      "ok": true,
+      "output": "正在启动 daemon…\ndaemon 已就绪（http://127.0.0.1:39369/mcp）\npid: 143968\nport: 39369"
+    },
+    {
+      "name": "verify pre-built 50k index active (no adoption/rebuild this round)",
+      "command": "grain --data-dir <tmp> index status --json",
+      "elapsedMs": 50,
+      "ok": true,
+      "rows": 50000,
+      "unindexedCount": 0,
+      "segments": 1,
+      "indexReady": true,
+      "note": "adoption/rebuild happened in the previous full-flow round; this round only measures steady state"
+    },
+    {
+      "name": "20 notes search queries",
+      "command": "grain --data-dir <tmp> notes search <q> --limit 20 --json",
+      "elapsedMs": 169,
+      "ok": true
+    },
+    {
+      "name": "daemon stop",
+      "command": "grain --data-dir <tmp> daemon stop",
+      "elapsedMs": 53,
+      "ok": true,
+      "exitCode": 0
+    }
+  ],
+  "history": {
+    "note": "The previous full-flow result is preserved verbatim as /root/grain-rss-results/rss-50k-linux-restart.json.previous.json; nothing in this measurement overrides it.",
+    "previousRun": {
+      "status": "ok",
+      "generatedAt": "2026-12-05T11:18:20.747715+08:00",
+      "binaryTimestamp": "2026-12-05 11:05:48.039094893 +0800",
+      "measurementKind": "full-flow (adoption + rebuild)",
+      "rebuildStep": {
+        "name": "index rebuild --accept-external (background CLI + daemon-completion poll)",
+        "elapsedMs": 190635,
+        "ok": true,
+        "cliExitCode": "0",
+        "cliWallMs": "190634",
+        "daemonCompletionMs": "179615",
+        "rows": 50000,
+        "acceptedCount": 50000
+      },
+      "rssMeasurement": {
+        "method": "Linux /proc/<pid>/status VmRSS/VmHWM/VmPeak (and RssAnon/RssFile), §9.3 platform method",
+        "samplingCmd": "awk '$1==\"VmRSS:\" {print $2}' /proc/<pid>/status; same for VmHWM/VmPeak/RssAnon/RssFile",
+        "steadyRule": "ready + 2 s settle, then 3 samples 1 s apart; median reported (§9.1 steady-state definition)",
+        "postRebuild": {
+          "phase": "post-rebuild-steady",
+          "samples": [
+            {
+              "phase": "post-rebuild-steady/sample1",
+              "at": "2026-12-05T11:18:10.838355+08:00",
+              "vmRssKb": 688556,
+              "vmRssMb": 672.42,
+              "vmHwmKb": 689936,
+              "vmHwmMb": 673.77,
+              "vmPeakKb": 2199664,
+              "vmPeakMb": 2148.11,
+              "rssAnonKb": 676716,
+              "rssFileKb": 12104
+            },
+            {
+              "phase": "post-rebuild-steady/sample2",
+              "at": "2026-12-05T11:18:11.863195+08:00",
+              "vmRssKb": 693572,
+              "vmRssMb": 677.32,
+              "vmHwmKb": 693572,
+              "vmHwmMb": 677.32,
+              "vmPeakKb": 2199664,
+              "vmPeakMb": 2148.11,
+              "rssAnonKb": 681468,
+              "rssFileKb": 12104
+            },
+            {
+              "phase": "post-rebuild-steady/sample3",
+              "at": "2026-12-05T11:18:12.889253+08:00",
+              "vmRssKb": 700964,
+              "vmRssMb": 684.54,
+              "vmHwmKb": 700964,
+              "vmHwmMb": 684.54,
+              "vmPeakKb": 2199664,
+              "vmPeakMb": 2148.11,
+              "rssAnonKb": 688860,
+              "rssFileKb": 12104
+            }
+          ],
+          "vmRssMedianMb": 677.32,
+          "vmRssMaxMb": 684.54,
+          "rssAnonMedianKb": 681468
+        },
+        "postQuery": {
+          "phase": "post-query-steady",
+          "samples": [
+            {
+              "phase": "post-query-steady/sample1",
+              "at": "2026-12-05T11:18:16.505264+08:00",
+              "vmRssKb": 725764,
+              "vmRssMb": 708.75,
+              "vmHwmKb": 726028,
+              "vmHwmMb": 709.01,
+              "vmPeakKb": 2199664,
+              "vmPeakMb": 2148.11,
+              "rssAnonKb": 710276,
+              "rssFileKb": 15752
+            },
+            {
+              "phase": "post-query-steady/sample2",
+              "at": "2026-12-05T11:18:17.538121+08:00",
+              "vmRssKb": 730252,
+              "vmRssMb": 713.14,
+              "vmHwmKb": 730252,
+              "vmHwmMb": 713.14,
+              "vmPeakKb": 2199664,
+              "vmPeakMb": 2148.11,
+              "rssAnonKb": 714500,
+              "rssFileKb": 15752
+            },
+            {
+              "phase": "post-query-steady/sample3",
+              "at": "2026-12-05T11:18:18.569210+08:00",
+              "vmRssKb": 736324,
+              "vmRssMb": 719.07,
+              "vmHwmKb": 736324,
+              "vmHwmMb": 719.07,
+              "vmPeakKb": 2199664,
+              "vmPeakMb": 2148.11,
+              "rssAnonKb": 720572,
+              "rssFileKb": 15752
+            }
+          ],
+          "vmRssMedianMb": 713.14,
+          "vmRssMaxMb": 719.07,
+          "rssAnonMedianKb": 714500
+        },
+        "steadyVmRssMb": 713.14,
+        "steadyVmRssMaxMb": 719.07,
+        "steadyRssAnonKb": 714500,
+        "peakVmHwmMb": 719.07,
+        "vmPeakMb": 2148.11,
+        "note": "VmHWM/VmPeak cover the whole process lifetime (including the in-process index rebuild) and are not the steady-state budget; steady samples are taken after rebuild + queries settled. VmRSS includes mmap'd Tantivy index pages (§9.4: RSS is not the index size)."
+      },
+      "historyFile": "/root/grain-rss-results/rss-50k-linux.json"
+    }
+  },
+  "limitations": [
+    "Synthetic 50k corpus (uniform ~600 B notes, small vocabulary, no deletes/updates/tombstones, no 8 MiB bodies): absolute latency is optimistic vs. real notes (§9.4 caveat R10).",
+    "This is the restart measurement round: the data dir was adopted/rebuilt by the previous full-flow round; adoption is not re-exercised here, and the previous record is preserved under history.previousRun.",
+    "Single measurement round (not a 3-run median); RSS can vary with allocator state and page-cache warmth.",
+    "This round's peak excludes the in-process rebuild; the rebuild-inclusive peak is only in history.previousRun.",
+    "Query wall times include CLI process spawn + IPC and are not §9.1 daemon-internal p95; WSL2 (4 vCPU) differs from native Windows (16 vCPU)."
+  ]
+}

@@ -1,0 +1,9 @@
+# Clippy configuration for the Grain workspace.
+#
+# `GrainError` is the stable error contract shared by CLI/IPC/MCP (§7.5); it is
+# intentionally a plain data type (code + message + optional context) rather
+# than a boxed trait object. Its stack size slightly exceeds clippy's default
+# `result_large_err` threshold, so the threshold is raised instead of boxing the
+# public error type (which would change every constructor site for no runtime
+# benefit in this local-first, non-hot-loop code).
+large-error-threshold = 256

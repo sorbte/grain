@@ -1,0 +1,69 @@
+[11:07:59] corpus: 50000 notes, 30610257 bytes (reused, not regenerated)
+[11:07:59] data dir: E:\M\Rust\grain\.buildtmp\rss-50k-windows
+[11:07:59] settings: E:\M\Rust\grain\.buildtmp\rss-50k-windows\.grain\settings.json (daemon.port=58510, startTimeoutSeconds=300)
+[11:07:59] starting daemon on existing 50k index...
+[11:08:05] daemon start exit=0 elapsed=6254ms: 正在启动 daemon… / daemon 已就绪（http://127.0.0.1:58510/mcp） / pid: 40296 / port: 58510
+[11:08:05] daemon pid=40296 port=58510 state=ready
+[11:08:05] health: ready=True indexReady=True state=ready
+[11:08:05] index active: rows=50000 indexReady=True unindexed=0 segments=1 state=ok
+[11:08:09] RSS post-start steady: workingSetMedian=44.75MB privateMedian=39.27MB
+[11:08:09] running 20 notes search queries (2 x 10)...
+[11:08:09] query round=1 '连接' exit=0 hits=27892 wall=24.8ms
+[11:08:09] query round=1 '数据库连接' exit=0 hits=10000 wall=28.96ms
+[11:08:09] query round=1 '缓存穿透' exit=0 hits=34696 wall=29.4ms
+[11:08:09] query round=1 '链路追踪' exit=0 hits=18277 wall=25.41ms
+[11:08:09] query round=1 'throughput' exit=0 hits=35188 wall=25.27ms
+[11:08:09] query round=1 'GetNamedSecurityInfo' exit=0 hits=7264 wall=24.5ms
+[11:08:09] query round=1 'kb_store' exit=0 hits=7210 wall=23.42ms
+[11:08:09] query round=1 'v1.2.3' exit=0 hits=7111 wall=25.83ms
+[11:08:09] query round=1 'GORM连接池' exit=0 hits=7229 wall=22.51ms
+[11:08:10] query round=1 'HTTP/2' exit=0 hits=7109 wall=22.99ms
+[11:08:10] query round=2 '连接' exit=0 hits=27892 wall=20.73ms
+[11:08:10] query round=2 '数据库连接' exit=0 hits=10000 wall=26.07ms
+[11:08:10] query round=2 '缓存穿透' exit=0 hits=34696 wall=28.41ms
+[11:08:10] query round=2 '链路追踪' exit=0 hits=18277 wall=21.73ms
+[11:08:10] query round=2 'throughput' exit=0 hits=35188 wall=21.38ms
+[11:08:10] query round=2 'GetNamedSecurityInfo' exit=0 hits=7264 wall=23.85ms
+[11:08:10] query round=2 'kb_store' exit=0 hits=7210 wall=20.76ms
+[11:08:10] query round=2 'v1.2.3' exit=0 hits=7111 wall=20.68ms
+[11:08:10] query round=2 'GORM连接池' exit=0 hits=7229 wall=21.14ms
+[11:08:10] query round=2 'HTTP/2' exit=0 hits=7109 wall=23.25ms
+[11:08:10] queries: 20 runs, allExit0=True, wall min/p50/max = 20.68/23.85/29.4 ms
+[11:08:14] RSS post-query steady: workingSetMedian=48.95MB privateMedian=39.53MB peakWorkingSet=69.07MB
+[11:08:19] daemon stop exit=0 processExited=True
+[11:08:21] wrote E:\M\Rust\grain\preflight\results\p0\bench\rss-50k-windows-restart.json
+[11:09:58] previous run (rss-50k-windows.json) backed up to E:\M\Rust\grain\preflight\results\p0\bench\logs\rss-50k-windows.previous-run.json (status=ok, generatedAt=12/05/2026 11:06:18)
+[11:10:02] corpus: 50000 notes, 30610257 bytes (reused, not regenerated)
+[11:10:02] data dir: E:\M\Rust\grain\.buildtmp\rss-50k-windows
+[11:10:02] settings: E:\M\Rust\grain\.buildtmp\rss-50k-windows\.grain\settings.json (daemon.port=56366, startTimeoutSeconds=300)
+[11:10:02] starting daemon on existing 50k index...
+[11:10:06] daemon start exit=0 elapsed=4182ms: 正在启动 daemon… / daemon 已就绪（http://127.0.0.1:56366/mcp） / pid: 19020 / port: 56366
+[11:10:06] daemon pid=19020 port=56366 state=ready
+[11:10:06] health: ready=True indexReady=True state=ready
+[11:10:06] index active: rows=50000 indexReady=True unindexed=0 segments=1 state=ok
+[11:10:11] RSS post-start steady: workingSetMedian=42.25MB privateMedian=36.63MB
+[11:10:11] running 20 notes search queries (2 x 10)...
+[11:10:11] query round=1 '连接' exit=0 hits=27892 wall=25.84ms
+[11:10:11] query round=1 '数据库连接' exit=0 hits=10000 wall=31.63ms
+[11:10:11] query round=1 '缓存穿透' exit=0 hits=34696 wall=36.09ms
+[11:10:11] query round=1 '链路追踪' exit=0 hits=18277 wall=31.52ms
+[11:10:11] query round=1 'throughput' exit=0 hits=35188 wall=28.35ms
+[11:10:11] query round=1 'GetNamedSecurityInfo' exit=0 hits=7264 wall=28.21ms
+[11:10:11] query round=1 'kb_store' exit=0 hits=7210 wall=30.15ms
+[11:10:11] query round=1 'v1.2.3' exit=0 hits=7111 wall=28.04ms
+[11:10:11] query round=1 'GORM连接池' exit=0 hits=7229 wall=27.71ms
+[11:10:11] query round=1 'HTTP/2' exit=0 hits=7109 wall=27.23ms
+[11:10:11] query round=2 '连接' exit=0 hits=27892 wall=50.1ms
+[11:10:11] query round=2 '数据库连接' exit=0 hits=10000 wall=33.72ms
+[11:10:11] query round=2 '缓存穿透' exit=0 hits=34696 wall=35.67ms
+[11:10:11] query round=2 '链路追踪' exit=0 hits=18277 wall=29.19ms
+[11:10:11] query round=2 'throughput' exit=0 hits=35188 wall=28.86ms
+[11:10:11] query round=2 'GetNamedSecurityInfo' exit=0 hits=7264 wall=24.75ms
+[11:10:11] query round=2 'kb_store' exit=0 hits=7210 wall=23.72ms
+[11:10:11] query round=2 'v1.2.3' exit=0 hits=7111 wall=24.46ms
+[11:10:11] query round=2 'GORM连接池' exit=0 hits=7229 wall=44.83ms
+[11:10:11] query round=2 'HTTP/2' exit=0 hits=7109 wall=23.66ms
+[11:10:11] queries: 20 runs, allExit0=True, wall min/p50/max = 23.66/28.86/50.1 ms
+[11:10:15] RSS post-query steady: workingSetMedian=48.01MB privateMedian=38.55MB peakWorkingSet=69.09MB
+[11:10:20] daemon stop exit=0 processExited=True
+[11:10:22] wrote E:\M\Rust\grain\preflight\results\p0\bench\rss-50k-windows-restart.json

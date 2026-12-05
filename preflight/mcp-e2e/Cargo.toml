@@ -1,0 +1,39 @@
+[package]
+name = "grain-mcp-e2e"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.88"
+description = "Grain P0 preflight: real HTTP + stdio MCP end-to-end probe against rmcp 3.12.1 and the 2026-07-28 stateless contract"
+publish = false
+build = "build.rs"
+
+[[bin]]
+name = "grain-mcp-e2e"
+path = "src/main.rs"
+
+[dependencies]
+# Pinned exactly to the crate version under test (Go/No-Go #2 in docs/feasibility-report.md §7).
+#
+# Note: `transport-child-process` alone does NOT compile in rmcp 3.12.1
+# (`error[E0432]: unresolved import crate::RoleClient`); the client feature must
+# be enabled too. Hence `client`, which is also needed for the rmcp-client
+# happy-path and old-client-rejection cases.
+rmcp = { version = "=3.12.1", features = [
+    "server",
+    "client",
+    "macros",
+    "transport-io",
+    "transport-streamable-http-server",
+    "transport-streamable-http-client-reqwest",
+    "transport-child-process",
+] }
+tokio = { version = "1", features = ["full"] }
+axum = "0.8"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+# Plain-HTTP only (loopback); this driver's own client needs no TLS backend.
+reqwest = { version = "0.12", default-features = false, features = ["json"] }
+anyhow = "1"
+
+[profile.release]
+debug = false

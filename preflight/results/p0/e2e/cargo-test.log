@@ -1,0 +1,26 @@
+   Compiling grain v0.1.0 (E:\M\Rust\grain\crates\grain)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 7.02s
+     Running tests\e2e_acceptance.rs (target\debug\build\grain/0d95c7b68b7ddee9\out\e2e_acceptance-0d95c7b68b7ddee9.exe)
+
+running 9 tests
+test cli_contract_exit_codes_and_json_stdout ... E2E_CASE	cli_contract_exit_codes_and_json_stdout	pass	11437	status=0、未知命令=2、notes get=3、零命中=1（reason=no_results）
+ok
+test crash_recovery_restart_and_second_instance_lock ... E2E_CASE	crash_recovery_restart_and_second_instance_lock	pass	15705	kill pid=18380 → restart pid=6260，2 篇笔记一致；第二实例 E_LOCKED=6260
+ok
+test daemon_lifecycle_start_health_record_stop ... E2E_CASE	daemon_lifecycle_start_health_record_stop	pass	24842	pid=8012 port=51069 默认设置；stop 后 pid=null、进程退出、可再次启动
+ok
+test index_rebuild_conflict_and_accept_external ... E2E_CASE	index_rebuild_conflict_and_accept_external	pass	13249	E_CONFLICT 含路径 notes/grain/重建冲突笔记.md（exit 3）；--accept-external 后正文含外部标记并重建 rows=
+ok
+test mcp_http_8mib_round_trip_and_limits ... E2E_CASE	mcp_http_8mib_round_trip_and_limits	pass	36413	len=8388608 fnv1a=c124480f73cbba0d 经 MCP kb_get 与 IPC notes.get 完整往返；8MiB+1/U+0007 被 E_INVALID 拒绝
+ok
+test mcp_http_tools_auth_version_and_crud ... E2E_CASE	mcp_http_tools_auth_version_and_crud	pass	10710	8 tools; CJK note notes/知识库/缓存穿透与连接池.md; 401/400 gates; CRUD 一致
+ok
+test stdio_proxy_mirrors_http_and_exits_zero ... E2E_CASE	stdio_proxy_mirrors_http_and_exits_zero	pass	10837	8 个工具、kb_list 1 条与 HTTP 一致；EOF 退出 0，stdout 无日志污染
+ok
+test watch_drift_restore_and_evidence ... E2E_CASE	watch_drift_restore_and_evidence	pass	15661	外部字节已留证 E:\M\Rust\grain\.buildtmp\.tmpxHzUAh\.grain\drift\20261205T022838Z\notes\grain\漂移还原笔记.md（len=212 fnv1a=7fe87a46cda4ddb8）并还原权威 len=178 fnv1a=4c06ee6d8f7d9a93
+ok
+test windows_non_ascii_notes_and_doctor ... E2E_CASE	windows_non_ascii_notes_and_doctor	pass	13281	非 ASCII 路径 notes/知识库/非ASCII笔记：缓存穿透与连接池.md；长标题路径 139；doctor 健康=0、发现=3、fix-acl=Some(0)
+ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 152.14s
+

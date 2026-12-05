@@ -1,0 +1,155 @@
+{
+  "spec": "openspec/changes/p0-foundation/specs/watch-drift/spec.md",
+  "capability": "watch-drift",
+  "change": "p0-foundation",
+  "verifier": "verify-watch",
+  "iteration": 3,
+  "verifiedAt": "2026-12-05T13:02:00+08:00",
+  "snapshotNote": "迭代 3（最终轮）复验：lead 声明仅改 crates/grain-core/src/engine/maintenance.rs（12:53:17）修复迭代 2 的 CRITICAL。复核时另发现 crates/grain/tests/e2e_acceptance.rs 于 12:54:18 被改（非本轮定向范围，故本轮未重跑 e2e，如实记入 unverifiable）。针对修复只做定向复验：watch:: 19 passed、engine::maintenance 18 passed、真实 daemon + 非共享句柄二次失败探针通过。只读，仅写本报告文件；临时探针/日志在 .buildtmp/verify-watch/。",
+  "verdict": "READY_WITH_WARNINGS",
+  "summary": "迭代 2 的新增 CRITICAL 已解除且无新 CRITICAL：mark_healed_if_pending 现仅在验证成功后调用（bytes 已等于权威 / restore_external atomic_write Ok / restore_missing atomic_write Ok），Failed/Corrupt 分支防御性从 healed_paths 移除；apply_healed_paths 只在 pending 真正清空时允许 health 恢复。定向测试通过：watch:: 19、engine::maintenance 18（含新增 repeated_restore_failures_keep_pending_and_never_report_recovered 与强化后的 Windows 持有句柄二次失败断言）。真实探针复验：占用句柄导致连续两次 reconcile 失败时 pending 仍在、doctor 报 drift_restore_pending+degraded、无 health.recovered/drift.pending_cleared；释放句柄后 watcher 自愈才清 pending 并恢复 ready；重启后权威字节一致。5 条 Requirement 均有实现与自动化测试；10 个 Scenario 中 9 个有自动化覆盖，仅 Scenario “Reconciliation stuck” 仍无测试且挂起路径无看门狗（WARNING，不阻塞本 capability 其余部分）。最终 verdict：READY_WITH_WARNINGS。",
+  "requirements": [
+    {
+      "name": "Recursive watching and reconciliation",
+      "status": "verified",
+      "evidence": [
+        "实现：crates/grain-core/src/watch/mod.rs:417-425 递归监听；:91-160 ignore 规则；:630-640 防抖（watch.debounceMs）；:680-693 pending 溢出转全量扫并记 watch.overflow；:30 每 600s 对账；:433-476/698-737 watch-limit 降级（plan_fallback:470-476）；:916-930 全量扫/周期维护。",
+        "测试（迭代 2 新增、迭代 3 复跑仍 19 passed）：watch/mod.rs:1348-1385 新建子目录+md 被观察且不采纳；:1387-1427 重命名已登记文件（旧路径还原、新路径不采纳）；:1429-1449 删除已登记文件还原；:1451-1480 同路径 8 次快写防抖合并为 1 条 drift.restored；:1482-1511 真实 PollWatcher 后端检测并还原外改、记 watch.degraded；:1293-1301 plan_fallback 决策矩阵。",
+        "覆盖边界：Windows 无法注入 inotify watch-limit 事件；运行时 limit→切换由纯决策函数 + 强制 PollWatcher 端到端覆盖（unverifiable 1）。"
+      ]
+    },
+    {
+      "name": "Drift classification",
+      "status": "verified",
+      "evidence": [
+        "实现：crates/grain-core/src/engine/maintenance.rs:566-764 classify_managed_path/restore_external/restore_missing/evidence_external/record_restore_failure；corrupt 拒绝还原并降级。",
+        "测试：engine::maintenance 18 passed（分类/还原、未登记不采纳、corrupt 拒绝还原并降级、maintenance gate 跳过、unregistered 日志聚合）；e2e watch_drift_restore_and_evidence 在迭代 2 通过（本轮未重跑 e2e，见 unverifiable 4）；product-e2e.json 记录 index rebuild E_CONFLICT/--accept-external pass。"
+      ]
+    },
+    {
+      "name": "Drift evidence retention",
+      "status": "verified_with_caveats",
+      "evidence": [
+        "实现：crates/grain-core/src/watch/drift.rs:61-350 证据目录/写入/scan/show/read/purge（keepDays+maxBytes，扫描不完整不删）；maintenance.rs:102-176/251-274 列表与清理。",
+        "测试：watch::drift 6 passed；maintenance 含分页、E_CONFLICT、默认保留、older-than 0 清空、drift_last_at 跟踪与 purge 复位（maintenance.rs:1714-1738）。",
+        "caveat：'不进 git'仍为 best-effort（warning 2）；'不进 backup/share'在 P0 无实现（unverifiable 2）。"
+      ]
+    },
+    {
+      "name": "Restore atomicity and conflict handling",
+      "status": "verified",
+      "evidence": [
+        "实现：crates/grain-core/src/platform/mod.rs:618-762 atomic_write/ReplaceFileW/bounded retry（5 次 50–1000ms，耗尽 E_IO）；watch/drift.rs:400-418 remove_pending_restores；maintenance.rs:150-249 drift_restore（symlink_metadata 冲突检查，E_CONFLICT 不覆盖）；:928-1004 apply_healed_paths/heal_drift_health_if_clean（仅 pending 空且全部降级原因均为 drift 类时恢复）；recovery/mod.rs:1014-1095 retry_pending_restores（再次留证失败不覆盖、保留 pending）。",
+        "迭代 3 修复验证：classify_managed_path 仅在三处验证成功路径调用 mark_healed_if_pending（maintenance.rs:609/653/695），Failed/Corrupt 分支 retain 移除（:545/:555）；apply_healed_paths 仅处理成功路径。新增测试 repeated_restore_failures_keep_pending_and_never_report_recovered（:1902-1982，两轮失败后 pending 仍在、Degraded、无 health.recovered/drift.pending_cleared、doctor 报 pending；修复存储后 recovery 才收敛）；强化 windows_held_handle_restore_keeps_pending_then_recovery_heals（:1786-1899，第二次仍失败 pending=1/Degraded/doctor pending，释放后 recovery 恢复）。",
+        "真实探针（迭代 3，当前二进制 + 非共享句柄，逐 500ms 采样）：连续两次 restore_failed 后 late 检查 state=degraded ready=False doctorCodes=drift_restore_pending,degraded、pendingRestoreSamples=1；daemon.log 两次 reconcile.completed failed=1 期间无 pending_cleared/health.recovered；释放句柄后 drift.restored → pending_cleared+health.recovered、doctor ok=True；重启后权威字节一致。证据 .buildtmp/verify-watch/handle-20261205T125942/.grain/daemon.log。",
+        "既有：platform::tests 18 passed（held-handle/ReplaceFileW）；drift E_CONFLICT 测试 passed。"
+      ]
+    },
+    {
+      "name": "Index reconciliation and health",
+      "status": "partial",
+      "evidence": [
+        "实现：index health 字段 crates/grain-core/src/index/mod.rs:72-152；index status 暴露 indexReady/pendingCount/unindexedCount/driftCount（engine/read.rs:95-164）；/health ready/indexReady/state（types.rs:468-475）；health 递增发布含 drift_last_at（maintenance.rs:795-850）；目录事件精确重算 unindexed 前缀（:856-896）；drift-only 降级可在验证修复后恢复（:956-1004）。",
+        "测试：engine::maintenance 18 passed（含 unregistered 删除后计数回落 :1629-1668、pending 自愈健康恢复 :1670-1712、drift_last_at :1714-1738）。",
+        "缺口：Scenario “Reconciliation stuck” 仍无自动化测试，且启动对账挂起（不返回错误）时无超时/看门狗；daemon 仍先发布 ready=true 再同步执行对账（warning 1）。"
+      ]
+    }
+  ],
+  "critical": [],
+  "warnings": [
+    {
+      "issue": "Scenario “Reconciliation stuck” 仍无自动化测试且挂起路径未处理：daemon 在启动对账之前发布 /health ready=true（daemon.rs:314），启动对账同步执行、仅在返回 Err 时降级（daemon.rs:340-348）；若对账挂起（不返回错误），/health 会保持 ready=true（indexReady=false、写被维护门挡住），与 Requirement 5 的“卡住时不得声称 ready”不完全一致。doctor 的通用 degraded 项已有可执行命令（doctor.rs:284 提示重启 daemon）。",
+      "location": "crates/grain-server/src/daemon.rs:314,323,340-348；crates/grain-core/src/doctor.rs:284；spec Scenario “Reconciliation stuck”",
+      "recommendation": "为启动对账加超时/看门狗（超时 → mark_degraded + lifecycle=Degraded + 事件日志），并加 daemon 级失败注入测试：startup_reconcile 返回 Err/超时 → /health degraded、写 E_BUSY、doctor 给出重启命令。"
+    },
+    {
+      "issue": "Requirement 3 的“留证 MUST NOT 进入 git”仍是尽力而为：layout.rs:210-212 仅在 .gitignore 不存在时写入 '.grain/'，已有 .gitignore 不被校验/追加；漂移证据位于 .grain/drift 下，用户 git add -A 仍可能提交（本轮未改）。",
+      "location": "crates/grain-core/src/layout.rs:83-85,205-212；证据目录 crates/grain-core/src/watch/drift.rs:61-63",
+      "recommendation": "在 ensure_user_skeleton 中检查现有 .gitignore 是否含 .grain/（缺失则原子追加），或由 doctor 报告风险；补“已有 .gitignore 不含 .grain/”测试。"
+    }
+  ],
+  "suggestions": [
+    {
+      "issue": "replace_with_retry 的错误文案“（临时文件已保留以便重试）”与实现不符：atomic_write 在替换失败后会删除临时文件（platform/mod.rs:651-652，文案 :743）。",
+      "location": "crates/grain-core/src/platform/mod.rs:651-652,739-762",
+      "recommendation": "删除该文案或改为“临时文件已清理”；若确需保留临时文件供重试，则不要在此处删除并补清理策略。"
+    },
+    {
+      "issue": "drift_restore 的 TOCTOU 注释过度声明：改用 symlink_metadata 能识别悬空链接并拒绝，但“检查→atomic_write”之间目标若被外部创建，ReplaceFileW 仍会覆盖新文件，“closes the TOCTOU gap”并不成立（maintenance.rs:156-159）。",
+      "location": "crates/grain-core/src/engine/maintenance.rs:156-177",
+      "recommendation": "修正注释说明残留窗口，或先 create_new 占位/在单写路径内串行化检查；补“检查后出现目标”的测试或明确不在 P0 承诺。"
+    },
+    {
+      "issue": "同一持续失败的漂移还原每轮 reconcile 都新建 .grain/drift/<ts>/ 批次重复留证（maintenance.rs:635-764 每轮 evidence_external → new_batch），pending 已存在时无冷却/去重，持续占用 drift.maxBytes（迭代 3 探针中同一占用期两次失败产生两次留证）。",
+      "location": "crates/grain-core/src/engine/maintenance.rs:635-764；crates/grain-core/src/watch/drift.rs:74-90",
+      "recommendation": "若同路径已有 pending 且目标字节未再变化，跳过重复留证或复用 evidence_ts；补“连续失败只产生一份留证”的测试。"
+    },
+    {
+      "issue": "自动还原失败的持久化表示仍是 authority meta drift.restore_pending（drift.rs:22,354-418），与 docs/architecture.md §6.3“保留 intent file_written”的表述不一致；行为可收敛（recovery 测试通过），但 intent 统计/审查看不到它。",
+      "location": "crates/grain-core/src/watch/drift.rs:22,354-418；crates/grain-core/src/engine/maintenance.rs:729-757",
+      "recommendation": "改用 intent(file_written) 走 recovery 状态机，或先更新 docs/architecture.md §6.3 明确 meta pending 列表并让 doctor 保持读取（改文档需走 OpenSpec）。"
+    },
+    {
+      "issue": "unindexedCount 的精确回落依赖 health 样本集合（HEALTH_SAMPLE_CAP=1000）：未登记文件数 >1000 时，删除未被采样的单文件不会立即回减，直到目录事件精确重算或 600s 全量对账；已知样本范围内正确。",
+      "location": "crates/grain-core/src/engine/maintenance.rs:573-590,865-905；crates/grain-core/src/constants.rs（HEALTH_SAMPLE_CAP）",
+      "recommendation": "对单文件删除事件也精确重算其前缀或维护完整 unindexed 计数；补 >1000 未登记文件下的删除计数测试。"
+    }
+  ],
+  "tests_run": [
+    {
+      "command": "cargo test -p grain-core watch::",
+      "result": "passed: 19 passed; 0 failed; 0 ignored; finished in 4.24s；日志 .buildtmp/verify-watch-iter3/watch.log"
+    },
+    {
+      "command": "cargo test -p grain-core engine::maintenance",
+      "result": "passed: 18 passed; 0 failed; finished in 7.29s（含 repeated_restore_failures_keep_pending_and_never_report_recovered、windows_held_handle_restore_keeps_pending_then_recovery_heals）；日志 .buildtmp/verify-watch-iter3/maintenance.log"
+    },
+    {
+      "command": "cargo build -p grain --bin grain（为探针构建当前源二进制）",
+      "result": "passed: Finished dev profile（二进制 12:56:59，与 12:53 源码一致）"
+    },
+    {
+      "command": "手工探针 pwsh .buildtmp/verify-watch/probe-handle.ps1（当前二进制 + 真实非共享句柄；逐 500ms 采样并在保持占用时二次检查）",
+      "result": "通过：连续两次 restore_failed 后仍 state=degraded/ready=False、doctor=drift_restore_pending,degraded、pending 仍在；失败期间无 drift.pending_cleared/health.recovered；释放句柄后 watcher 自愈（drift.restored→pending_cleared+health.recovered、doctor ok=True）；重启后权威字节一致。证据 .buildtmp/verify-watch/handle-20261205T125942/.grain/daemon.log"
+    }
+  ],
+  "task_evidence": [
+    {
+      "task": "5.1",
+      "has_evidence": true,
+      "note": "真实 notify 测试覆盖新建子目录+md、重命名、删除、8 次快写防抖合并（watch/mod.rs:1348-1480），watch:: 19 passed。可勾选。"
+    },
+    {
+      "task": "5.2",
+      "has_evidence": true,
+      "note": "plan_fallback 决策矩阵单测（watch/mod.rs:1293-1301）+ 真实 PollWatcher 后端端到端（:1482-1511），watch:: 19 passed。覆盖边界：Windows 无法注入 inotify watch-limit 事件，运行时 limit→切换建议在 Linux CI 用 sysctl 降限补一条端到端用例。"
+    },
+    {
+      "task": "5.3",
+      "has_evidence": true,
+      "note": "maintenance::tests 分类/留证/还原/未登记不采纳/corrupt 降级 + drift::tests 布局与保留 + e2e watch_drift（迭代 2 通过）均有证据。"
+    },
+    {
+      "task": "5.4",
+      "has_evidence": true,
+      "note": "迭代 3 完整闭环：平台层 ReplaceFileW/bounded retry 测试、引擎级 Windows 持有句柄测试（含二次失败仍保留 pending）、平台无关 repeated_restore_failures_keep_pending_and_never_report_recovered、真实窗口探针二次失败验证均通过；failure→retain→recovery 收敛语义已覆盖。可勾选。"
+    },
+    {
+      "task": "5.8",
+      "has_evidence": true,
+      "note": "分页（drift_purge_retention_and_list_pagination）、E_CONFLICT（drift_restore_conflicts...）、清理不误删（purge_respects_age_and_capacity_and_refuses_incomplete_scans）均 pass；e2e 覆盖 drift list。可勾选。"
+    },
+    {
+      "task": "8.4",
+      "has_evidence": false,
+      "note": "部分：验收 4“外部修改留证/还原”有 daemon e2e（watch_drift）+ index rebuild --accept-external e2e；验收 5“删除恢复”有 watcher 引擎级测试但无 daemon 级 e2e；验收 1/2/3/6 属其他 capability。任务要求逐条记录证据，当前未形成清单。"
+    }
+  ],
+  "unverifiable": [
+    "Linux x64 行为未在本机验证：inotify max_user_watches 降级路径（watch-limit 运行时切换）、ext4 递归监听/权限、flock/AF_UNIX 相关漂移路径只做代码审计；建议 Linux CI 用 #[cfg(target_os=\"linux\")] 调低 fs.inotify.max_user_watches（无权限则 skip）补端到端降级用例。",
+    "backup/share 包不收录漂移留证：P0 design 明确 P2/P3 才实现，当前无对应代码，Requirement 3 的“MUST NOT enter backup/share packages”无法执行验证；建议在 P2/P3 spec/tasks 保留该验收项。",
+    "git 排除仅尽力而为（warning 2），未做真实 git 仓库验证（实现只在 .gitignore 缺失时写入 '.grain/'）。",
+    "本轮按 lead 指定只做定向复验（watch::/maintenance/探针）；crates/grain/tests/e2e_acceptance.rs 于 12:54:18 被本轮外改动，故未重跑 daemon e2e（迭代 2 的 watch_drift e2e 在旧 e2e 版本上通过；产品侧本轮仅动 maintenance.rs，相关路径由 maintenance 单测与真实探针覆盖）。",
+    "快照：源文件 mtime 12:53:17（maintenance.rs），二进制 12:56:59；若之后还有提交需重跑定向命令与探针。"
+  ]
+}

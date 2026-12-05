@@ -1,0 +1,456 @@
+//! Grain CLI (`docs/architecture.md` §7.1/§7.7).
+//!
+//! The CLI parses arguments and delegates read/write/management operations to
+//! the daemon over local IPC; it never opens the authority database. Only
+//! documented control commands (`daemon start/status/stop/logs/set-port`,
+//! `bench`, `skill`) run locally.
+//!
+//! Contract highlights:
+//! - global `--data-dir` is accepted at any command depth, `--version` only at
+//!   the top level, help is hierarchical and unknown commands/options exit 2;
+//! - `--json` is registered only on documented read-only commands (plus
+//!   `bench`), so a write command carrying `--json` is an unknown option (exit 2);
+//! - stdout carries results only, diagnostics go to stderr, and exit codes are
+//!   0 success / 1 `notes search` zero-hit / 2 usage or `E_INVALID` /
+//!   3 every other runtime error and doctor findings.
+
+// `GrainError` is the stable CLI/IPC/MCP error contract (its JSON shape is
+// documented in §7.5); boxing it would change that shared public API, so the
+// size lint is allowed crate-wide instead of reshaping the shared type.
+#![allow(clippy::result_large_err)]
+
+use std::path::PathBuf;
+
+use clap::{Args, Parser, Subcommand};
+
+pub mod output;
+
+mod commands;
+mod human;
+
+/// Top-level `grain` command.
+#[derive(Debug, Clone, Parser)]
+#[command(
+    name = "grain",
+    version,
+    about = "Grain：本地优先的 AI 个人知识库（Markdown 事实源，单一 daemon 写者）",
+    disable_help_subcommand = true
+)]
+pub struct Cli {
+    /// Data directory (defaults to GRAIN_HOME or ~/Grain).
+    #[arg(long = "data-dir", global = true, value_name = "PATH")]
+    pub data_dir: Option<PathBuf>,
+
+    #[command(subcommand)]
+    pub command: Command,
+}
+
+#[derive(Debug, Clone, Subcommand)]
+pub enum Command {
+    /// Notes read commands.
+    Notes(NotesCmd),
+    /// Search index status and rebuild.
+    Index(IndexCmd),
+    /// Diagnostics.
+    Doctor(DoctorCmd),
+    /// Local settings.
+    Settings(SettingsCmd),
+    /// Daemon lifecycle.
+    Daemon(DaemonCmd),
+    /// MCP info, token rotation and stdio proxy.
+    Mcp(McpCmd),
+    /// Drift evidence.
+    Drift(DriftCmd),
+    /// Trash.
+    Trash(TrashCmd),
+    /// Disk usage.
+    Disk(DiskCmd),
+    /// Print the built-in usage manual (same source as MCP `kb_man`).
+    Skill,
+    /// Deterministic search/index benchmark in a temporary directory.
+    Bench(BenchCmd),
+}
+
+#[derive(Debug, Clone, Args)]
+pub struct NotesCmd {
+    #[command(subcommand)]
+    pub command: NotesSub,
+}
+
+#[derive(Debug, Clone, Subcommand)]
+pub enum NotesSub {
+    /// List notes by path (default limit 100, max 1000).
+    List {
+        #[arg(long)]
+        project: Option<String>,
+        /// Comma-separated tags; any match.
+        #[arg(long, value_delimiter = ',')]
+        tags: Vec<String>,
+        #[arg(long)]
+        limit: Option<usize>,
+        #[arg(long)]
+        offset: Option<usize>,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Get one note by path (whole Markdown to stdout).
+    Get {
+        path: String,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Search notes (zero hits exit 1 with an honest reason).
+    Search {
+        query: String,
+        #[arg(long)]
+        project: Option<String>,
+        #[arg(long, value_delimiter = ',')]
+        tags: Vec<String>,
+        #[arg(long)]
+        limit: Option<usize>,
+        #[arg(long)]
+        json: bool,
+    },
+}
+
+#[derive(Debug, Clone, Args)]
+pub struct IndexCmd {
+    #[command(subcommand)]
+    pub command: IndexSub,
+}
+
+#[derive(Debug, Clone, Subcommand)]
+pub enum IndexSub {
+    Status {
+        #[arg(long)]
+        json: bool,
+    },
+    /// Rebuild the index without blocking reads.
+    Rebuild {
+        #[arg(long)]
+        accept_external: bool,
+    },
+}
+
+#[derive(Debug, Clone, Args)]
+pub struct DoctorCmd {
+    #[command(subcommand)]
+    pub command: DoctorSub,
+}
+
+#[derive(Debug, Clone, Subcommand)]
+pub enum DoctorSub {
+    /// Read-only unless --fix-acl; findings exit 3.
+    Check {
+        #[arg(long)]
+        deep: bool,
+        #[arg(long)]
+        perf: bool,
+        #[arg(long)]
+        fix_acl: bool,
+        #[arg(long)]
+        json: bool,
+    },
+}
+
+#[derive(Debug, Clone, Args)]
+pub struct SettingsCmd {
+    #[command(subcommand)]
+    pub command: SettingsSub,
+}
+
+#[derive(Debug, Clone, Subcommand)]
+pub enum SettingsSub {
+    Get {
+        key: Option<String>,
+        #[arg(long)]
+        json: bool,
+    },
+    Set {
+        key: String,
+        value: String,
+    },
+}
+
+#[derive(Debug, Clone, Args)]
+pub struct DaemonCmd {
+    #[command(subcommand)]
+    pub command: DaemonSub,
+}
+
+#[derive(Debug, Clone, Subcommand)]
+pub enum DaemonSub {
+    /// Start in background and wait for readiness.
+    Start {
+        #[arg(long)]
+        foreground: bool,
+    },
+    /// Start if not running and wait for readiness.
+    Ensure,
+    /// Report status; exits 0 even when stopped.
+    Status,
+    /// Graceful stop; idempotent.
+    Stop,
+    Restart,
+    Logs {
+        #[arg(long)]
+        follow: bool,
+    },
+    SetPort {
+        port: u16,
+    },
+}
+
+#[derive(Debug, Clone, Args)]
+pub struct McpCmd {
+    #[command(subcommand)]
+    pub command: McpSub,
+}
+
+#[derive(Debug, Clone, Subcommand)]
+pub enum McpSub {
+    Info {
+        #[arg(long)]
+        json: bool,
+    },
+    /// Rotate the bearer token; old tokens stop working immediately.
+    RotateToken,
+    /// NDJSON stdio proxy for stdio-only clients.
+    Stdio,
+}
+
+#[derive(Debug, Clone, Args)]
+pub struct DriftCmd {
+    #[command(subcommand)]
+    pub command: DriftSub,
+}
+
+#[derive(Debug, Clone, Subcommand)]
+pub enum DriftSub {
+    List {
+        #[arg(long)]
+        limit: Option<usize>,
+        #[arg(long)]
+        offset: Option<usize>,
+        #[arg(long)]
+        json: bool,
+    },
+    Show {
+        ts: String,
+        #[arg(long)]
+        json: bool,
+    },
+    Restore {
+        ts: String,
+        path: String,
+    },
+    Purge {
+        #[arg(long)]
+        older_than: Option<u64>,
+    },
+}
+
+#[derive(Debug, Clone, Args)]
+pub struct TrashCmd {
+    #[command(subcommand)]
+    pub command: TrashSub,
+}
+
+#[derive(Debug, Clone, Subcommand)]
+pub enum TrashSub {
+    List {
+        #[arg(long)]
+        limit: Option<usize>,
+        #[arg(long)]
+        offset: Option<usize>,
+        #[arg(long)]
+        json: bool,
+    },
+    Restore {
+        id: String,
+    },
+    Purge {
+        #[arg(long)]
+        older_than: Option<u64>,
+    },
+}
+
+#[derive(Debug, Clone, Args)]
+pub struct DiskCmd {
+    #[command(subcommand)]
+    pub command: DiskSub,
+}
+
+#[derive(Debug, Clone, Subcommand)]
+pub enum DiskSub {
+    Usage {
+        #[arg(long)]
+        json: bool,
+    },
+}
+
+#[derive(Debug, Clone, Args)]
+pub struct BenchCmd {
+    #[arg(long, default_value_t = 2000)]
+    pub docs: usize,
+    #[arg(long)]
+    pub out: Option<PathBuf>,
+    #[arg(long)]
+    pub baseline: Option<PathBuf>,
+    /// 基线比较容差倍率，默认 1.20：当前指标 > 基线 × 倍率 记为 regression。
+    #[arg(
+        long,
+        default_value_t = grain_core::bench::DEFAULT_TOLERANCE,
+        value_name = "FACTOR"
+    )]
+    pub tolerance: f64,
+    #[arg(long)]
+    pub json: bool,
+}
+
+/// How the binary should dispatch the parsed command.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Mode {
+    /// Ordinary CLI command executed through the daemon IPC surface.
+    Run,
+    /// `daemon start --foreground`: run the daemon in this process.
+    DaemonForeground,
+    /// `mcp stdio`: run the stdio proxy in this process.
+    StdioProxy,
+    /// `bench`: run the built-in benchmark in this process.
+    Bench,
+}
+
+/// Parsed command + dispatch mode.
+#[derive(Debug, Clone)]
+pub struct Entry {
+    pub cli: Cli,
+    pub mode: Mode,
+}
+
+impl Entry {
+    pub fn data_dir(&self) -> Option<PathBuf> {
+        self.cli.data_dir.clone()
+    }
+
+    pub fn bench_options(&self) -> Option<grain_core::bench::BenchOptions> {
+        match &self.cli.command {
+            Command::Bench(bench) => Some(grain_core::bench::BenchOptions {
+                docs: bench.docs,
+                seed: 0x6772_6169_6e00_0001,
+                out: bench.out.clone(),
+                baseline: bench.baseline.clone(),
+                tolerance: bench.tolerance,
+            }),
+            _ => None,
+        }
+    }
+}
+
+/// Parse process args and decide whether the command needs a daemon runtime.
+pub fn parse_entry() -> Entry {
+    match parse_entry_from(std::env::args_os()) {
+        Ok(entry) => entry,
+        Err(error) => exit_clap_error(error),
+    }
+}
+
+/// Parse an explicit argument iterator (embedding/tests).
+///
+/// Help and version requests are returned as `Err` with clap's
+/// `DisplayHelp`/`DisplayVersion` kinds; ordinary parse failures carry clap's
+/// usage exit code 2.
+pub fn parse_entry_from<I, T>(args: I) -> std::result::Result<Entry, clap::Error>
+where
+    I: IntoIterator<Item = T>,
+    T: Into<std::ffi::OsString> + Clone,
+{
+    let cli = Cli::try_parse_from(args)?;
+    let mode = dispatch_mode(&cli.command);
+    Ok(Entry { cli, mode })
+}
+
+fn dispatch_mode(command: &Command) -> Mode {
+    match command {
+        Command::Daemon(DaemonCmd {
+            command: DaemonSub::Start { foreground: true },
+        }) => Mode::DaemonForeground,
+        Command::Mcp(McpCmd {
+            command: McpSub::Stdio,
+        }) => Mode::StdioProxy,
+        Command::Bench(_) => Mode::Bench,
+        _ => Mode::Run,
+    }
+}
+
+/// Print clap's message and exit with the documented status.
+///
+/// `--help`/`--version` go to stdout with exit 0; usage errors go to stderr
+/// with exit 2 after listing the available commands (§7.1: unknown commands
+/// print the available commands).
+fn exit_clap_error(error: clap::Error) -> ! {
+    use clap::error::ErrorKind;
+    match error.kind() {
+        ErrorKind::DisplayHelp | ErrorKind::DisplayVersion => error.exit(),
+        _ => {
+            let _ = error.print();
+            eprintln!();
+            eprintln!(
+                "可用命令：notes, index, doctor, settings, daemon, mcp, drift, trash, disk, skill, bench"
+            );
+            eprintln!("查看子命令选项：grain <命令> --help");
+            std::process::exit(2);
+        }
+    }
+}
+
+/// Execute an ordinary command and return the documented exit code.
+///
+/// Only `Mode::Run` commands reach this function; `bench`, the foreground
+/// daemon and the stdio proxy are dispatched by the `grain` binary before an
+/// IPC call is ever attempted.
+pub fn execute(cli: Cli) -> i32 {
+    commands::execute(cli)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn bench_tolerance_defaults_to_120_multiplier() {
+        // `§9.3`: default tolerance is the multiplier 1.20 (not 0.20).
+        let entry = parse_entry_from(["grain", "bench"]).expect("parse bench");
+        assert_eq!(entry.mode, Mode::Bench);
+        let options = entry.bench_options().expect("bench options");
+        assert_eq!(options.tolerance, 1.20);
+        assert_eq!(options.docs, 2000);
+        assert!(options.baseline.is_none());
+
+        // An explicit factor is passed through verbatim; contract validation
+        // belongs to the core (invalid values become E_INVALID instead of
+        // being silently replaced here).
+        let entry =
+            parse_entry_from(["grain", "bench", "--tolerance", "1.5"]).expect("parse bench 1.5");
+        assert_eq!(entry.bench_options().expect("bench options").tolerance, 1.5);
+        let entry =
+            parse_entry_from(["grain", "bench", "--tolerance", "0.9"]).expect("parse bench 0.9");
+        assert_eq!(entry.bench_options().expect("bench options").tolerance, 0.9);
+    }
+
+    #[test]
+    fn bench_help_names_multiplier_and_default_120() {
+        let error = parse_entry_from(["grain", "bench", "--help"])
+            .expect_err("--help is surfaced as a clap DisplayHelp error");
+        assert_eq!(error.kind(), clap::error::ErrorKind::DisplayHelp);
+        let help = error.to_string();
+        assert!(
+            help.contains("倍率") && help.contains("1.20"),
+            "bench --help 应说明倍率与默认 1.20：{help}"
+        );
+        assert!(
+            help.contains("--tolerance"),
+            "bench --help 应列出 --tolerance：{help}"
+        );
+    }
+}
