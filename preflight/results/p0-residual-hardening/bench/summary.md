@@ -1,7 +1,7 @@
 # P0 residual hardening — 证据汇总（自动生成）
 
 > 本文件由 `preflight/p0-bench/summarize-residual.py` 从原始证据 JSON 生成，**不得手改**。
-> 生成时间：2026-12-06T00:54:29+08:00；证据根：`preflight/results/p0-residual-hardening`。
+> 生成时间：2026-12-06T00:57:32+08:00；证据根：`preflight/results/p0-residual-hardening`。
 > 每个数字都带来源证据路径；缺失证据组列在“待补证据（pending）”中，**不编造、不推算**。
 
 ## 0. 口径（先分清）
@@ -156,7 +156,7 @@
 
 ## 9. 基线登记表（历史复用）
 
-- 登记表：`preflight/bench-baselines.json`（9 条 REP × 平台 × commit 条目）
+- 登记表：`preflight/bench-baselines.json`（17 条 REP × 平台 × commit 条目）
 - 比较脚本：`preflight/p0-bench/compare-baseline.py`（reusable-history / needs-measurement / informational-cross-rep，跨 REP 不判 pass/fail）
 
 ## 10. 待补证据（pending — 不得当作通过）

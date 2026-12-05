@@ -1124,6 +1124,960 @@
       ],
       "recordedAt": null,
       "sourceNote": "registered by preflight/p0-bench/compare-baseline.py --register from the evidence JSON; values are the evidence's own reported numbers (no estimates added)"
+    },
+    {
+      "id": "528225b/win11-dev-01/windows/bench-50k-rep1",
+      "repId": "win11-dev-01",
+      "platform": "windows",
+      "commit": "528225b/win11-dev-01/windows/bench-50k-rep1",
+      "entryKind": "bench",
+      "hostFingerprint": {
+        "osVersion": "windows",
+        "osBuild": null,
+        "osCaption": null,
+        "arch": "x86_64",
+        "vmOrPhysical": null,
+        "wsl2": null,
+        "cpuModel": null,
+        "physicalCores": null,
+        "logicalCores": null,
+        "ramMb": null,
+        "dataDirFs": null,
+        "diskType": null,
+        "powerPlan": null,
+        "unknownFields": [
+          "osBuild",
+          "osCaption",
+          "vmOrPhysical",
+          "wsl2",
+          "cpuModel",
+          "physicalCores",
+          "logicalCores",
+          "ramMb",
+          "dataDirFs",
+          "diskType",
+          "powerPlan"
+        ]
+      },
+      "dataSchema": {
+        "kind": "bench",
+        "schemaFamily": "grain-bench-report",
+        "docs": 50000,
+        "corpusKind": "synthetic",
+        "seed": 7454127438696546305
+      },
+      "measurementProtocol": {
+        "processBoundary": "bench",
+        "measurementBasis": "in-process bench (build + query)",
+        "method": "Windows WorkingSet64 via PowerShell (GetProcessMemoryInfo not available)",
+        "rounds": 1,
+        "protocolKey": "bench|in-process bench (build + query)"
+      },
+      "metrics": {
+        "benchProcessRssMb": 22.28,
+        "corpusBytes": 30624665,
+        "indexBytes": 13689312,
+        "indexTotalBytes": 45175264,
+        "indexTotalRatio": 1.4751,
+        "insertMs": 5128,
+        "objectBytes": 30624665,
+        "queryP50Ms": 1.2414,
+        "queryP95Ms": 6.4115,
+        "segments": 1,
+        "sidecarBytes": 31485952
+      },
+      "thresholds": {
+        "benchProcessRssMb": {
+          "kind": "none",
+          "note": "no threshold registered"
+        },
+        "corpusBytes": {
+          "kind": "none",
+          "note": "no threshold registered"
+        },
+        "indexBytes": {
+          "kind": "none",
+          "note": "no threshold registered"
+        },
+        "indexTotalBytes": {
+          "kind": "none",
+          "note": "no threshold registered"
+        },
+        "indexTotalRatio": {
+          "kind": "expected",
+          "value": 2.0,
+          "unit": "x corpus",
+          "rule": "<=",
+          "source": "docs/architecture.md §9.1"
+        },
+        "insertMs": {
+          "kind": "expected",
+          "value": 30000.0,
+          "unit": "ms",
+          "rule": "<=",
+          "source": "docs/architecture.md §9.1 rebuild approximation (bench-process insert)"
+        },
+        "objectBytes": {
+          "kind": "none",
+          "note": "no threshold registered"
+        },
+        "queryP50Ms": {
+          "kind": "expected",
+          "value": 5.0,
+          "unit": "ms",
+          "rule": "<=",
+          "source": "docs/architecture.md §9.1 (bench process)"
+        },
+        "queryP95Ms": {
+          "kind": "expected",
+          "value": 20.0,
+          "unit": "ms",
+          "rule": "<=",
+          "source": "docs/architecture.md §9.1 (bench process)"
+        },
+        "segments": {
+          "kind": "none",
+          "note": "no threshold registered"
+        },
+        "sidecarBytes": {
+          "kind": "none",
+          "note": "no threshold registered"
+        }
+      },
+      "rawSamples": [
+        "preflight/results/p0-residual-hardening/bench/windows-50000-rep1.json"
+      ],
+      "recordedAt": "2026-12-05T14:57:54.166Z",
+      "sourceNote": "registered by preflight/p0-bench/compare-baseline.py --register from the evidence JSON; values are the evidence's own reported numbers (no estimates added)"
+    },
+    {
+      "id": "528225b/win11-dev-01/windows/bench-50k-rep2",
+      "repId": "win11-dev-01",
+      "platform": "windows",
+      "commit": "528225b/win11-dev-01/windows/bench-50k-rep2",
+      "entryKind": "bench",
+      "hostFingerprint": {
+        "osVersion": "windows",
+        "osBuild": null,
+        "osCaption": null,
+        "arch": "x86_64",
+        "vmOrPhysical": null,
+        "wsl2": null,
+        "cpuModel": null,
+        "physicalCores": null,
+        "logicalCores": null,
+        "ramMb": null,
+        "dataDirFs": null,
+        "diskType": null,
+        "powerPlan": null,
+        "unknownFields": [
+          "osBuild",
+          "osCaption",
+          "vmOrPhysical",
+          "wsl2",
+          "cpuModel",
+          "physicalCores",
+          "logicalCores",
+          "ramMb",
+          "dataDirFs",
+          "diskType",
+          "powerPlan"
+        ]
+      },
+      "dataSchema": {
+        "kind": "bench",
+        "schemaFamily": "grain-bench-report",
+        "docs": 50000,
+        "corpusKind": "synthetic",
+        "seed": 7454127438696546305
+      },
+      "measurementProtocol": {
+        "processBoundary": "bench",
+        "measurementBasis": "in-process bench (build + query)",
+        "method": "Windows WorkingSet64 via PowerShell (GetProcessMemoryInfo not available)",
+        "rounds": 1,
+        "protocolKey": "bench|in-process bench (build + query)"
+      },
+      "metrics": {
+        "benchProcessRssMb": 21.51,
+        "corpusBytes": 30624665,
+        "indexBytes": 13689312,
+        "indexTotalBytes": 45175264,
+        "indexTotalRatio": 1.4751,
+        "insertMs": 4595,
+        "objectBytes": 30624665,
+        "queryP50Ms": 1.2785,
+        "queryP95Ms": 6.3784,
+        "segments": 1,
+        "sidecarBytes": 31485952
+      },
+      "thresholds": {
+        "benchProcessRssMb": {
+          "kind": "none",
+          "note": "no threshold registered"
+        },
+        "corpusBytes": {
+          "kind": "none",
+          "note": "no threshold registered"
+        },
+        "indexBytes": {
+          "kind": "none",
+          "note": "no threshold registered"
+        },
+        "indexTotalBytes": {
+          "kind": "none",
+          "note": "no threshold registered"
+        },
+        "indexTotalRatio": {
+          "kind": "expected",
+          "value": 2.0,
+          "unit": "x corpus",
+          "rule": "<=",
+          "source": "docs/architecture.md §9.1"
+        },
+        "insertMs": {
+          "kind": "expected",
+          "value": 30000.0,
+          "unit": "ms",
+          "rule": "<=",
+          "source": "docs/architecture.md §9.1 rebuild approximation (bench-process insert)"
+        },
+        "objectBytes": {
+          "kind": "none",
+          "note": "no threshold registered"
+        },
+        "queryP50Ms": {
+          "kind": "expected",
+          "value": 5.0,
+          "unit": "ms",
+          "rule": "<=",
+          "source": "docs/architecture.md §9.1 (bench process)"
+        },
+        "queryP95Ms": {
+          "kind": "expected",
+          "value": 20.0,
+          "unit": "ms",
+          "rule": "<=",
+          "source": "docs/architecture.md §9.1 (bench process)"
+        },
+        "segments": {
+          "kind": "none",
+          "note": "no threshold registered"
+        },
+        "sidecarBytes": {
+          "kind": "none",
+          "note": "no threshold registered"
+        }
+      },
+      "rawSamples": [
+        "preflight/results/p0-residual-hardening/bench/windows-50000-rep2.json"
+      ],
+      "recordedAt": "2026-12-05T15:00:47.273Z",
+      "sourceNote": "registered by preflight/p0-bench/compare-baseline.py --register from the evidence JSON; values are the evidence's own reported numbers (no estimates added)"
+    },
+    {
+      "id": "528225b/win11-dev-01/windows/bench-50k-rep3",
+      "repId": "win11-dev-01",
+      "platform": "windows",
+      "commit": "528225b/win11-dev-01/windows/bench-50k-rep3",
+      "entryKind": "bench",
+      "hostFingerprint": {
+        "osVersion": "windows",
+        "osBuild": null,
+        "osCaption": null,
+        "arch": "x86_64",
+        "vmOrPhysical": null,
+        "wsl2": null,
+        "cpuModel": null,
+        "physicalCores": null,
+        "logicalCores": null,
+        "ramMb": null,
+        "dataDirFs": null,
+        "diskType": null,
+        "powerPlan": null,
+        "unknownFields": [
+          "osBuild",
+          "osCaption",
+          "vmOrPhysical",
+          "wsl2",
+          "cpuModel",
+          "physicalCores",
+          "logicalCores",
+          "ramMb",
+          "dataDirFs",
+          "diskType",
+          "powerPlan"
+        ]
+      },
+      "dataSchema": {
+        "kind": "bench",
+        "schemaFamily": "grain-bench-report",
+        "docs": 50000,
+        "corpusKind": "synthetic",
+        "seed": 7454127438696546305
+      },
+      "measurementProtocol": {
+        "processBoundary": "bench",
+        "measurementBasis": "in-process bench (build + query)",
+        "method": "Windows WorkingSet64 via PowerShell (GetProcessMemoryInfo not available)",
+        "rounds": 1,
+        "protocolKey": "bench|in-process bench (build + query)"
+      },
+      "metrics": {
+        "benchProcessRssMb": 21.55,
+        "corpusBytes": 30624665,
+        "indexBytes": 13689312,
+        "indexTotalBytes": 45175264,
+        "indexTotalRatio": 1.4751,
+        "insertMs": 4177,
+        "objectBytes": 30624665,
+        "queryP50Ms": 1.2499,
+        "queryP95Ms": 6.3828,
+        "segments": 1,
+        "sidecarBytes": 31485952
+      },
+      "thresholds": {
+        "benchProcessRssMb": {
+          "kind": "none",
+          "note": "no threshold registered"
+        },
+        "corpusBytes": {
+          "kind": "none",
+          "note": "no threshold registered"
+        },
+        "indexBytes": {
+          "kind": "none",
+          "note": "no threshold registered"
+        },
+        "indexTotalBytes": {
+          "kind": "none",
+          "note": "no threshold registered"
+        },
+        "indexTotalRatio": {
+          "kind": "expected",
+          "value": 2.0,
+          "unit": "x corpus",
+          "rule": "<=",
+          "source": "docs/architecture.md §9.1"
+        },
+        "insertMs": {
+          "kind": "expected",
+          "value": 30000.0,
+          "unit": "ms",
+          "rule": "<=",
+          "source": "docs/architecture.md §9.1 rebuild approximation (bench-process insert)"
+        },
+        "objectBytes": {
+          "kind": "none",
+          "note": "no threshold registered"
+        },
+        "queryP50Ms": {
+          "kind": "expected",
+          "value": 5.0,
+          "unit": "ms",
+          "rule": "<=",
+          "source": "docs/architecture.md §9.1 (bench process)"
+        },
+        "queryP95Ms": {
+          "kind": "expected",
+          "value": 20.0,
+          "unit": "ms",
+          "rule": "<=",
+          "source": "docs/architecture.md §9.1 (bench process)"
+        },
+        "segments": {
+          "kind": "none",
+          "note": "no threshold registered"
+        },
+        "sidecarBytes": {
+          "kind": "none",
+          "note": "no threshold registered"
+        }
+      },
+      "rawSamples": [
+        "preflight/results/p0-residual-hardening/bench/windows-50000-rep3.json"
+      ],
+      "recordedAt": "2026-12-05T15:03:38.276Z",
+      "sourceNote": "registered by preflight/p0-bench/compare-baseline.py --register from the evidence JSON; values are the evidence's own reported numbers (no estimates added)"
+    },
+    {
+      "id": "528225b/win11-dev-01/windows/daemon-50k",
+      "repId": "win11-dev-01",
+      "platform": "windows",
+      "commit": "528225b/win11-dev-01/windows/daemon-50k",
+      "entryKind": "daemon",
+      "hostFingerprint": {
+        "osVersion": "10.0.26100",
+        "osBuild": "26100",
+        "osCaption": "Microsoft Windows 11 专业版",
+        "arch": "x86_64",
+        "vmOrPhysical": "physical",
+        "wsl2": false,
+        "cpuModel": "11th Gen Intel(R) Core(TM) i7-11700 @ 2.50GHz",
+        "physicalCores": 8,
+        "logicalCores": 16,
+        "ramMb": 32637,
+        "dataDirFs": "NTFS",
+        "diskType": "SSD",
+        "powerPlan": "平衡",
+        "unknownFields": []
+      },
+      "dataSchema": {
+        "kind": "daemon",
+        "schemaFamily": "grain-daemon-measurement",
+        "docs": 50420,
+        "corpusKind": "synthetic",
+        "seed": null
+      },
+      "measurementProtocol": {
+        "processBoundary": "daemon",
+        "measurementBasis": "internal-startup-timing-event",
+        "method": "last structured startup.timing event in .grain/daemon.log after a clean round launch (daemon monotonic clock; startupMs + cumulative phases[]); daemon.log* is cleared before each round; a missing event aborts the round with an actionable error",
+        "rounds": 5,
+        "rssMethod": "windows-workingset64",
+        "protocolKey": "daemon|internal-startup-timing-event"
+      },
+      "metrics": {
+        "cliHotMedianMs": 33.56,
+        "cliHotP95Ms": 40.51,
+        "commitP50ProxyMs": 127.36,
+        "commitP95ProxyMs": 175.67,
+        "daemonSteadyPrivateMb": 34.16,
+        "daemonSteadyRssMb": 42.04,
+        "externalStartupAuxMs": 508.64,
+        "internalStartupMs": 292.4,
+        "peakWorkingSetMb": 52.18,
+        "startupReadyMs": 508.64
+      },
+      "thresholds": {
+        "cliHotMedianMs": {
+          "kind": "expected",
+          "value": 50.0,
+          "unit": "ms",
+          "rule": "<=",
+          "source": "docs/architecture.md §9.1"
+        },
+        "cliHotP95Ms": {
+          "kind": "none",
+          "note": "no threshold registered"
+        },
+        "commitP50ProxyMs": {
+          "kind": "none",
+          "note": "no threshold registered"
+        },
+        "commitP95ProxyMs": {
+          "kind": "none",
+          "unit": "ms",
+          "note": "MCP kb_store round-trip proxy; no §9.1 budget row."
+        },
+        "daemonSteadyPrivateMb": {
+          "kind": "none",
+          "note": "no threshold registered"
+        },
+        "daemonSteadyRssMb": {
+          "kind": "expected",
+          "value": 80.0,
+          "unit": "MB",
+          "rule": "<=",
+          "source": "docs/architecture.md §9.1 (expected threshold; actual requires design D2 review)"
+        },
+        "externalStartupAuxMs": {
+          "kind": "none",
+          "unit": "ms",
+          "note": "Auxiliary CLI parent-clock startup; never compared with §9.1."
+        },
+        "internalStartupMs": {
+          "kind": "none",
+          "note": "no threshold registered"
+        },
+        "peakWorkingSetMb": {
+          "kind": "none",
+          "note": "no threshold registered"
+        },
+        "startupReadyMs": {
+          "kind": "expected",
+          "value": 300.0,
+          "unit": "ms",
+          "rule": "<=",
+          "source": "docs/architecture.md §9.1",
+          "budgetComparable": false,
+          "basis": "external-cli-parent-clock",
+          "note": "Historical external parent-clock startup values; design D3 says external time is auxiliary and must never be compared with the §9.1 budget. Kept as baseline-only context."
+        }
+      },
+      "rawSamples": [
+        "preflight/results/p0-residual-hardening/rss/windows-daemon.json"
+      ],
+      "recordedAt": "2026-12-06T00:30:16.4490797+08:00",
+      "sourceNote": "registered by preflight/p0-bench/compare-baseline.py --register from the evidence JSON; values are the evidence's own reported numbers (no estimates added)"
+    },
+    {
+      "id": "528225b/wsl2-ubuntu2204-dev-01/linux/bench-50k-rep1",
+      "repId": "wsl2-ubuntu2204-dev-01",
+      "platform": "linux",
+      "commit": "528225b/wsl2-ubuntu2204-dev-01/linux/bench-50k-rep1",
+      "entryKind": "bench",
+      "hostFingerprint": {
+        "osVersion": "linux",
+        "osBuild": null,
+        "osCaption": null,
+        "arch": "x86_64",
+        "vmOrPhysical": null,
+        "wsl2": null,
+        "cpuModel": null,
+        "physicalCores": null,
+        "logicalCores": null,
+        "ramMb": null,
+        "dataDirFs": null,
+        "diskType": null,
+        "powerPlan": null,
+        "unknownFields": [
+          "osBuild",
+          "osCaption",
+          "vmOrPhysical",
+          "wsl2",
+          "cpuModel",
+          "physicalCores",
+          "logicalCores",
+          "ramMb",
+          "dataDirFs",
+          "diskType",
+          "powerPlan"
+        ]
+      },
+      "dataSchema": {
+        "kind": "bench",
+        "schemaFamily": "grain-bench-report",
+        "docs": 50000,
+        "corpusKind": "synthetic",
+        "seed": 7454127438696546305
+      },
+      "measurementProtocol": {
+        "processBoundary": "bench",
+        "measurementBasis": "in-process bench (build + query)",
+        "method": "Linux /proc/self/status VmRSS",
+        "rounds": 1,
+        "protocolKey": "bench|in-process bench (build + query)"
+      },
+      "metrics": {
+        "benchProcessRssMb": 89.07,
+        "corpusBytes": 30624665,
+        "indexBytes": 13689312,
+        "indexTotalBytes": 45175264,
+        "indexTotalRatio": 1.4751,
+        "insertMs": 5111,
+        "objectBytes": 30624665,
+        "queryP50Ms": 1.2908,
+        "queryP95Ms": 6.5166,
+        "segments": 1,
+        "sidecarBytes": 31485952
+      },
+      "thresholds": {
+        "benchProcessRssMb": {
+          "kind": "none",
+          "note": "no threshold registered"
+        },
+        "corpusBytes": {
+          "kind": "none",
+          "note": "no threshold registered"
+        },
+        "indexBytes": {
+          "kind": "none",
+          "note": "no threshold registered"
+        },
+        "indexTotalBytes": {
+          "kind": "none",
+          "note": "no threshold registered"
+        },
+        "indexTotalRatio": {
+          "kind": "expected",
+          "value": 2.0,
+          "unit": "x corpus",
+          "rule": "<=",
+          "source": "docs/architecture.md §9.1"
+        },
+        "insertMs": {
+          "kind": "expected",
+          "value": 30000.0,
+          "unit": "ms",
+          "rule": "<=",
+          "source": "docs/architecture.md §9.1 rebuild approximation (bench-process insert)"
+        },
+        "objectBytes": {
+          "kind": "none",
+          "note": "no threshold registered"
+        },
+        "queryP50Ms": {
+          "kind": "expected",
+          "value": 5.0,
+          "unit": "ms",
+          "rule": "<=",
+          "source": "docs/architecture.md §9.1 (bench process)"
+        },
+        "queryP95Ms": {
+          "kind": "expected",
+          "value": 20.0,
+          "unit": "ms",
+          "rule": "<=",
+          "source": "docs/architecture.md §9.1 (bench process)"
+        },
+        "segments": {
+          "kind": "none",
+          "note": "no threshold registered"
+        },
+        "sidecarBytes": {
+          "kind": "none",
+          "note": "no threshold registered"
+        }
+      },
+      "rawSamples": [
+        "preflight/results/p0-residual-hardening/bench/linux-50000-rep1.json"
+      ],
+      "recordedAt": "2026-12-05T15:06:55.955Z",
+      "sourceNote": "registered by preflight/p0-bench/compare-baseline.py --register from the evidence JSON; values are the evidence's own reported numbers (no estimates added)"
+    },
+    {
+      "id": "528225b/wsl2-ubuntu2204-dev-01/linux/bench-50k-rep2",
+      "repId": "wsl2-ubuntu2204-dev-01",
+      "platform": "linux",
+      "commit": "528225b/wsl2-ubuntu2204-dev-01/linux/bench-50k-rep2",
+      "entryKind": "bench",
+      "hostFingerprint": {
+        "osVersion": "linux",
+        "osBuild": null,
+        "osCaption": null,
+        "arch": "x86_64",
+        "vmOrPhysical": null,
+        "wsl2": null,
+        "cpuModel": null,
+        "physicalCores": null,
+        "logicalCores": null,
+        "ramMb": null,
+        "dataDirFs": null,
+        "diskType": null,
+        "powerPlan": null,
+        "unknownFields": [
+          "osBuild",
+          "osCaption",
+          "vmOrPhysical",
+          "wsl2",
+          "cpuModel",
+          "physicalCores",
+          "logicalCores",
+          "ramMb",
+          "dataDirFs",
+          "diskType",
+          "powerPlan"
+        ]
+      },
+      "dataSchema": {
+        "kind": "bench",
+        "schemaFamily": "grain-bench-report",
+        "docs": 50000,
+        "corpusKind": "synthetic",
+        "seed": 7454127438696546305
+      },
+      "measurementProtocol": {
+        "processBoundary": "bench",
+        "measurementBasis": "in-process bench (build + query)",
+        "method": "Linux /proc/self/status VmRSS",
+        "rounds": 1,
+        "protocolKey": "bench|in-process bench (build + query)"
+      },
+      "metrics": {
+        "benchProcessRssMb": 90.46,
+        "corpusBytes": 30624665,
+        "indexBytes": 13689312,
+        "indexTotalBytes": 45175264,
+        "indexTotalRatio": 1.4751,
+        "insertMs": 5641,
+        "objectBytes": 30624665,
+        "queryP50Ms": 2.1357,
+        "queryP95Ms": 12.4401,
+        "segments": 1,
+        "sidecarBytes": 31485952
+      },
+      "thresholds": {
+        "benchProcessRssMb": {
+          "kind": "none",
+          "note": "no threshold registered"
+        },
+        "corpusBytes": {
+          "kind": "none",
+          "note": "no threshold registered"
+        },
+        "indexBytes": {
+          "kind": "none",
+          "note": "no threshold registered"
+        },
+        "indexTotalBytes": {
+          "kind": "none",
+          "note": "no threshold registered"
+        },
+        "indexTotalRatio": {
+          "kind": "expected",
+          "value": 2.0,
+          "unit": "x corpus",
+          "rule": "<=",
+          "source": "docs/architecture.md §9.1"
+        },
+        "insertMs": {
+          "kind": "expected",
+          "value": 30000.0,
+          "unit": "ms",
+          "rule": "<=",
+          "source": "docs/architecture.md §9.1 rebuild approximation (bench-process insert)"
+        },
+        "objectBytes": {
+          "kind": "none",
+          "note": "no threshold registered"
+        },
+        "queryP50Ms": {
+          "kind": "expected",
+          "value": 5.0,
+          "unit": "ms",
+          "rule": "<=",
+          "source": "docs/architecture.md §9.1 (bench process)"
+        },
+        "queryP95Ms": {
+          "kind": "expected",
+          "value": 20.0,
+          "unit": "ms",
+          "rule": "<=",
+          "source": "docs/architecture.md §9.1 (bench process)"
+        },
+        "segments": {
+          "kind": "none",
+          "note": "no threshold registered"
+        },
+        "sidecarBytes": {
+          "kind": "none",
+          "note": "no threshold registered"
+        }
+      },
+      "rawSamples": [
+        "preflight/results/p0-residual-hardening/bench/linux-50000-rep2.json"
+      ],
+      "recordedAt": "2026-12-05T15:07:03.946Z",
+      "sourceNote": "registered by preflight/p0-bench/compare-baseline.py --register from the evidence JSON; values are the evidence's own reported numbers (no estimates added)"
+    },
+    {
+      "id": "528225b/wsl2-ubuntu2204-dev-01/linux/bench-50k-rep3",
+      "repId": "wsl2-ubuntu2204-dev-01",
+      "platform": "linux",
+      "commit": "528225b/wsl2-ubuntu2204-dev-01/linux/bench-50k-rep3",
+      "entryKind": "bench",
+      "hostFingerprint": {
+        "osVersion": "linux",
+        "osBuild": null,
+        "osCaption": null,
+        "arch": "x86_64",
+        "vmOrPhysical": null,
+        "wsl2": null,
+        "cpuModel": null,
+        "physicalCores": null,
+        "logicalCores": null,
+        "ramMb": null,
+        "dataDirFs": null,
+        "diskType": null,
+        "powerPlan": null,
+        "unknownFields": [
+          "osBuild",
+          "osCaption",
+          "vmOrPhysical",
+          "wsl2",
+          "cpuModel",
+          "physicalCores",
+          "logicalCores",
+          "ramMb",
+          "dataDirFs",
+          "diskType",
+          "powerPlan"
+        ]
+      },
+      "dataSchema": {
+        "kind": "bench",
+        "schemaFamily": "grain-bench-report",
+        "docs": 50000,
+        "corpusKind": "synthetic",
+        "seed": 7454127438696546305
+      },
+      "measurementProtocol": {
+        "processBoundary": "bench",
+        "measurementBasis": "in-process bench (build + query)",
+        "method": "Linux /proc/self/status VmRSS",
+        "rounds": 1,
+        "protocolKey": "bench|in-process bench (build + query)"
+      },
+      "metrics": {
+        "benchProcessRssMb": 92.51,
+        "corpusBytes": 30624665,
+        "indexBytes": 13689312,
+        "indexTotalBytes": 45175264,
+        "indexTotalRatio": 1.4751,
+        "insertMs": 5190,
+        "objectBytes": 30624665,
+        "queryP50Ms": 1.3521,
+        "queryP95Ms": 6.7434,
+        "segments": 1,
+        "sidecarBytes": 31485952
+      },
+      "thresholds": {
+        "benchProcessRssMb": {
+          "kind": "none",
+          "note": "no threshold registered"
+        },
+        "corpusBytes": {
+          "kind": "none",
+          "note": "no threshold registered"
+        },
+        "indexBytes": {
+          "kind": "none",
+          "note": "no threshold registered"
+        },
+        "indexTotalBytes": {
+          "kind": "none",
+          "note": "no threshold registered"
+        },
+        "indexTotalRatio": {
+          "kind": "expected",
+          "value": 2.0,
+          "unit": "x corpus",
+          "rule": "<=",
+          "source": "docs/architecture.md §9.1"
+        },
+        "insertMs": {
+          "kind": "expected",
+          "value": 30000.0,
+          "unit": "ms",
+          "rule": "<=",
+          "source": "docs/architecture.md §9.1 rebuild approximation (bench-process insert)"
+        },
+        "objectBytes": {
+          "kind": "none",
+          "note": "no threshold registered"
+        },
+        "queryP50Ms": {
+          "kind": "expected",
+          "value": 5.0,
+          "unit": "ms",
+          "rule": "<=",
+          "source": "docs/architecture.md §9.1 (bench process)"
+        },
+        "queryP95Ms": {
+          "kind": "expected",
+          "value": 20.0,
+          "unit": "ms",
+          "rule": "<=",
+          "source": "docs/architecture.md §9.1 (bench process)"
+        },
+        "segments": {
+          "kind": "none",
+          "note": "no threshold registered"
+        },
+        "sidecarBytes": {
+          "kind": "none",
+          "note": "no threshold registered"
+        }
+      },
+      "rawSamples": [
+        "preflight/results/p0-residual-hardening/bench/linux-50000-rep3.json"
+      ],
+      "recordedAt": "2026-12-05T15:07:10.955Z",
+      "sourceNote": "registered by preflight/p0-bench/compare-baseline.py --register from the evidence JSON; values are the evidence's own reported numbers (no estimates added)"
+    },
+    {
+      "id": "528225b/wsl2-ubuntu2204-dev-01/linux/daemon-50k",
+      "repId": "wsl2-ubuntu2204-dev-01",
+      "platform": "linux",
+      "commit": "528225b/wsl2-ubuntu2204-dev-01/linux/daemon-50k",
+      "entryKind": "daemon",
+      "hostFingerprint": {
+        "osVersion": "22.04",
+        "osBuild": null,
+        "osCaption": "Ubuntu 22.04.5 LTS",
+        "arch": "x86_64",
+        "vmOrPhysical": "vm",
+        "wsl2": true,
+        "cpuModel": "11th Gen Intel(R) Core(TM) i7-11700 @ 2.50GHz",
+        "physicalCores": 2,
+        "logicalCores": 4,
+        "ramMb": 7946,
+        "dataDirFs": "ext4",
+        "diskType": "unknown",
+        "powerPlan": "unknown",
+        "unknownFields": [
+          "osBuild"
+        ]
+      },
+      "dataSchema": {
+        "kind": "daemon",
+        "schemaFamily": "grain-daemon-measurement",
+        "docs": 50000,
+        "corpusKind": "synthetic",
+        "seed": null
+      },
+      "measurementProtocol": {
+        "processBoundary": "daemon",
+        "measurementBasis": "internal-startup-timing-event",
+        "method": "last structured startup.timing event in .grain/daemon.log after a clean round launch (daemon monotonic clock; startupMs + cumulative phases[]); daemon.log* cleared before each rep; a missing event aborts with an actionable error (exit 3)",
+        "rounds": 5,
+        "rssMethod": "linux-vmrss",
+        "protocolKey": "daemon|internal-startup-timing-event"
+      },
+      "metrics": {
+        "cliHotMedianMs": 5.5,
+        "cliHotP95Ms": 4,
+        "daemonSteadyRssMb": 48.01,
+        "externalStartupAuxMs": 458,
+        "internalStartupMs": 163.422,
+        "mcpQueryP50Ms": 4.96,
+        "mcpWriteP50Ms": 374.85
+      },
+      "thresholds": {
+        "cliHotMedianMs": {
+          "kind": "expected",
+          "value": 50.0,
+          "unit": "ms",
+          "rule": "<=",
+          "source": "docs/architecture.md §9.1"
+        },
+        "cliHotP95Ms": {
+          "kind": "none",
+          "note": "no threshold registered"
+        },
+        "daemonSteadyRssMb": {
+          "kind": "expected",
+          "value": 80.0,
+          "unit": "MB",
+          "rule": "<=",
+          "source": "docs/architecture.md §9.1 (expected threshold; actual requires design D2 review)"
+        },
+        "externalStartupAuxMs": {
+          "kind": "none",
+          "unit": "ms",
+          "note": "Auxiliary CLI parent-clock startup; never compared with §9.1."
+        },
+        "internalStartupMs": {
+          "kind": "none",
+          "note": "no threshold registered"
+        },
+        "mcpQueryP50Ms": {
+          "kind": "none",
+          "unit": "ms",
+          "note": "Supplementary MCP round-trip latency; no §9.1 budget row."
+        },
+        "mcpWriteP50Ms": {
+          "kind": "none",
+          "unit": "ms",
+          "note": "Supplementary MCP round-trip latency; no §9.1 budget row."
+        }
+      },
+      "rawSamples": [
+        "preflight/results/p0-residual-hardening/rss/linux-daemon.json"
+      ],
+      "recordedAt": "2026-12-05T16:34:17Z",
+      "sourceNote": "registered by preflight/p0-bench/compare-baseline.py --register from the evidence JSON; values are the evidence's own reported numbers (no estimates added)"
     }
   ]
 }

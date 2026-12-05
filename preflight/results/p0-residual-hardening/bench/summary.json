@@ -2,7 +2,7 @@
   "schema": "grain-p0-residual-hardening-summary-v1",
   "kind": "p0-residual-hardening-evidence-summary",
   "generator": "preflight/p0-bench/summarize-residual.py",
-  "generatedAt": "2026-12-06T00:54:29+08:00",
+  "generatedAt": "2026-12-06T00:57:32+08:00",
   "evidenceRoot": "preflight/results/p0-residual-hardening",
   "outputDir": "preflight/results/p0-residual-hardening/bench",
   "processBoundaries": {
@@ -2623,7 +2623,7 @@
   ],
   "baselines": {
     "registry": "preflight/bench-baselines.json",
-    "entryCount": 9,
+    "entryCount": 17,
     "entries": [
       "475e3fa/win-dev-01/windows/bench-50k-rep1",
       "475e3fa/win-dev-01/windows/bench-50k-rep2",
@@ -2633,7 +2633,15 @@
       "475e3fa/wsl2-dev-01/linux/bench-50k-rep2",
       "475e3fa/wsl2-dev-01/linux/bench-50k-rep3",
       "475e3fa/wsl2-dev-01/linux/cli-hot",
-      "475e3fa/wsl2-dev-01/linux/daemon-50k"
+      "475e3fa/wsl2-dev-01/linux/daemon-50k",
+      "528225b/win11-dev-01/windows/bench-50k-rep1",
+      "528225b/win11-dev-01/windows/bench-50k-rep2",
+      "528225b/win11-dev-01/windows/bench-50k-rep3",
+      "528225b/win11-dev-01/windows/daemon-50k",
+      "528225b/wsl2-ubuntu2204-dev-01/linux/bench-50k-rep1",
+      "528225b/wsl2-ubuntu2204-dev-01/linux/bench-50k-rep2",
+      "528225b/wsl2-ubuntu2204-dev-01/linux/bench-50k-rep3",
+      "528225b/wsl2-ubuntu2204-dev-01/linux/daemon-50k"
     ],
     "comparisonScript": "preflight/p0-bench/compare-baseline.py"
   },
@@ -5437,7 +5445,7 @@
     "evidenceFiles": 28,
     "parsedEvidence": 25,
     "metrics": 122,
-    "baselineRegistryEntries": 9
+    "baselineRegistryEntries": 17
   },
   "pending": [],
   "honesty": [
