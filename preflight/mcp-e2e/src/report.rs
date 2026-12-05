@@ -193,11 +193,7 @@ impl Report {
         fs::write(&json_path, encoded)?;
         let md_path = out_dir.join("MCP_SUMMARY.md");
         fs::write(&md_path, self.render_markdown())?;
-        eprintln!(
-            "wrote {} and {}",
-            json_path.display(),
-            md_path.display()
-        );
+        eprintln!("wrote {} and {}", json_path.display(), md_path.display());
         Ok(())
     }
 
@@ -262,10 +258,7 @@ impl Report {
                 out.push_str(&format!("- Error: `{}`\n", case.error));
             }
             let evidence = serde_json::to_string(&case.evidence).unwrap_or_default();
-            out.push_str(&format!(
-                "- Evidence: `{}`\n\n",
-                truncate(&evidence, 1200)
-            ));
+            out.push_str(&format!("- Evidence: `{}`\n\n", truncate(&evidence, 1200)));
         }
 
         out.push_str("## e2e coverage\n\n");
@@ -328,7 +321,7 @@ fn truncate(text: &str, max: usize) -> String {
         text.to_string()
     } else {
         let mut out: String = text.chars().take(max).collect();
-        out.push_str("…");
+        out.push('…');
         out
     }
 }

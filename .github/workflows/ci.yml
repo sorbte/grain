@@ -1,17 +1,34 @@
-# Grain P0 CI matrix (`docs/architecture.md` §11.1/§12, preflight/ci/preflight-matrix.md).
+# Grain P0 CI matrix (`docs/architecture.md` §11.1/§12, openspec p0-closeout §5).
 #
-# Local equivalents:
-#   pwsh -File preflight/ci/windows-smoke.ps1 -Full
-#   bash preflight/ci/linux-smoke.sh --full
+# Layout:
+# - windows-native: native Windows runner, full closeout gates via
+#   `preflight/ci/run-local-matrix.ps1` (fmt/clippy/test/product-e2e/bench/
+#   real-daemon MCP e2e) -> evidence `ci/windows.json`.
+# - linux-gnu / linux-musl: native ubuntu-22.04 runners; `linux-gnu` runs the
+#   same gate set via `preflight/ci/run-local-matrix.sh` -> `ci/linux.json`
+#   (ext4 /home/runner, WSL2 is not involved); `linux-musl` builds and smokes
+#   the static musl artifact (task 5.2).
+# - closeout-evidence: downloads every job's evidence and validates it with
+#   `preflight/ci/check-closeout-evidence.py`, then uploads one merged artifact.
 #
-# Linux jobs must keep both the repository and the data directory on ext4; the
-# product tests reject /mnt/* (drvfs) data directories.
+# Local equivalents use the exact same entry scripts, so local and CI evidence
+# have the same stage names (see the matrix JSON `ciCommands` field):
+#   pwsh -File preflight/ci/run-local-matrix.ps1
+#   bash   preflight/ci/run-local-matrix.sh
+#   pwsh   -File preflight/ci/run-local-matrix.ps1 -Only fmt,clippy   # quick local subset
+#
+# Linux jobs must keep both the repository and the data directories on ext4;
+# the matrix script refuses /mnt/* (drvfs) and overlayfs workspaces.
 name: grain-p0-ci
 
 on:
   push:
     branches: [master, main]
   pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
 
 env:
   CARGO_TERM_COLOR: always
@@ -19,6 +36,7 @@ env:
 
 jobs:
   windows-native:
+    name: windows-native (closeout gates)
     runs-on: windows-2025
     steps:
       - uses: actions/checkout@v4
@@ -33,13 +51,28 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             target
-          key: ${{ runner.os }}-cargo-${{ hashFiles('**/Cargo.lock') }}
-      - name: Toolchain smoke
-        run: pwsh -File preflight/ci/windows-smoke.ps1 -Full
-      - name: MCP e2e / CLI smoke
-        run: cargo run --quiet -- --version
+          key: ${{ runner.os }}-cargo-${{ hashFiles('Cargo.lock', 'preflight/mcp-e2e/Cargo.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-cargo-
+      - name: Closeout local matrix (fmt/clippy/test/e2e/bench/mcp-product)
+        run: pwsh -NoProfile -File preflight/ci/run-local-matrix.ps1 -OutFile preflight/results/p0-closeout/ci/windows.json
+      - name: Cross-session/RDP single-instance probe (task 5.4; blocked evidence expected on CI)
+        if: always()
+        continue-on-error: true
+        run: pwsh -NoProfile -File preflight/platform/windows-cross-session-probe.ps1
+      - name: Validate closeout evidence (JSON)
+        if: always()
+        run: python preflight/ci/check-closeout-evidence.py --root preflight/results/p0-closeout --require windows
+      - name: Upload closeout evidence (Windows)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: closeout-evidence-windows
+          path: preflight/results/p0-closeout/
+          if-no-files-found: warn
 
   linux-gnu:
+    name: linux-gnu (closeout gates on ext4)
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4
@@ -57,8 +90,80 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             target
-          key: ${{ runner.os }}-cargo-${{ hashFiles('**/Cargo.lock') }}
-      - name: Full Linux gates
-        run: bash preflight/ci/linux-smoke.sh --full
-      - name: musl release build
+          key: ${{ runner.os }}-cargo-${{ hashFiles('Cargo.lock', 'preflight/mcp-e2e/Cargo.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-cargo-
+      - name: Closeout local matrix (fmt/clippy/test/e2e/musl/bench)
+        run: bash preflight/ci/run-local-matrix.sh
+      - name: Record native-Linux verification entry (task 5.3)
+        if: always()
+        run: bash preflight/platform/native-linux-verify.sh --use-existing-matrix
+      - name: Validate closeout evidence (JSON)
+        if: always()
+        run: python3 preflight/ci/check-closeout-evidence.py --root preflight/results/p0-closeout --require linux
+      - name: Upload closeout evidence (Linux)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: closeout-evidence-linux-gnu
+          path: preflight/results/p0-closeout/
+          if-no-files-found: warn
+
+  linux-musl:
+    name: linux-musl (static artifact)
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Rust 1.100.1
+        uses: dtolnay/rust-toolchain@1.100.1
+        with:
+          targets: x86_64-unknown-linux-musl
+      - name: Install musl tools
+        run: sudo apt-get update && sudo apt-get install -y build-essential musl-tools
+      - name: Cache cargo
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: ${{ runner.os }}-musl-cargo-${{ hashFiles('Cargo.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-musl-cargo-
+      - name: musl release build (locked)
         run: cargo build --release --locked --target x86_64-unknown-linux-musl
+      - name: musl binary smoke
+        run: |
+          mkdir -p preflight/results/p0-closeout/ci
+          ./target/x86_64-unknown-linux-musl/release/grain --version | tee preflight/results/p0-closeout/ci/musl-version.txt
+          file ./target/x86_64-unknown-linux-musl/release/grain | tee -a preflight/results/p0-closeout/ci/musl-version.txt
+      - name: Upload musl evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: closeout-evidence-linux-musl
+          path: preflight/results/p0-closeout/ci/
+          if-no-files-found: warn
+
+  closeout-evidence:
+    name: closeout-evidence (validate + merge)
+    if: always()
+    needs: [windows-native, linux-gnu, linux-musl]
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download closeout artifacts
+        uses: actions/download-artifact@v4
+        with:
+          pattern: closeout-evidence-*
+          path: artifacts
+          merge-multiple: true
+      - name: Validate closeout evidence (same checker as local)
+        run: python3 preflight/ci/check-closeout-evidence.py --root artifacts --require windows,linux,mcp-product,product-harness
+      - name: Upload merged closeout evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: closeout-evidence-merged
+          path: artifacts/
+          if-no-files-found: warn

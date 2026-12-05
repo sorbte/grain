@@ -26,7 +26,7 @@ use grain_core::config::Settings;
 use grain_core::error::{GrainError, Result};
 use grain_core::ipc_client;
 use grain_core::layout::DataDir;
-use grain_core::types::Health;
+use grain_core::types::{Health, HealthState};
 
 use crate::output;
 use crate::DaemonSub;
@@ -41,6 +41,11 @@ const TAIL_READ_BYTES: u64 = 256 * 1024;
 const STOP_TIMEOUT: Duration = Duration::from_secs(10);
 const STOP_POLL: Duration = Duration::from_millis(100);
 const FOLLOW_POLL: Duration = Duration::from_millis(250);
+/// Repair hints shown by `daemon status` while the daemon is degraded
+/// (`docs/architecture.md` §4.3 step 11: `grain daemon restart` / `grain index
+/// rebuild`; both are P0 CLI commands).
+const DEGRADED_REPAIR_HINT: &str =
+    "grain daemon restart（重启时自动执行 recovery）；索引未就绪时再运行 grain index rebuild";
 
 #[cfg(windows)]
 const DETACHED_PROCESS: u32 = 0x0000_0008;
@@ -259,6 +264,7 @@ fn background_command(exe: &Path, root: &Path) -> Command {
         .arg("daemon")
         .arg("start")
         .arg("--foreground");
+    grain_core::platform::configure_spawned_daemon(&mut command);
     command
 }
 
@@ -423,6 +429,12 @@ fn status(data_dir: &DataDir) -> Result<i32> {
             output::print_line(&format!("state: {}", health.state.as_str()));
             output::print_line(&format!("ready: {}", health.ready));
             output::print_line(&format!("indexReady: {}", health.index_ready));
+            if health.state == HealthState::Degraded {
+                // `docs/architecture.md` §4.3 step 11 / §7.3: a degraded daemon
+                // must surface an actionable repair command on the status surface
+                // as well as in `doctor` (startup reconciliation watchdog).
+                output::print_line(&format!("修复建议：{DEGRADED_REPAIR_HINT}"));
+            }
             Ok(0)
         }
     }
@@ -790,6 +802,12 @@ mod tests {
         )
         .unwrap();
         assert_eq!(start_timeout_secs(&data), 30);
+    }
+
+    #[test]
+    fn degraded_repair_hint_names_existing_p0_commands() {
+        assert!(DEGRADED_REPAIR_HINT.contains("grain daemon restart"));
+        assert!(DEGRADED_REPAIR_HINT.contains("grain index rebuild"));
     }
 
     #[test]

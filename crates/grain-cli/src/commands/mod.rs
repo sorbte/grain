@@ -412,8 +412,21 @@ fn local_acl_repair(data_dir: &DataDir) -> Result<Vec<String>> {
         data_dir.shares_dir(),
         data_dir.backup_dir(),
     ];
+    // Replace the DACL (do not just add grants): explicit Everyone/foreign ACEs
+    // added outside Grain must be removed, otherwise the fail-closed daemon keeps
+    // refusing to start and the bootstrap repair cannot converge (verify CR-1).
     for dir in dirs {
-        grain_core::platform::ensure_private_dir(&dir)?;
+        grain_core::platform::reset_private_dacl(&dir, true)?;
+        grain_core::platform::verify_private(&dir, true).map_err(|error| {
+            GrainError::io_reason(
+                "acl_repair_failed",
+                format!(
+                    "本地修复后复核仍不满足私有权限：{}（{}）；请确认当前用户是路径所有者",
+                    dir.display(),
+                    error.code.as_str()
+                ),
+            )
+        })?;
         repaired.push(dir.display().to_string());
     }
     for file in [
@@ -425,7 +438,17 @@ fn local_acl_repair(data_dir: &DataDir) -> Result<Vec<String>> {
         grain_core::ipc_client::ipc_record_path(data_dir),
     ] {
         if file.is_file() {
-            grain_core::platform::set_private_perms(&file, false)?;
+            grain_core::platform::reset_private_dacl(&file, false)?;
+            grain_core::platform::verify_private(&file, false).map_err(|error| {
+                GrainError::io_reason(
+                    "acl_repair_failed",
+                    format!(
+                        "本地修复后复核仍不满足私有权限：{}（{}）；请确认当前用户是路径所有者",
+                        file.display(),
+                        error.code.as_str()
+                    ),
+                )
+            })?;
             repaired.push(file.display().to_string());
         }
     }

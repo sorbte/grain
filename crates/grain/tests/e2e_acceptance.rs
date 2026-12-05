@@ -47,6 +47,16 @@ use serde_json::{json, Value};
 /// Path of the real binary under test (provided by Cargo for integration tests).
 const GRAIN_BIN: &str = env!("CARGO_BIN_EXE_grain");
 
+/// Binary under test. `GRAIN_E2E_BIN` overrides the Cargo-baked debug path so the
+/// same test binary can be executed from an isolated directory against a
+/// prebuilt binary (used for the non-root Linux permission case, where the Cargo
+/// target directory is not accessible to the unprivileged user).
+fn grain_bin() -> PathBuf {
+    std::env::var_os("GRAIN_E2E_BIN")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from(GRAIN_BIN))
+}
+
 // ---------------------------------------------------------------------------
 // Case harness (machine-readable evidence lines)
 // ---------------------------------------------------------------------------
@@ -101,9 +111,19 @@ fn free_port() -> u16 {
 }
 
 fn grain_output(root: &Path, args: &[&str]) -> Output {
-    let mut command = Command::new(GRAIN_BIN);
+    grain_output_with_env(root, args, &[])
+}
+
+/// Same as [`grain_output`] with extra environment variables (used by the
+/// debug-only startup-reconcile watchdog injection; the detached daemon inherits
+/// its parent CLI environment, so setting it here reaches the daemon child).
+fn grain_output_with_env(root: &Path, args: &[&str], envs: &[(&str, &str)]) -> Output {
+    let mut command = Command::new(grain_bin());
     command.arg("--data-dir").arg(root).args(args);
     command.env_remove("GRAIN_HOME");
+    for (key, value) in envs {
+        command.env(key, value);
+    }
     command.stdin(Stdio::null());
     command
         .output()
@@ -149,8 +169,13 @@ fn stderr_json(output: &Output, what: &str) -> Value {
 }
 
 struct Daemon {
-    dir: tempfile::TempDir,
+    /// Owns the temporary directory tree for the whole case (the data-directory
+    /// root may be a nested non-ASCII subdirectory of it).
+    _dir: tempfile::TempDir,
     data: DataDir,
+    /// Data-directory root handed to every CLI invocation (normally
+    /// `dir.path()`, overridable for non-ASCII/space regression cases).
+    root_path: PathBuf,
     port: u16,
     started: bool,
 }
@@ -158,8 +183,20 @@ struct Daemon {
 impl Daemon {
     fn start(mutate: impl FnOnce(&mut Settings)) -> Self {
         let dir = tempfile::tempdir().expect("temp data dir");
+        Self::start_with_root(dir, None, mutate)
+    }
+
+    /// Start a daemon inside an existing `TempDir`, optionally using a nested
+    /// non-ASCII/space data-directory root (Windows path regression, item 5.6).
+    fn start_with_root(
+        dir: tempfile::TempDir,
+        root_override: Option<PathBuf>,
+        mutate: impl FnOnce(&mut Settings),
+    ) -> Self {
+        let root = root_override.unwrap_or_else(|| dir.path().to_path_buf());
+        std::fs::create_dir_all(&root).expect("create data dir root");
         let port = free_port();
-        let data = DataDir::resolve_with(Some(dir.path()), None, None).expect("resolve data dir");
+        let data = DataDir::resolve_with(Some(&root), None, None).expect("resolve data dir");
         data.ensure_runtime().expect("ensure runtime dirs");
         let mut settings = Settings::new();
         settings
@@ -173,8 +210,9 @@ impl Daemon {
             .save(&data.settings_path())
             .expect("write settings.json");
         let mut daemon = Self {
-            dir,
+            _dir: dir,
             data,
+            root_path: root,
             port,
             started: false,
         };
@@ -183,12 +221,19 @@ impl Daemon {
     }
 
     fn root(&self) -> &Path {
-        self.dir.path()
+        &self.root_path
     }
 
     fn start_process(&mut self) {
+        self.start_process_with_env(&[]);
+    }
+
+    /// Start the detached daemon with extra environment variables (the CLI
+    /// spawns the child with inherited env, so the debug-only reconcile hook
+    /// reaches it).
+    fn start_process_with_env(&mut self, envs: &[(&str, &str)]) {
         self.started = true;
-        let output = grain_output(self.root(), &["daemon", "start"]);
+        let output = grain_output_with_env(self.root(), &["daemon", "start"], envs);
         assert_exit(&output, 0, "daemon start");
         assert!(
             stdout_text(&output).contains("daemon 已就绪"),
@@ -250,6 +295,27 @@ impl Daemon {
             }
             if Instant::now() >= deadline {
                 panic!("daemon /health.indexReady 未在 {timeout:?} 内变为 true");
+            }
+            std::thread::sleep(Duration::from_millis(25));
+        }
+    }
+
+    /// Poll `/health` until `predicate` holds; returns the matching health body.
+    fn wait_for_health(
+        &self,
+        timeout: Duration,
+        what: &str,
+        predicate: impl Fn(&grain_core::types::Health) -> bool,
+    ) -> grain_core::types::Health {
+        let deadline = Instant::now() + timeout;
+        loop {
+            if let Some(health) = self.health() {
+                if predicate(&health) {
+                    return health;
+                }
+            }
+            if Instant::now() >= deadline {
+                panic!("daemon /health 未在 {timeout:?} 内满足：{what}");
             }
             std::thread::sleep(Duration::from_millis(25));
         }
@@ -1351,7 +1417,7 @@ fn stdio_proxy_mirrors_http_and_exits_zero() {
             .collect();
 
         // Spawn the real binary's stdio transport.
-        let mut child = Command::new(GRAIN_BIN)
+        let mut child = Command::new(grain_bin())
             .arg("--data-dir")
             .arg(daemon.root())
             .args(["mcp", "stdio"])
@@ -1518,7 +1584,7 @@ fn cli_contract_exit_codes_and_json_stdout() {
         );
 
         // Unknown command: exit 2, stdout empty, actionable command list on stderr.
-        let unknown = Command::new(GRAIN_BIN)
+        let unknown = Command::new(grain_bin())
             .arg("definitely-not-a-command")
             .env_remove("GRAIN_HOME")
             .output()
@@ -1720,7 +1786,7 @@ fn crash_recovery_restart_and_second_instance_lock() {
 
         // Second instance while the daemon runs: foreground start must fail with
         // E_LOCKED naming the holder pid and must not start a second writer.
-        let mut second_instance = Command::new(GRAIN_BIN)
+        let mut second_instance = Command::new(grain_bin())
             .arg("--data-dir")
             .arg(daemon.root())
             .args(["daemon", "start", "--foreground"])
@@ -2305,7 +2371,7 @@ fn crash_recovery_index_rebuild_interrupted() {
             .unwrap_or_default()
             .trim()
             .to_string();
-        let mut child = Command::new(GRAIN_BIN)
+        let mut child = Command::new(grain_bin())
             .arg("--data-dir")
             .arg(daemon.root())
             .args(["index", "rebuild"])
@@ -2784,4 +2850,484 @@ fn windows_non_ascii_notes_and_doctor() {
             long_path.len()
         )
     });
+}
+
+// ---------------------------------------------------------------------------
+// p0-closeout 4.1/4.6: startup reconciliation watchdog (degraded daemon)
+// ---------------------------------------------------------------------------
+
+/// `docs/architecture.md` §4.3 step 11 / §7.3 + p0-closeout design D3.
+///
+/// A `daemon.startTimeoutSeconds` budget is injected through the debug-only
+/// `GRAIN_TEST_SLOW_STARTUP_RECONCILE_MS` hook (the daemon binary under test is
+/// the debug build; release builds ignore it). The daemon must leave `ready`
+/// when reconciliation misses the budget: `/health` degraded with
+/// `ready=false`/`indexReady=false`, business writes `E_BUSY`, reads keep using
+/// the previous generation, `doctor` names the repair commands, and a restart
+/// without the injection recovers the normal ready path.
+#[test]
+fn degraded_startup_reconcile_timeout_write_busy_read_old_and_restart() {
+    case(
+        "degraded_startup_reconcile_timeout_write_busy_read_old_and_restart",
+        || {
+            // 1) Seed a healthy data dir with one note (and a built index).
+            let mut daemon = Daemon::start(|_| {});
+            daemon.wait_index_ready(Duration::from_secs(60));
+            let body = "旧代际正文 mark-old-generation";
+            let path = daemon.store_note("降级对账笔记", "grain", body);
+            let notes_before = note_files_under(&daemon.data, "grain");
+            daemon.stop();
+
+            // 2) Watchdog budget comfortably above the real startup time on a
+            // loaded machine, plus the debug-only slow-reconciliation injection.
+            let mut settings =
+                Settings::load(&daemon.data.settings_path()).expect("load settings.json");
+            settings
+                .set("daemon.startTimeoutSeconds", json!(10))
+                .expect("valid start timeout");
+            settings
+                .save(&daemon.data.settings_path())
+                .expect("save settings.json");
+            daemon.start_process_with_env(&[("GRAIN_TEST_SLOW_STARTUP_RECONCILE_MS", "120000")]);
+
+            // 3) /health must leave ready at the deadline (never stay ready while
+            // reconciliation is stuck).
+            let health = daemon.wait_for_health(Duration::from_secs(60), "state=degraded", |h| {
+                h.state == grain_core::types::HealthState::Degraded
+            });
+            assert!(!health.ready, "degraded 时 ready 必须为 false：{health:?}");
+            assert!(
+                !health.index_ready,
+                "degraded 时 indexReady 必须为 false：{health:?}"
+            );
+            // daemon.json is a best-effort runtime cache written right after the
+            // in-memory transition; wait for it to converge instead of racing it.
+            wait_until(
+                Duration::from_secs(10),
+                "daemon.json state=degraded",
+                || {
+                    daemon.record().is_some_and(|record| {
+                        record.state == grain_core::types::HealthState::Degraded
+                    })
+                },
+            );
+
+            // 4) `daemon status` is the second documented surface for the same
+            // state and must name the actionable repair commands.
+            let status = grain_output(daemon.root(), &["daemon", "status"]);
+            assert_exit(&status, 0, "degraded daemon status");
+            let status_out = stdout_text(&status);
+            for expected in [
+                "state: degraded",
+                "ready: false",
+                "indexReady: false",
+                "grain daemon restart",
+                "grain index rebuild",
+            ] {
+                assert!(
+                    status_out.contains(expected),
+                    "degraded daemon status 应包含 {expected}：{status_out}"
+                );
+            }
+
+            // 5) Reads keep serving the previous generation.
+            let note = daemon.kb_get(&path);
+            assert_eq!(note["body"], json!(body), "降级时读应沿用旧代际");
+            let list = daemon.tool_call("kb_list", json!({}));
+            assert_ne!(
+                list["isError"],
+                json!(true),
+                "降级时 kb_list 应可用：{list}"
+            );
+            assert_eq!(
+                list["structuredContent"]["total"],
+                json!(1),
+                "降级时旧索引/权威读应仍可用：{list}"
+            );
+            let search = daemon.tool_call("kb_search", json!({ "query": "旧代际" }));
+            assert_ne!(
+                search["isError"],
+                json!(true),
+                "降级时旧代际检索应可用：{search}"
+            );
+
+            // 6) Business writes fail fast with E_BUSY; the maintenance gate is
+            // still held, so no second writer starts and nothing is written.
+            let blocked = daemon.tool_call(
+                "kb_store",
+                json!({
+                    "title": "降级写入应被拒绝",
+                    "project": "grain",
+                    "keywords": ["降级"],
+                    "tags": ["测试"],
+                    "body": "不应落盘 mark-blocked"
+                }),
+            );
+            assert_tool_error(&blocked, "E_BUSY", "降级时 kb_store");
+            assert_eq!(
+                note_files_under(&daemon.data, "grain"),
+                notes_before,
+                "降级时业务写不得产生新文件（维护门保持）"
+            );
+
+            // 7) doctor reports the degraded state and the documented repair
+            // commands (`grain daemon restart` / `grain index rebuild`).
+            let doctor = grain_output(daemon.root(), &["doctor", "check", "--json"]);
+            assert_eq!(
+                doctor.status.code(),
+                Some(3),
+                "degraded 时 doctor 应退 3：stdout={} stderr={}",
+                stdout_text(&doctor),
+                stderr_text(&doctor)
+            );
+            let report = stdout_json(&doctor, "degraded doctor check --json");
+            assert_eq!(report["ok"], json!(false), "degraded 时 doctor ok=false");
+            let issues = report["issues"].as_array().expect("issues");
+            let degraded_issue = issues
+                .iter()
+                .find(|issue| issue["code"] == json!("degraded"))
+                .unwrap_or_else(|| panic!("doctor 缺少 degraded issue：{report}"));
+            let message = degraded_issue["message"].as_str().unwrap_or_default();
+            assert!(
+                message.contains("grain daemon restart"),
+                "doctor 修复动作应包含 grain daemon restart：{message}"
+            );
+            assert!(
+                message.contains("grain index rebuild"),
+                "doctor 修复动作应包含 grain index rebuild：{message}"
+            );
+            let reasons = degraded_issue["details"]["reasons"]
+                .as_array()
+                .expect("degraded reasons");
+            assert!(
+                reasons
+                    .iter()
+                    .any(|reason| reason == "startup_reconcile_timeout"),
+                "doctor 应报告 startup_reconcile_timeout：{reasons:?}"
+            );
+
+            // 8) The watchdog records `startup.reconcile_timeout` exactly once in
+            // daemon.log (design D3; no note content in logs).
+            let log_text = std::fs::read_to_string(daemon.data.daemon_log_path())
+                .expect("read .grain/daemon.log");
+            assert_eq!(
+                log_text.matches("startup.reconcile_timeout").count(),
+                1,
+                "daemon.log 应恰好记录一次 startup.reconcile_timeout"
+            );
+
+            // 9) Restart without the injection recovers ready/indexReady and
+            // accepts business writes again.
+            daemon.stop();
+            daemon.start_process();
+            daemon.wait_index_ready(Duration::from_secs(60));
+            let recovered = daemon.store_note("恢复后写入", "grain", "恢复正文 mark-recovered");
+            assert_eq!(
+                daemon.kb_get(&recovered)["body"],
+                json!("恢复正文 mark-recovered"),
+                "重启恢复后写入/读取应正常"
+            );
+            let recovered_health = daemon.health().expect("重启后 /health");
+            assert_eq!(
+                recovered_health.state,
+                grain_core::types::HealthState::Ready,
+                "重启后 state=ready"
+            );
+            assert!(
+                recovered_health.ready && recovered_health.index_ready,
+                "重启后 ready/indexReady 应为 true：{recovered_health:?}"
+            );
+            let log_lines =
+                std::fs::read_to_string(daemon.data.daemon_log_path()).unwrap_or_default();
+            assert!(
+                !last_recovery_log_line(&daemon).is_empty() || log_lines.contains("启动对账完成"),
+                "重启应完成 recovery/启动对账"
+            );
+
+            daemon.stop();
+            format!(
+                "对账超预算→state=degraded ready=false indexReady=false、写 E_BUSY（无新文件）、\
+                 读旧代际 {path} 与检索可用、doctor 修复命令、daemon.log 记录一次；重启后 ready/indexReady 恢复"
+            )
+        },
+    );
+}
+
+/// `docs/architecture.md` §4.6/§7.3 + p0-closeout 5.6 (Windows path regression):
+/// a non-ASCII/space data-directory root round-trips a non-ASCII note and a long
+/// (near-limit) title through the real daemon plus the CLI.
+#[test]
+fn non_ascii_data_dir_and_long_paths() {
+    case("non_ascii_data_dir_and_long_paths", || {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let root = dir.path().join("Grain 数据 目录").join("知识库 space 层");
+        let mut daemon = Daemon::start_with_root(dir, Some(root.clone()), |_| {});
+        daemon.wait_index_ready(Duration::from_secs(60));
+
+        let body = "非 ASCII 数据目录正文 mark-unicode-root";
+        let path = daemon.store_note("非ASCII数据目录笔记", "知识库", body);
+        assert!(
+            daemon.data.absolute(&path).is_file(),
+            "非 ASCII 数据目录下笔记应落盘：{path}"
+        );
+        assert!(
+            root.to_string_lossy().contains(' '),
+            "回归数据目录应包含空格/非 ASCII：{}",
+            root.display()
+        );
+
+        // Long title near the 200-character limit (slug truncates to 120 bytes).
+        let long_title = format!("{}{}", "长".repeat(190), "标题");
+        let long_path = daemon.store_note(&long_title, "知识库", "长标题正文");
+        assert!(
+            long_path.len() <= 200,
+            "长标题路径长度：{}",
+            long_path.len()
+        );
+        assert_eq!(
+            daemon.kb_get(&long_path)["title"],
+            json!(long_title),
+            "长 title 往返"
+        );
+
+        // CLI on the same non-ASCII root sees the note and reads its body.
+        let cli_get = grain_output(&root, &["notes", "get", &path, "--json"]);
+        assert_exit(&cli_get, 0, "notes get 非 ASCII 数据目录 --json");
+        assert_eq!(
+            stdout_json(&cli_get, "notes get 非 ASCII 数据目录")["body"],
+            json!(body),
+            "CLI notes get 非 ASCII 数据目录 body"
+        );
+        let cli_list = grain_output(&root, &["notes", "list", "--json"]);
+        assert_exit(&cli_list, 0, "notes list 非 ASCII 数据目录 --json");
+        let listed = stdout_json(&cli_list, "notes list 非 ASCII 数据目录");
+        assert!(
+            listed["notes"]
+                .as_array()
+                .expect("notes array")
+                .iter()
+                .any(|note| note["path"] == json!(path)),
+            "CLI notes list 应包含非 ASCII 数据目录中的笔记：{listed}"
+        );
+
+        daemon.stop();
+        format!(
+            "数据目录 {}；非 ASCII 笔记 {path}（len={}）；长标题路径 {}",
+            root.display(),
+            path.len(),
+            long_path.len()
+        )
+    });
+}
+
+// ---------------------------------------------------------------------------
+// p0-closeout 5.6: Linux permission errors are actionable
+// ---------------------------------------------------------------------------
+
+/// `cli-contract` delta: on Linux, a CLI command that cannot use the data
+/// directory or a sensitive runtime path exits with the documented `E_IO` exit
+/// code, prints an actionable message, never panics, and creates no
+/// `notes/`/`secrets/` user skeleton.
+///
+/// The `0500` directory variant needs a non-root user (root bypasses mode bits);
+/// when running as root it is skipped explicitly instead of being faked. The
+/// blocked-runtime-path variants are deterministic for any user.
+#[cfg(unix)]
+#[test]
+fn linux_permission_errors_are_actionable() {
+    case("linux_permission_errors_are_actionable", || {
+        use std::os::unix::fs::PermissionsExt;
+
+        let dir = tempfile::tempdir().expect("temp data dir");
+
+        // Scenario A: the data-directory root cannot be created because its
+        // parent is a regular file (works for root and non-root).
+        let blocking_file = dir.path().join("父路径是文件");
+        std::fs::write(&blocking_file, b"not a directory").expect("write blocking file");
+        let blocked_root = blocking_file.join("Grain");
+        let output = grain_output(&blocked_root, &["notes", "list", "--json"]);
+        assert_eq!(
+            output.status.code(),
+            Some(3),
+            "不可创建数据目录应退 3（E_IO）：stdout={} stderr={}",
+            stdout_text(&output),
+            stderr_text(&output)
+        );
+        let stderr = stderr_text(&output);
+        assert!(
+            stderr.contains("E_IO"),
+            "不可创建数据目录 stderr 应含 E_IO：{stderr}"
+        );
+        assert!(
+            !stderr.contains("panicked"),
+            "不可创建数据目录不得 panic：{stderr}"
+        );
+        assert!(
+            !blocked_root.join("notes").exists() && !blocked_root.join("secrets").exists(),
+            "失败时不得创建 notes/secrets 骨架"
+        );
+
+        // Scenario B: the user skeleton must never appear for read-only commands
+        // targeting an unwritable data directory (non-root only: root ignores the
+        // mode bits).
+        let unwritable_root = dir.path().join("不可写数据目录");
+        std::fs::create_dir_all(&unwritable_root).expect("create unwritable dir");
+        std::fs::set_permissions(&unwritable_root, std::fs::Permissions::from_mode(0o500))
+            .expect("chmod 0500");
+        // Capability probe instead of `geteuid`: root (and CAP_DAC_OVERRIDE) can
+        // still create entries in a 0500 directory, so the mode-bit scenario is
+        // only meaningful for an unprivileged user.
+        let probe = unwritable_root.join(".e2e-probe");
+        let privileged = std::fs::create_dir(&probe).is_ok();
+        if privileged {
+            let _ = std::fs::remove_dir(&probe);
+        }
+        let mut unwritable_detail =
+            String::from("skipped(privileged user: 绕过权限位，需普通用户运行)");
+        if !privileged {
+            let output = grain_output(&unwritable_root, &["notes", "list", "--json"]);
+            assert_eq!(
+                output.status.code(),
+                Some(3),
+                "不可写数据目录应退 3（E_IO）：stdout={} stderr={}",
+                stdout_text(&output),
+                stderr_text(&output)
+            );
+            let stderr = stderr_text(&output);
+            assert!(
+                stderr.contains("E_IO"),
+                "不可写数据目录 stderr 应含 E_IO：{stderr}"
+            );
+            assert!(
+                !stderr.contains("panicked"),
+                "不可写数据目录不得 panic：{stderr}"
+            );
+            assert!(
+                !unwritable_root.join("notes").exists()
+                    && !unwritable_root.join("secrets").exists(),
+                "失败时不得创建 notes/secrets 骨架"
+            );
+            unwritable_detail = "E_IO 且无 notes/secrets 骨架".to_string();
+        }
+        std::fs::set_permissions(&unwritable_root, std::fs::Permissions::from_mode(0o700)).ok();
+
+        // Scenario C: sensitive runtime path is blocked (`.grain/daemon.lock` is
+        // a directory, so the single-instance lock cannot be taken). The CLI must
+        // surface an actionable E_IO startup failure instead of hanging or
+        // continuing with widened permissions.
+        let lock_blocked_root = dir.path().join("锁路径不可用");
+        let data = DataDir::resolve_with(Some(&lock_blocked_root), None, None).expect("data dir");
+        data.ensure_runtime().expect("ensure runtime dirs");
+        let mut settings = Settings::new();
+        settings
+            .set("daemon.port", json!(free_port()))
+            .expect("valid port");
+        settings
+            .set("daemon.startTimeoutSeconds", json!(2))
+            .expect("valid start timeout");
+        settings
+            .save(&data.settings_path())
+            .expect("write settings.json");
+        std::fs::create_dir_all(data.daemon_lock_path()).expect("occupy lock path with a dir");
+        let output = grain_output(&lock_blocked_root, &["notes", "list", "--json"]);
+        assert_eq!(
+            output.status.code(),
+            Some(3),
+            "敏感运行期路径不可用应退 3（E_IO）：stdout={} stderr={}",
+            stdout_text(&output),
+            stderr_text(&output)
+        );
+        let stderr = stderr_text(&output);
+        assert!(
+            stderr.contains("E_IO"),
+            "敏感运行期路径 stderr 应含 E_IO：{stderr}"
+        );
+        assert!(
+            !stderr.contains("panicked"),
+            "敏感运行期路径不得 panic：{stderr}"
+        );
+        assert!(
+            !lock_blocked_root.join("notes").exists()
+                && !lock_blocked_root.join("secrets").exists(),
+            "启动失败不得创建 notes/secrets 骨架"
+        );
+        assert!(
+            data.daemon_log_path().is_file() || data.grain_dir().join("daemon.stdio.log").is_file(),
+            "启动失败应留下可诊断日志（daemon.log/daemon.stdio.log）"
+        );
+        // Ensure a failed test never leaves a stray daemon process behind.
+        let _ = grain_output(&lock_blocked_root, &["daemon", "stop"]);
+
+        format!(
+            "privileged={privileged}；A 父路径为文件→E_IO 无骨架；B {unwritable_detail}；C 锁路径被占→E_IO 无骨架且有日志"
+        )
+    });
+}
+
+/// CR-1 regression: when `.grain/` has an explicit broad ACE (e.g. Everyone)
+/// the fail-closed daemon cannot start, so `doctor --fix-acl` must repair the
+/// bootstrap ACL locally with a real DACL replacement (not an additive icacls
+/// grant) and then return a JSON report instead of `E_IO ipc_connect`.
+#[cfg(windows)]
+#[test]
+fn doctor_fix_acl_bootstrap_replaces_explicit_everyone_ace_without_daemon() {
+    case(
+        "doctor_fix_acl_bootstrap_replaces_explicit_everyone_ace_without_daemon",
+        || {
+            let dir = tempfile::tempdir().expect("temp data dir");
+            let root = dir.path().to_path_buf();
+            let data = DataDir::resolve_with(Some(&root), None, None).expect("resolve data dir");
+            data.ensure_runtime().expect("ensure runtime dirs");
+
+            let grant = Command::new("icacls")
+                .arg(data.grain_dir())
+                .args(["/grant", "*S-1-1-0:(OI)(CI)F"])
+                .output()
+                .expect("run icacls grant");
+            assert!(
+                grant.status.success(),
+                "icacls grant Everyone 失败：stdout={} stderr={}",
+                String::from_utf8_lossy(&grant.stdout),
+                String::from_utf8_lossy(&grant.stderr)
+            );
+
+            // Without the fix the daemon refuses to start (fail-closed) and this
+            // command returned E_IO ipc_connect after waiting for the start timeout.
+            let fix = grain_output(&root, &["doctor", "check", "--fix-acl", "--json"]);
+            let stderr = stderr_text(&fix);
+            assert!(
+                !stderr.contains("ipc_connect") && !stderr.contains("E_IO"),
+                "daemon 不可启动时 --fix-acl 必须本地修复而不是 E_IO：stderr={stderr}"
+            );
+            assert!(
+                matches!(fix.status.code(), Some(0) | Some(3)),
+                "doctor --fix-acl 退出码应为 0/3，实际 {:?}：stdout={} stderr={}",
+                fix.status.code(),
+                stdout_text(&fix),
+                stderr
+            );
+            let report = stdout_json(&fix, "doctor check --fix-acl --json");
+            assert!(report.get("ok").is_some(), "缺少 JSON 报告：{report}");
+
+            let acl_script = format!(
+            "(Get-Acl -LiteralPath '{}').Access | ForEach-Object {{ $_.IdentityReference.Value }}",
+            data.grain_dir().display()
+        );
+            let acl = Command::new("powershell")
+                .args(["-NoProfile", "-NonInteractive", "-Command", &acl_script])
+                .output()
+                .expect("run powershell Get-Acl");
+            let acl_text = stdout_text(&acl).to_lowercase();
+            assert!(
+                !acl_text.contains("s-1-1-0") && !acl_text.contains("everyone"),
+                "显式 Everyone ACE 未被 DACL 替换清除：{acl_text}"
+            );
+
+            let _ = grain_output(&root, &["daemon", "stop"]);
+            format!(
+                "bootstrap fix exit={:?}；显式 Everyone ACE 已清除",
+                fix.status.code()
+            )
+        },
+    );
 }

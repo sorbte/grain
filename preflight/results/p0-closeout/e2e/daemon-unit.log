@@ -1,0 +1,17 @@
+   Compiling grain-core v0.1.0 (E:\M\Rust\grain\crates\grain-core)
+   Compiling grain-server v0.1.0 (E:\M\Rust\grain\crates\grain-server)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 2m 17s
+     Running unittests src\lib.rs (target\debug\build\grain-server/36232a9129bbdd7a\out\grain_server-36232a9129bbdd7a.exe)
+
+running 8 tests
+test daemon::tests::startup_error_exit_codes_are_stable ... ok
+test daemon::tests::startup_reconcile_test_delay_is_debug_only_and_parses_env ... ok
+test daemon::tests::daemon_json_records_pid_null_on_exit_state ... ok
+test daemon::tests::daemon_json_uses_camel_case_fields ... ok
+test daemon::tests::startup_reconcile_failure_does_not_report_ready ... ok
+test daemon::tests::startup_reconcile_timeout_degrades_health_and_abandons_worker ... ok
+test daemon::tests::startup_reconcile_within_budget_completes_and_keeps_ready ... ok
+test daemon::tests::shutdown_waits_bounded_for_an_abandoned_worker ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 49 filtered out; finished in 8.32s
+

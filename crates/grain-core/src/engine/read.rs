@@ -10,6 +10,7 @@ use crate::constants::{
     AUTHORITY_SCHEMA_VERSION, INDEX_META_FORMAT_VERSION, LIST_LIMIT_MAX, SEARCH_LIMIT_MAX,
 };
 use crate::error::{ErrorContext, GrainError, Result};
+use crate::search::SearchOutcome;
 use crate::types::{
     DiskUsage, Domain, HealthState, IndexHealthState, IndexStatus, ListQuery, ListResult, Note,
     SearchQuery, SearchResult, SuggestedAction, TrashItem, TrashList,
@@ -55,6 +56,15 @@ impl Engine {
     pub fn search_notes(&self, query: &SearchQuery) -> Result<SearchResult> {
         validate_page_limit(query.limit, SEARCH_LIMIT_MAX, "notes search")?;
         crate::search::search_notes(self, query)
+    }
+
+    /// `kb_search`: same search, but a zero hit keeps its real completeness
+    /// fields (index stale state + fallback outcome) instead of being collapsed
+    /// into `E_NOT_FOUND` (`§6.4`/§7.2, design D4). MCP maps this directly into
+    /// `structuredContent`; CLI/IPC keep using [`Self::search_notes`].
+    pub fn search_notes_detailed(&self, query: &SearchQuery) -> Result<SearchOutcome> {
+        validate_page_limit(query.limit, SEARCH_LIMIT_MAX, "notes search")?;
+        crate::search::search_notes_detailed(self, query)
     }
 
     /// Read authoritative note bytes; an `object_integrity` failure degrades the
@@ -435,6 +445,170 @@ mod tests {
             })
             .unwrap_err();
         assert_eq!(error.reason(), Some("fallback_skipped"));
+    }
+
+    /// Design D4 / §7.2: zero-hit completeness fields must come from the real
+    /// search state, not from re-deriving them out of the reason string. The
+    /// stale-but-scanned combination is the one the old MCP mapping got wrong.
+    #[test]
+    fn search_notes_detailed_reports_real_completeness_fields() {
+        use crate::error::SearchReason;
+        use crate::search::SearchOutcome;
+        use crate::types::SubstringScan;
+
+        fn zero_hit(outcome: SearchOutcome) -> crate::search::ZeroHit {
+            match outcome {
+                SearchOutcome::ZeroHit(zero_hit) => zero_hit,
+                SearchOutcome::Hits(result) => {
+                    panic!("expected a zero hit, got {} hits", result.hits.len())
+                }
+            }
+        }
+
+        let (_dir, engine) = engine();
+        // (1) No index generation: stale, and the auto fallback cannot run.
+        let zero = zero_hit(
+            engine
+                .search_notes_detailed(&SearchQuery {
+                    query: "连接".to_string(),
+                    ..Default::default()
+                })
+                .unwrap(),
+        );
+        assert_eq!(zero.reason, SearchReason::IndexStale);
+        assert!(zero.index_stale);
+        assert_eq!(zero.substring_scan, SubstringScan::Skipped);
+        assert_eq!(zero.total_hits, 0);
+        // The collapsed CLI/IPC contract stays E_NOT_FOUND + reason.
+        let error = engine
+            .search_notes(&SearchQuery {
+                query: "连接".to_string(),
+                ..Default::default()
+            })
+            .unwrap_err();
+        assert_eq!(error.code, crate::error::ErrorCode::NotFound);
+        assert_eq!(error.reason(), Some("index_stale"));
+
+        // (2) Fresh index, completed fallback scan, no match: no_results.
+        build_index(&engine, vec![index_doc("notes/grain/a.md", "连接", "连接")]);
+        let zero = zero_hit(
+            engine
+                .search_notes_detailed(&SearchQuery {
+                    query: "缓存穿透".to_string(),
+                    ..Default::default()
+                })
+                .unwrap(),
+        );
+        assert_eq!(zero.reason, SearchReason::NoResults);
+        assert!(!zero.index_stale);
+        assert_eq!(zero.substring_scan, SubstringScan::Scanned);
+
+        // (3) Pending index but the fallback really scanned: the structured
+        // result must keep indexStale=true AND substringScan=scanned.
+        engine
+            .index()
+            .mark_health(IndexHealthState::Pending, Some("test_pending"))
+            .unwrap();
+        let zero = zero_hit(
+            engine
+                .search_notes_detailed(&SearchQuery {
+                    query: "不存在的词".to_string(),
+                    ..Default::default()
+                })
+                .unwrap(),
+        );
+        assert_eq!(zero.reason, SearchReason::IndexStale);
+        assert!(zero.index_stale);
+        assert_eq!(
+            zero.substring_scan,
+            SubstringScan::Scanned,
+            "stale index with a completed fallback scan must report scanned"
+        );
+
+        // (4) Degraded index is stale too, and the scan outcome stays real.
+        engine
+            .index()
+            .mark_health(IndexHealthState::Degraded, Some("test_degraded"))
+            .unwrap();
+        let zero = zero_hit(
+            engine
+                .search_notes_detailed(&SearchQuery {
+                    query: "不存在的词".to_string(),
+                    ..Default::default()
+                })
+                .unwrap(),
+        );
+        assert_eq!(zero.reason, SearchReason::IndexStale);
+        assert!(zero.index_stale);
+        assert_eq!(zero.substring_scan, SubstringScan::Scanned);
+    }
+
+    #[test]
+    fn search_notes_detailed_reports_skipped_fallback() {
+        use crate::error::SearchReason;
+        use crate::search::SearchOutcome;
+        use crate::types::SubstringScan;
+
+        // `never` + a query that needs the literal fallback -> skipped.
+        let mut settings = Settings::new();
+        settings
+            .set("search.substringFallback", serde_json::json!("never"))
+            .unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let data = DataDir::resolve_with(Some(dir.path()), None, None).unwrap();
+        let engine = Engine::open_with_settings(data, settings).unwrap();
+        build_index(&engine, vec![index_doc("notes/grain/a.md", "连接", "连接")]);
+        let outcome = engine
+            .search_notes_detailed(&SearchQuery {
+                query: "库".to_string(),
+                ..Default::default()
+            })
+            .unwrap();
+        match outcome {
+            SearchOutcome::ZeroHit(zero) => {
+                assert_eq!(zero.reason, SearchReason::FallbackSkipped);
+                assert!(!zero.index_stale);
+                assert_eq!(zero.substring_scan, SubstringScan::Skipped);
+                assert_eq!(zero.total_hits, 0);
+            }
+            SearchOutcome::Hits(_) => panic!("expected a zero hit"),
+        }
+    }
+
+    /// A found note is a normal `Hits` outcome carrying the real scan state.
+    #[test]
+    fn search_notes_detailed_returns_hits_with_real_completeness() {
+        use crate::search::SearchOutcome;
+        use crate::types::SubstringScan;
+
+        let (_dir, engine) = engine();
+        engine
+            .store_note(StoreInput {
+                title: "缓存穿透".to_string(),
+                project: "grain".to_string(),
+                keywords: vec!["缓存".to_string()],
+                note_type: None,
+                tags: vec![],
+                body: "讨论缓存穿透的防护".to_string(),
+                created: None,
+            })
+            .unwrap();
+        engine.rebuild_index(false).unwrap();
+        match engine
+            .search_notes_detailed(&SearchQuery {
+                query: "缓存穿透".to_string(),
+                ..Default::default()
+            })
+            .unwrap()
+        {
+            SearchOutcome::Hits(result) => {
+                assert_eq!(result.hits.len(), 1);
+                assert_eq!(result.total_hits, 1);
+                assert!(!result.index_stale);
+                assert_eq!(result.substring_scan, SubstringScan::Scanned);
+            }
+            SearchOutcome::ZeroHit(zero) => panic!("expected hits, got {zero:?}"),
+        }
     }
 
     #[test]

@@ -207,11 +207,40 @@ impl DataDir {
             .map_err(|error| GrainError::io_reason("", format!("创建 notes/ 失败: {error}")))?;
         std::fs::create_dir_all(self.secrets_dir())
             .map_err(|error| GrainError::io_reason("", format!("创建 secrets/ 失败: {error}")))?;
-        let gitignore = self.gitignore_path();
-        if !gitignore.exists() {
-            platform::atomic_write(&gitignore, b".grain/\n")?;
+        self.ensure_gitignore()
+    }
+
+    /// Idempotently make the data-directory root `.gitignore` ignore `.grain/`
+    /// (§5.1/D8).
+    ///
+    /// Existing content and line order are preserved; the entry is only
+    /// appended when no equivalent line is present (`.grain/`, `.grain`,
+    /// `/.grain/`, `/.grain`). Commented-out lines (`# .grain/`) do not count.
+    /// The write goes through the atomic platform layer, so a crash cannot
+    /// leave a half-written ignore file.
+    pub fn ensure_gitignore(&self) -> Result<()> {
+        let path = self.gitignore_path();
+        let mut content = match std::fs::read_to_string(&path) {
+            Ok(content) => content,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => String::new(),
+            Err(error) => {
+                return Err(GrainError::io_reason(
+                    "gitignore_read",
+                    format!("读取 .gitignore 失败 {}：{error}", path.display()),
+                ))
+            }
+        };
+        if gitignore_ignores_grain(&content) {
+            return Ok(());
         }
-        Ok(())
+        // Keep the user's final line intact: only add a separator when the file
+        // does not already end with a newline.
+        if !content.is_empty() && !content.ends_with('\n') {
+            content.push('\n');
+        }
+        content.push_str(GITIGNORE_GRAIN_ENTRY);
+        content.push('\n');
+        platform::atomic_write(&path, content.as_bytes())
     }
 
     /// True when the user skeleton exists (used by read-only commands to avoid
@@ -219,6 +248,25 @@ impl DataDir {
     pub fn has_user_skeleton(&self) -> bool {
         self.notes_dir().is_dir() && self.secrets_dir().is_dir()
     }
+}
+
+/// The `.gitignore` line that keeps the rebuildable/private `.grain/` metadata
+/// out of git (§5.1).
+const GITIGNORE_GRAIN_ENTRY: &str = ".grain/";
+
+/// Whether `content` already contains a line equivalent to `.grain/`.
+///
+/// Accepts the documented equivalent spellings and ignores blank lines,
+/// comments and unrelated patterns (e.g. `grain/` or `notes/.grain/`).
+fn gitignore_ignores_grain(content: &str) -> bool {
+    content.lines().any(|line| {
+        let line = line.trim();
+        if line.is_empty() || line.starts_with('#') {
+            return false;
+        }
+        let line = line.strip_prefix('/').unwrap_or(line);
+        line.trim_end_matches('/') == ".grain"
+    })
 }
 
 fn default_home() -> Option<PathBuf> {
@@ -380,6 +428,122 @@ mod tests {
         assert_eq!(
             std::fs::read_to_string(data.gitignore_path()).unwrap(),
             ".grain/\n"
+        );
+    }
+
+    fn data_dir(dir: &tempfile::TempDir) -> DataDir {
+        DataDir::resolve_with(Some(dir.path()), None, None).unwrap()
+    }
+
+    #[test]
+    fn gitignore_is_created_when_missing() {
+        let dir = tempdir().unwrap();
+        let data = data_dir(&dir);
+        assert!(!data.gitignore_path().exists());
+        data.ensure_gitignore().unwrap();
+        assert_eq!(
+            std::fs::read_to_string(data.gitignore_path()).unwrap(),
+            ".grain/\n"
+        );
+        // Idempotent: a second call leaves the bytes untouched.
+        data.ensure_gitignore().unwrap();
+        assert_eq!(
+            std::fs::read_to_string(data.gitignore_path()).unwrap(),
+            ".grain/\n"
+        );
+    }
+
+    /// §D8: an existing `.gitignore` missing the entry is appended to without
+    /// reordering or rewriting the user's lines.
+    #[test]
+    fn gitignore_preserves_user_content_and_appends_once() {
+        let dir = tempdir().unwrap();
+        let data = data_dir(&dir);
+        let original = "node_modules/\n# 我的笔记\nnotes/private-*.md\n";
+        std::fs::write(data.gitignore_path(), original).unwrap();
+
+        data.ensure_gitignore().unwrap();
+        let expected = format!("{original}.grain/\n");
+        assert_eq!(
+            std::fs::read_to_string(data.gitignore_path()).unwrap(),
+            expected
+        );
+
+        // Idempotent: the second call must not append a duplicate.
+        data.ensure_gitignore().unwrap();
+        assert_eq!(
+            std::fs::read_to_string(data.gitignore_path()).unwrap(),
+            expected
+        );
+    }
+
+    /// §D8: every documented equivalent spelling already present means "no
+    /// change", byte-for-byte (content and order preserved).
+    #[test]
+    fn gitignore_equivalent_entries_are_not_duplicated() {
+        let dir = tempdir().unwrap();
+        for existing in [
+            ".grain/\n",
+            ".grain\n",
+            "/.grain/\n",
+            "/.grain\n",
+            "user-a\n\n.grain/\nuser-b\n",
+        ] {
+            let data = data_dir(&dir);
+            std::fs::write(data.gitignore_path(), existing).unwrap();
+            data.ensure_gitignore().unwrap();
+            assert_eq!(
+                std::fs::read_to_string(data.gitignore_path()).unwrap(),
+                existing,
+                "existing equivalent entry must not be duplicated: {existing:?}"
+            );
+        }
+    }
+
+    /// Comments and unrelated patterns do not count as ignoring `.grain/`.
+    #[test]
+    fn gitignore_comment_and_unrelated_patterns_do_not_count() {
+        let dir = tempdir().unwrap();
+        let data = data_dir(&dir);
+        let original = "# .grain/\ngrain/\nnotes/.grain/\n";
+        std::fs::write(data.gitignore_path(), original).unwrap();
+        data.ensure_gitignore().unwrap();
+        assert_eq!(
+            std::fs::read_to_string(data.gitignore_path()).unwrap(),
+            format!("{original}.grain/\n")
+        );
+    }
+
+    /// A file without a trailing newline keeps its last line intact (a
+    /// separator newline is added before the new entry).
+    #[test]
+    fn gitignore_missing_final_newline_gets_separator() {
+        let dir = tempdir().unwrap();
+        let data = data_dir(&dir);
+        std::fs::write(data.gitignore_path(), "user-line").unwrap();
+        data.ensure_gitignore().unwrap();
+        assert_eq!(
+            std::fs::read_to_string(data.gitignore_path()).unwrap(),
+            "user-line\n.grain/\n"
+        );
+    }
+
+    /// The first write path uses the same idempotent repair: an existing
+    /// user-edited `.gitignore` survives `ensure_user_skeleton`.
+    #[test]
+    fn user_skeleton_keeps_existing_gitignore_content() {
+        let dir = tempdir().unwrap();
+        let data = data_dir(&dir);
+        std::fs::write(data.gitignore_path(), "*.tmp\n").unwrap();
+        data.ensure_user_skeleton().unwrap();
+        assert_eq!(
+            std::fs::read_to_string(data.gitignore_path()).unwrap(),
+            "*.tmp\n.grain/\n"
+        );
+        data.ensure_user_skeleton().unwrap();
+        assert_eq!(
+            std::fs::read_to_string(data.gitignore_path()).unwrap(),
+            "*.tmp\n.grain/\n"
         );
     }
 

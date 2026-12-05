@@ -1,3 +1,9 @@
+# Standalone workspace: this preflight crate is intentionally NOT a member of the
+# root Grain workspace (pinned rmcp 3.12.1 + own Cargo.lock). Without this table,
+# `cargo build --manifest-path preflight/mcp-e2e/Cargo.toml` from inside the repo
+# fails with "current package believes it's in a workspace when it's not".
+[workspace]
+
 [package]
 name = "grain-mcp-e2e"
 version = "0.1.0"

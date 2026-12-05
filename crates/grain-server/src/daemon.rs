@@ -9,7 +9,7 @@
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use grain_core::config::Settings;
 use grain_core::constants::{PROTOCOL_VERSION, SHUTDOWN_BUDGET_SECONDS};
@@ -92,6 +92,165 @@ impl Lifecycle {
             );
         }
     }
+}
+
+// ---------------------------------------------------------------------------
+// Startup reconciliation watchdog (§4.3 step 11, p0-closeout design D3)
+// ---------------------------------------------------------------------------
+
+/// Stable degraded reason recorded when startup reconciliation misses its
+/// budget (`docs/architecture.md` §4.3 step 11 / §7.3).
+pub(crate) const STARTUP_RECONCILE_TIMEOUT_REASON: &str = "startup_reconcile_timeout";
+
+/// Debug-only env hook used by `crates/grain/tests/e2e_acceptance.rs` to hold the
+/// startup reconciliation past the watchdog budget. Never compiled into a
+/// release build (the accessor below is the only user).
+#[cfg(debug_assertions)]
+const SLOW_STARTUP_RECONCILE_ENV: &str = "GRAIN_TEST_SLOW_STARTUP_RECONCILE_MS";
+
+/// Outcome of waiting for the startup reconciliation worker under its budget.
+enum StartupReconcileOutcome {
+    /// The worker finished in time and returned the reconciliation result.
+    Completed(Result<grain_core::watch::ReconcileReport>),
+    /// The deadline elapsed while the worker was still running.
+    TimedOut,
+}
+
+/// Test-only slow-startup injection: only present in debug builds, and only when
+/// the explicit environment hook is set. Release builds always return zero and
+/// never read the environment.
+fn startup_reconcile_test_delay() -> Duration {
+    #[cfg(debug_assertions)]
+    {
+        let Ok(raw) = std::env::var(SLOW_STARTUP_RECONCILE_ENV) else {
+            return Duration::ZERO;
+        };
+        if let Ok(milliseconds) = raw.trim().parse::<u64>() {
+            return Duration::from_millis(milliseconds);
+        }
+    }
+    Duration::ZERO
+}
+
+/// Run `startup_reconcile` on a dedicated thread and wait at most `budget`.
+///
+/// The worker is the only writer during step 11 (the daemon-level maintenance
+/// gate is still held, so business writes fail fast with `E_BUSY` and the main
+/// thread never mutates domain state). When the budget elapses the worker is
+/// *abandoned* rather than killed (Rust threads cannot be cancelled safely):
+/// the abandoned flag makes it skip reconciliation if it has not started yet,
+/// and a late completion is never allowed to report readiness again.
+///
+/// Returns the outcome plus the worker join handle for the timeout case, so the
+/// caller can wait a bounded moment during shutdown (and tests can reap it).
+fn wait_for_startup_reconcile(
+    engine: Arc<Engine>,
+    logger: Arc<Logger>,
+    budget: Duration,
+    pre_delay: Duration,
+) -> (StartupReconcileOutcome, Option<std::thread::JoinHandle<()>>) {
+    let abandoned = Arc::new(AtomicBool::new(false));
+    let (sender, receiver) = std::sync::mpsc::channel();
+    let worker_engine = engine.clone();
+    let worker_logger = logger.clone();
+    let worker_abandoned = abandoned.clone();
+    let spawned = std::thread::Builder::new()
+        .name("grain-startup-reconcile".to_string())
+        .spawn(move || {
+            if !pre_delay.is_zero() {
+                worker_logger.warn(format!(
+                    "startup.reconcile_slow_test_hook：延迟 {}ms（仅 debug 构建测试注入，生产不生效）",
+                    pre_delay.as_millis()
+                ));
+                std::thread::sleep(pre_delay);
+            }
+            if worker_abandoned.load(Ordering::SeqCst) {
+                worker_logger.warn(
+                    "startup.reconcile_abandoned：对账超出预算后才开始，已跳过（daemon 保持 degraded）",
+                );
+                return;
+            }
+            let result = worker_engine.startup_reconcile();
+            if worker_abandoned.load(Ordering::SeqCst) {
+                // The deadline already transitioned the daemon to degraded. A late
+                // completion must not re-publish `indexReady` or claim readiness:
+                // keep the gate up and require an explicit restart/rebuild repair.
+                worker_engine.set_index_ready(false);
+                worker_engine.mark_degraded("startup_reconcile_completed_late");
+                worker_engine.set_lifecycle(HealthState::Degraded);
+                worker_logger.warn(
+                    "startup.reconcile_completed_late：对账在超时后才完成；daemon 保持 degraded，\
+                     修复：grain daemon restart（必要时 grain index rebuild）",
+                );
+                return;
+            }
+            let _ = sender.send(result);
+        });
+    let worker = match spawned {
+        Ok(worker) => worker,
+        Err(error) => {
+            let grain = GrainError::io_reason(
+                "startup_reconcile_spawn",
+                format!("启动对账工作线程失败: {error}"),
+            );
+            return (StartupReconcileOutcome::Completed(Err(grain)), None);
+        }
+    };
+    match receiver.recv_timeout(budget) {
+        Ok(result) => {
+            // The worker sent its result and is about to return; reaping keeps the
+            // success path free of lingering threads.
+            let _ = worker.join();
+            (StartupReconcileOutcome::Completed(result), None)
+        }
+        Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
+            abandoned.store(true, Ordering::SeqCst);
+            (StartupReconcileOutcome::TimedOut, Some(worker))
+        }
+        Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
+            // The worker panicked before sending anything; the daemon must not
+            // pretend reconciliation succeeded.
+            let _ = worker.join();
+            let grain = GrainError::io_reason(
+                "startup_reconcile_worker_gone",
+                "启动对账工作线程意外退出（panic），未完成对账",
+            );
+            (StartupReconcileOutcome::Completed(Err(grain)), None)
+        }
+    }
+}
+
+/// Apply the documented degraded transition for a stuck startup reconciliation:
+/// `lifecycle=degraded`, `ready=false` (derived), `indexReady=false`, reason
+/// recorded for `/health` consumers, `daemon status` and `doctor` repair hints.
+fn degrade_for_startup_reconcile_timeout(engine: &Engine) {
+    engine.mark_degraded(STARTUP_RECONCILE_TIMEOUT_REASON);
+    engine.set_lifecycle(HealthState::Degraded);
+    engine.set_index_ready(false);
+}
+
+/// Wait a bounded moment for an abandoned reconciliation worker during shutdown.
+///
+/// The worker may be sleeping/blocked inside reconciliation; the shutdown budget
+/// (§4.3: 5 s) must win, so the thread is left detached when it does not finish.
+fn wait_abandoned_reconcile_worker(
+    worker: &mut Option<std::thread::JoinHandle<()>>,
+    logger: &Logger,
+) {
+    let Some(worker) = worker.take() else {
+        return;
+    };
+    let deadline = Instant::now() + Duration::from_millis(500);
+    while !worker.is_finished() {
+        if Instant::now() >= deadline {
+            logger.warn(
+                "shutdown.reconcile_still_running：超时后的启动对账仍在后台执行；进程退出（下次启动 recovery 收敛）",
+            );
+            return;
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    let _ = worker.join();
 }
 
 /// Foreground daemon entry point; returns the process exit code.
@@ -317,11 +476,23 @@ fn run_body(
         logger.warn("daemon 以降级状态启动：health.state=degraded，ready=false，写操作 E_BUSY");
     }
 
-    // Steps 11: first reconciliation, then subscribe to file events.
+    // Step 11 (§4.3): startup reconciliation runs under the daemon-level
+    // maintenance gate. The watchdog budget is `daemon.startTimeoutSeconds`: if
+    // the worker is still reconciling at the deadline the daemon must stop
+    // claiming readiness instead of staying `ready` indefinitely (design D3).
     let mut watch_handle: Option<WatchHandle> = None;
+    let mut startup_reconcile_worker: Option<std::thread::JoinHandle<()>> = None;
     if degraded.is_none() {
-        match engine.startup_reconcile() {
-            Ok(report) => {
+        let budget = Duration::from_secs(settings.daemon_start_timeout_secs());
+        let (outcome, worker) = wait_for_startup_reconcile(
+            engine.clone(),
+            logger.clone(),
+            budget,
+            startup_reconcile_test_delay(),
+        );
+        startup_reconcile_worker = worker;
+        match outcome {
+            StartupReconcileOutcome::Completed(Ok(report)) => {
                 // `startup_reconcile()` already sets `indexReady` from the index
                 // health it repaired; do not overwrite it with an optimistic true.
                 lifecycle
@@ -337,13 +508,24 @@ fn run_body(
                     report.unregistered.len()
                 ));
             }
-            Err(error) => {
+            StartupReconcileOutcome::Completed(Err(error)) => {
                 logger.error(format!(
                     "启动对账失败 code={}；进入降级（写操作 E_BUSY）",
                     error.code.as_str()
                 ));
                 engine.mark_degraded(format!("startup_reconcile_failed: {}", error.code.as_str()));
                 engine.set_lifecycle(HealthState::Degraded);
+                engine.set_index_ready(false);
+                let _ = write_daemon_record(&state, Some(pid), HealthState::Degraded);
+            }
+            StartupReconcileOutcome::TimedOut => {
+                logger.error(format!(
+                    "startup.reconcile_timeout：启动对账未在 {} 秒（daemon.startTimeoutSeconds）内完成；\
+                     daemon 进入降级：ready=false、indexReady=false、业务写 E_BUSY、读沿用旧代际。\
+                     修复：grain daemon restart（必要时 grain index rebuild）",
+                    budget.as_secs()
+                ));
+                degrade_for_startup_reconcile_timeout(&engine);
                 let _ = write_daemon_record(&state, Some(pid), HealthState::Degraded);
             }
         }
@@ -403,6 +585,10 @@ fn run_body(
         handle.stop();
         logger.info("文件监听已停止");
     }
+    // An abandoned (timed-out) reconciliation worker may still be running; give
+    // it a bounded moment so a nearly-finished pass can publish its result in an
+    // orderly way before the process exits.
+    wait_abandoned_reconcile_worker(&mut startup_reconcile_worker, &logger);
 
     let writer = lifecycle.writer.take().expect("writer 在退出阶段存在");
     if !writer.shutdown(Duration::from_secs(3)) {
@@ -539,5 +725,140 @@ mod tests {
     fn startup_error_exit_codes_are_stable() {
         assert_eq!(GrainError::locked(None, "x").exit_code(), 3);
         assert_eq!(GrainError::invalid("x").exit_code(), 2);
+    }
+
+    // -----------------------------------------------------------------------
+    // Startup reconciliation watchdog (§4.3 step 11)
+    // -----------------------------------------------------------------------
+
+    fn test_engine() -> (tempfile::TempDir, Arc<Engine>, Arc<Logger>) {
+        let dir = tempdir().unwrap();
+        let data = DataDir::resolve_with(Some(dir.path()), None, None).unwrap();
+        data.ensure_runtime().unwrap();
+        let engine = Arc::new(Engine::open(data.clone()).expect("open engine"));
+        let logger = Arc::new(Logger::open(&data.daemon_log_path(), 1024 * 1024, 2).unwrap());
+        (dir, engine, logger)
+    }
+
+    #[test]
+    fn startup_reconcile_within_budget_completes_and_keeps_ready() {
+        let (_dir, engine, logger) = test_engine();
+        engine.mark_ready();
+        let (outcome, worker) = wait_for_startup_reconcile(
+            engine.clone(),
+            logger,
+            Duration::from_secs(10),
+            Duration::ZERO,
+        );
+        assert!(worker.is_none(), "成功路径不应遗留工作线程");
+        match outcome {
+            StartupReconcileOutcome::Completed(Ok(_)) => {}
+            StartupReconcileOutcome::Completed(Err(error)) => {
+                panic!("预算内对账不应失败：{}", error.message)
+            }
+            StartupReconcileOutcome::TimedOut => panic!("预算内对账不应超时"),
+        }
+        // In-budget completion keeps the documented behaviour unchanged.
+        assert!(engine.health().ready, "预算内完成时 ready 不变");
+        assert!(!engine.is_degraded(), "预算内完成不得降级");
+    }
+
+    #[test]
+    fn startup_reconcile_timeout_degrades_health_and_abandons_worker() {
+        let (_dir, engine, logger) = test_engine();
+        engine.mark_ready();
+        let started = Instant::now();
+        let (outcome, worker) = wait_for_startup_reconcile(
+            engine.clone(),
+            logger,
+            Duration::from_millis(30),
+            Duration::from_millis(300),
+        );
+        assert!(
+            matches!(outcome, StartupReconcileOutcome::TimedOut),
+            "超过预算必须报告 TimedOut"
+        );
+        assert!(
+            started.elapsed() < Duration::from_secs(2),
+            "watchdog 必须在预算附近返回：{:?}",
+            started.elapsed()
+        );
+        let worker = worker.expect("超时需返回工作线程句柄供有界等待");
+
+        degrade_for_startup_reconcile_timeout(&engine);
+        let health = engine.health();
+        assert_eq!(
+            health.state,
+            HealthState::Degraded,
+            "超时后 lifecycle=degraded"
+        );
+        assert!(!health.ready, "超时后 ready=false");
+        assert!(!health.index_ready, "超时后 indexReady=false");
+        assert!(
+            engine
+                .degraded_reasons()
+                .contains(&STARTUP_RECONCILE_TIMEOUT_REASON.to_string()),
+            "degraded reasons 必须包含 {STARTUP_RECONCILE_TIMEOUT_REASON}：{:?}",
+            engine.degraded_reasons()
+        );
+
+        // The abandoned worker wakes up, sees the flag and must not publish a
+        // success/readiness claim.
+        worker.join().expect("abandoned worker should exit cleanly");
+        assert_eq!(engine.lifecycle(), HealthState::Degraded);
+        assert!(!engine.health().index_ready);
+    }
+
+    #[test]
+    fn startup_reconcile_failure_does_not_report_ready() {
+        let (_dir, engine, _logger) = test_engine();
+        // Simulate the documented failure branch result handling: the daemon
+        // must degrade and force indexReady=false even if recovery had set it.
+        engine.mark_ready();
+        engine.set_index_ready(true);
+        let error = GrainError::io_reason("startup_reconcile_test", "injected failure");
+        engine.mark_degraded(format!("startup_reconcile_failed: {}", error.code.as_str()));
+        engine.set_lifecycle(HealthState::Degraded);
+        engine.set_index_ready(false);
+        let health = engine.health();
+        assert_eq!(health.state, HealthState::Degraded);
+        assert!(!health.ready);
+        assert!(!health.index_ready);
+    }
+
+    #[test]
+    fn shutdown_waits_bounded_for_an_abandoned_worker() {
+        let (_dir, _engine, logger) = test_engine();
+        let mut worker = Some(std::thread::spawn(|| {
+            std::thread::sleep(Duration::from_millis(1500));
+        }));
+        let started = Instant::now();
+        wait_abandoned_reconcile_worker(&mut worker, &logger);
+        assert!(worker.is_none(), "句柄必须被消费");
+        let elapsed = started.elapsed();
+        assert!(
+            elapsed < Duration::from_millis(1200),
+            "关闭时有界等待不得超过预算：{elapsed:?}"
+        );
+
+        // No worker: returns immediately.
+        let mut none = None;
+        let started = Instant::now();
+        wait_abandoned_reconcile_worker(&mut none, &logger);
+        assert!(started.elapsed() < Duration::from_millis(100));
+    }
+
+    #[test]
+    fn startup_reconcile_test_delay_is_debug_only_and_parses_env() {
+        // The hook must be inert unless the debug-only env var is set. Unit tests
+        // do not set it here; the product e2e sets it for the debug binary.
+        #[cfg(debug_assertions)]
+        {
+            // A malformed value must be ignored (no panic, no delay).
+            std::env::set_var(SLOW_STARTUP_RECONCILE_ENV, "not-a-number");
+            assert_eq!(startup_reconcile_test_delay(), Duration::ZERO);
+            std::env::remove_var(SLOW_STARTUP_RECONCILE_ENV);
+        }
+        assert_eq!(startup_reconcile_test_delay(), Duration::ZERO);
     }
 }

@@ -176,6 +176,7 @@ fn daemon_start_command(exe: &Path, root: &Path) -> Command {
         .arg(root)
         .arg("daemon")
         .arg("start");
+    grain_core::platform::configure_spawned_daemon(&mut command);
     command
 }
 

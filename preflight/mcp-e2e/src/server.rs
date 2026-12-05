@@ -135,7 +135,9 @@ impl ServerHandler for GrainServer {
                 let text = arguments
                     .get("text")
                     .and_then(serde_json::Value::as_str)
-                    .ok_or_else(|| McpError::invalid_params("missing string argument `text`", None))?;
+                    .ok_or_else(|| {
+                        McpError::invalid_params("missing string argument `text`", None)
+                    })?;
                 let mut result = CallToolResult::success(vec![ContentBlock::text(text)]);
                 result.structured_content = Some(json!({ "echo": text }));
                 Ok(result.into())
@@ -144,11 +146,15 @@ impl ServerHandler for GrainServer {
                 let a = arguments
                     .get("a")
                     .and_then(serde_json::Value::as_i64)
-                    .ok_or_else(|| McpError::invalid_params("missing integer argument `a`", None))?;
+                    .ok_or_else(|| {
+                        McpError::invalid_params("missing integer argument `a`", None)
+                    })?;
                 let b = arguments
                     .get("b")
                     .and_then(serde_json::Value::as_i64)
-                    .ok_or_else(|| McpError::invalid_params("missing integer argument `b`", None))?;
+                    .ok_or_else(|| {
+                        McpError::invalid_params("missing integer argument `b`", None)
+                    })?;
                 let sum = a + b;
                 let mut result = CallToolResult::success(vec![ContentBlock::text(sum.to_string())]);
                 result.structured_content = Some(json!({ "sum": sum }));
@@ -168,9 +174,7 @@ impl ServerHandler for GrainServer {
 /// `legacy_session_mode(false)` (and no replay store) the transport must answer
 /// `GET`/`DELETE /mcp` with 405. This is exactly what the 2026-07-28 stateless
 /// contract expects.
-pub fn http_service(
-    profile: Profile,
-) -> StreamableHttpService<GrainServer, LocalSessionManager> {
+pub fn http_service(profile: Profile) -> StreamableHttpService<GrainServer, LocalSessionManager> {
     let config = StreamableHttpServerConfig::default()
         .with_legacy_session_mode(false)
         .with_json_response(true)

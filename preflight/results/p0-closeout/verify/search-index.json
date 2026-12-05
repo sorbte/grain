@@ -1,0 +1,76 @@
+{
+  "spec": "search-index",
+  "change": "p0-closeout",
+  "verdict": "PASS_WITH_WARNINGS",
+  "critical": [],
+  "warnings": [
+    {
+      "requirement": "delta spec Requirement \"Real-corpus and daemon-process benchmark measurements\"：SHALL provide 50k steady-state RSS / CLI hot median / startup-to-/health.ready / index commit p95 on the real daemon process。",
+      "evidence": "preflight/results/p0-closeout/rss/windows-daemon.json（commitP95Proxy.kind=proxy，定义=MCP kb_store 往返；limitations 明确 \"internal Tantivy commit-only duration is not separately instrumented\"）；preflight/results/p0-closeout/bench/summary.json platforms.linux.daemon.metrics.commitP95Ms values=[] note=\"Linux 未测 commit p95；不得用 Windows 数字替代\"；docs/p0-acceptance-report.md §6 记 commit p95 为 \"⚠️ 测量替代\"。",
+      "why": "commit p95 只有 Windows 上的 MCP kb_store 往返代理（非内部 Tantivy commit 计时），Linux 未测；要求中的这一项是部分交付。但证据如实标注为代理/未测、无 §9.1 预算行、未冒充通过，故非 CRITICAL（同类诚实缺口）。"
+    },
+    {
+      "requirement": "design D1/D9 + tasks 2.3：真实 daemon 进程测量由独立 harness（Windows PowerShell + WSL bash）完成，脚本可复跑、3 次中位/原始样本可归档。",
+      "evidence": "preflight/p0-bench/ 内只有 measure-daemon-windows.ps1（45 KB，17:03）可复跑；不存在 tasks 2.3 验证命令要求的 preflight/p0-bench/measure-daemon-linux.sh，全仓库检索也无脚本生成 schema grain/closeout-daemon-rss-linux/5、grain/closeout-cli-hot-linux/1、grain/closeout-body-memory-linux/3；preflight/results/p0-closeout/README.md:37 与 docs/p0-acceptance-report.md:175 写 \"见本会话 lead 脚本\"（未入库）。",
+      "why": "Linux 三项 closeout 证据（daemon RSS/startup、CLI 热态、8 MiB 正文）只有结果 JSON，缺少可复跑脚本；D9 \"可复跑脚本 + 证据\" 与任务 2.3 的验证命令未满足（结果本身有原始样本，不是伪造）。"
+    },
+    {
+      "requirement": "delta spec：报告 MUST 记录 measured process boundary、platform、sampling method；§9.3 另要求平台/核数/采样方法。",
+      "evidence": "rss/windows-daemon.json 有 processBoundary{daemonPids:[81524,10552,81232]}、environment.os/logicalCpus、measurementMethod；rss/linux-daemon.json 只有 processBoundary、method 文本与 schema 名，无显式 platform/核数/daemon pid/corpusSource；summary.json 的 Linux platform=\"Linux WSL2 ext4\"、corpusKind=synthetic、docs=50000 是 summarize-closeout.py 常量而非从原始 JSON 读取；Linux daemon 对象 status=\"pass\" 且无 Windows 侧那样的 statusSemantics。",
+      "why": "汇总报告补齐了 required 字段，但 Linux 原始证据的 provenance 较弱，platform/核数等由生成脚本硬编码，且顶层 status=pass 未按 Windows 语义说明\"测量完成 ≠ 预算通过\"（startup 实际 fail）。属追溯性与呈现风险，非关键预算静默通过。"
+    },
+    {
+      "requirement": "50k RSS/startup 数字须如实、可追溯到原始证据（§9.1 口径与单位）。",
+      "evidence": "docs/p0-acceptance-report.md:104 Linux 稳态 RSS 写 \"58.21 MB（59.60–59.76 MB/轮）\"；原始 rss/linux-daemon.json VmRSS=59628/59612/59604 KB → 58.2305/58.2148/58.2070 MiB（=59.60–59.63 十进制 MB），59.76 上限无原始样本支持；同一报告/README 混用 MB(MiB=KB/1024，如 58.21) 与十进制 MB(KB/1000，如 8 MiB 正文 1,044.5 MB；bench 表 94.28 MB 为 MiB)。",
+      "why": "通过结论正确（58.2 MiB ≤ 80 MiB）、但逐轮区间上界与单位标注不可追溯/不一致，属数字如实记录的呈现缺陷；不改变预算判定。"
+    },
+    {
+      "requirement": "startup→/health.ready 超目标须如实记录（不得放宽/冒充通过）。",
+      "evidence": "summary.json/summary.md：Windows startupReadyMs 663.46 status=fail、Linux 1333 status=fail；docs/p0-acceptance-report.md:4/106/132 记 ❌。但 \"Windows daemon 内部约 609 ms\"（report:104/README:44）不在归档 JSON 中：windows-daemon.json measurementMethod 明确 \"no daemon-internal timestamp is instrumented\"；该值只能从 .buildtmp/rss-closeout-windows/.grain/daemon.log 推得（本次核对：daemon.log \"daemon 启动中\"→\"/health ready\" 逐轮 609/1562/445 ms，3 轮中位 609，与报告一致）。",
+      "why": "609 ms 数字真实（已用临时 daemon.log 复核），但证据树 results/ 内没有对应原始日志，归档后不可复算；属证据追溯缺口，不是伪造或放宽。"
+    },
+    {
+      "requirement": "§9.1 预算对照口径：重建 ≤30 s 为\"冷进程、独立临时数据目录、3 次中位\"；bench 数字与 daemon/budget 对比需说明口径。",
+      "evidence": "summary.json platforms.*.bench.metrics.insertMs 的 note 写 \"bench-process in-process generation build; §9.1 rebuild target is a cold daemon-process rebuild, so this is an approximation, not the accepted metric\"；但 summary.md §1.1/§2.1 对照表与 docs/p0-acceptance-report.md:93 直接写 \"insertMs（重建）≤30 s ✅\" 未带该口径说明；tasks 2.4 本身要求用 grain bench 对照 insert。",
+      "why": "该 ✅ 是 bench 进程内建库近似，非 §9.1 定义的冷 daemon 重建；caveat 只在 summary.json 深层 note 中出现，主表/验收报告未提示。属口径说明不足（非静默：JSON 有 note、任务 2.4 如此设计）。"
+    },
+    {
+      "requirement": "design D2b / tasks 3.3：8 MiB 合法正文写入内存放大需真实测量、定位分配来源，并在验收报告记录残余风险 + 复现命令；明确不并入 idle 稳态预算。",
+      "evidence": "rss/body-memory-linux.json 有 5 组实测（single-8mib、multi-1/2/4/8mib），写入 ok，post-write VmRSS 142544/184892/320640/618180/1044496 KB，note 明确 \"post-write RSS is a risk observation, not the §9.1 idle steady-state budget\"；README/acceptance §5.3/dual-platform-report:257 均写\"不并入 idle 达标\"；但矩阵缺 single-token 1/2/4 MiB 三格，仅 Linux 测（Windows 未测），\"定位主要分配来源\"只有定性句（预处理/索引文档/请求副本叠加）无分解测量，acceptance §5.3/§8 未给该曲线的复现命令。",
+      "why": "真实测量 + 不并入 idle 预算的关键要求已满足；D2b 任务层面的归因/矩阵完整性/复现命令有缺口，属低风险证据完整性。"
+    },
+    {
+      "requirement": "delta spec 场景：readable corpus 运行 \"no note content or absolute corpus path is logged\"；缺失/不可读/非目录路径测量前返回 E_INVALID。",
+      "evidence": "报告/JSON 侧干净：crates/grain-core/src/bench.rs:1483-1497 测试断言写出的报告不含正文 sentinel、绝对语料路径、one.md、secrets；corpus-smoke.json leakCheck.clean=true。但 E_INVALID 诊断 stderr 回显操作者给定的绝对路径（corpus-smoke.json invalidPaths 两条均含 E:\\M\\Rust\\grain\\.buildtmp\\corpus-smoke\\...；bench.rs plan_real_corpus 用 root.display() 组错误消息）；且 smoke 的 \"nonDirectory\" 用例实际传的是不存在路径（stderr=文件不存在），非目录拒绝仅由单测覆盖；\"unreadable corpus\"（权限不可读）无测试/冒烟证据（实现路径在 read_dir/File::open 失败时返回 E_INVALID）。",
+      "why": "报告与输出满足\"不记录正文/绝对路径\"（测试断言），但如果把 stderr 诊断也算\"logged\"，回显绝对路径是字面偏差；另两类 E_INVALID 子场景证据覆盖不完整。均非伪造、不影响核心语义。"
+    },
+    {
+      "requirement": "design D2：Linux RSS 采用 M_ARENA_MAX=1，并以\"实现 watchdog 后复测\"作为取 1 不取 2 的决定性证据。",
+      "evidence": "代码 crates/grain-core/src/platform/mod.rs:44-75 与 Linux 正式证据 rss/linux-daemon.json 的 mallocArenaMax=[MALLOC_ARENA_MAX=1]、58.2148 MiB 一致；但 prevalidation/rss-feasibility.json 的 conclusion/malloptAtMainEntry 仍写 cap=2 结论，results/ 中无 watchdog 后 cap=1 vs cap=2 的决定性复测原始数据（design.md:48 的 3 次 59.6–61.5 MB 范围无对应证据文件）。",
+      "why": "实现与正式测量一致且达标，但 D2 的关键取舍证据未归档、prevalidation 结论与最终设计相左，属证据链可追溯性缺口（非本次 delta 核心契约项）。"
+    },
+    {
+      "requirement": "design D9/D10：证据组织可追溯、不手改、不复用历史证据；汇总数字可由脚本从原始 JSON 重算。",
+      "evidence": "summary.json/md 确由 preflight/p0-bench/summarize-closeout.py 生成（脚本无硬编码数字；本次重算 bench/daemon 全部中位与 summary 一致）；preflight/results/p0 历史证据 89 个文件保留未改。但 ci/linux.json:129 引用 preflight/results/p0-closeout/ci/bench-linux-2000.json，该文件当前不存在（JSON 输出只在 ci/logs/bench-linux.log）；preflight/results/p0-closeout/linux/** 是重复镜像且含过期的 772 B linux/ci/linux.json（17:56，已被顶层 6062 B 版取代）未登记 README；summary.md:80 的 Windows daemon limitations 仍写 \"WSL2/Linux counterpart ... not run ... environment-blocked, not verified\"，与同文件 §2 已测 Linux 数据自相矛盾；docs/p0-acceptance-report.md:146 写 \"31 项已勾选 + 3 项未勾选\"，而当前 tasks.md 为 30 [x] + 3 [ ]（33 项）。验证期间证据树仍在被 task-16 更新（ci/linux.json 18:06:45、tasks.md 18:06:47、p0-acceptance-report 18:06:59）。",
+      "why": "核心汇总可重算且历史证据未动；但存在悬空引用、重复/过期证据副本、生成文本自相矛盾与勾选计数不一致，属归档前需清理的完整性问题，非关键预算静默通过或伪造。"
+    }
+  ],
+  "evidence": [
+    "openspec/changes/p0-closeout/specs/search-index/spec.md：ADDED Requirement \"Real-corpus and daemon-process benchmark measurements\" + 3 个 Scenario（真实语料只读/provenance/E_INVALID；daemon 进程测量与超目标不通过；bench 进程 rssMb 不是 daemon 预算）；openspec/specs/search-index/spec.md 主 spec \"Design-schema benchmark\" 保持（§9.1 预算 + calibration policy，原型数字不得当设计 schema 实测）。",
+    "openspec/changes/p0-closeout/design.md D1（bench 与 daemon 两条独立链路、--corpus 只读/provenance/E_INVALID、schema 只增字段）、D2b（8 MiB 正文放大单独测量、不改契约、不并入 idle）、D9（双平台证据与 CI、环境阻塞不冒充）、D10（证据组织、不手改、✅/📄/❌ 标注）。",
+    "docs/architecture.md §7.1（bench 行含 --corpus；1114-1115 只读/provenance/E_INVALID 与 \"bench rssMb 不是 daemon 预算\"）、§9.3（1431-1436 真实语料只读、真实 daemon 测量 MUST 记录进程边界/平台/核数/采样方法、3 次中位或原始样本、daemon RSS 对照 §9.1、bench rssMb 不参与；schema v1 只增 corpusSource/processBoundary/samples/medians）。",
+    "代码 crates/grain-core/src/bench.rs：run() 在创建临时目录/测量前先 plan_real_corpus 校验（:189-213）；plan_real_corpus 对 missing/非目录/读目录失败/文件不可读均返回 GrainError::invalid_field(\"corpus\")（:238-351）；real_corpus 只读解析走 production search::index_doc_for，不写 objects（objectBytes=0，:396-434）；报告 corpusSource/processBoundary/samples/medians 字段（:544-579）；测试 bench::tests 7 个（corpus_mode_is_read_only_and_reports_provenance 断言文件 sha256+mtime 不变、报告不含 sentinel/绝对路径/文件名；corpus_invalid_paths_fail_with_e_invalid_before_measurement 断言 E_INVALID+context.field=corpus）。",
+    "代码 crates/grain-cli/src/lib.rs：BenchCmd 新增 --corpus（:293-314）并转发 BenchOptions（:341-353）；dispatch_mode 分离 Bench（:379-390）；测试 bench_corpus_option_is_forwarded_and_documented / bench_help_names_multiplier_and_default_120（本次运行通过）；grain-bench/src/lib.rs 错误经 GrainError::exit_code（E_INVALID=2）返回；crates/grain/src/main.rs 最先调用 platform::tune_process_allocator()。",
+    "代码 crates/grain-core/src/platform/mod.rs:44-75：tune_process_allocator() 仅 cfg(all(target_os=\"linux\",target_env=\"gnu\")) 调 libc::mallopt(M_ARENA_MAX=1)（SAFETY 注释、返回值故意忽略），configure_spawned_daemon() 在 Linux gnu 给子进程 MALLOC_ARENA_MAX=1，musl/Windows no-op；调用点 crates/grain-cli/src/commands/daemon.rs:267、grain-server/src/stdio_proxy.rs:179。",
+    "本次实测（当前工作树，工具链 1.100.1-x86_64-pc-windows-gnu）：`cargo test -p grain-core bench::` → 7 passed / 0 failed / 275 filtered（2.47 s）；`cargo test -p grain-cli` → lib 36 passed、cli_contract 16 passed / 4 ignored（daemon workstream）、doc-tests 0（均为 exit 0）。原始输出：.buildtmp/verify-search-index-tests.log。",
+    "bench 证据（合成语料 50k ×3，processBoundary=bench）：preflight/results/p0-closeout/bench/{windows,linux}-50000-rep{1,2,3}.json 由本次重算：Windows p50 1.313 ms / p95 6.7366 ms / insert 8999 ms / indexTotalRatio 1.4751 / segments 1，Linux 1.2728 / 6.55 / 6441 / 1.4751 / 1；bench 进程 rssMb 中位 Windows 21.07 MB、Linux 94.28 MB（summary 标 benchProcessRssMb 且 note=\"MUST NOT be compared with the daemon §9.1 budget\"；docs/p0-acceptance-report.md:98 同样标\"非 daemon 预算\"）。",
+    "Windows 真实 daemon 证据 preflight/results/p0-closeout/rss/windows-daemon.json（processBoundary.kind=daemon，daemonPids=[81524,10552,81232]；measurementMethod 含 startup/steadyRss/cliHot/commitP95 proxy 定义；3 轮原始 samples 可复算）：steady WorkingSet 39.57/39.30/39.36 → 中位 39.36 MB（budgetComparison target ≤80 MB status=pass）；CLI 热态 20 次/轮中位 38.74/43.02/45.20 → 43.02 ms（≤50 pass）；startup 外部 663.46/1687.1/598.32 → 663.46 ms（≤300 status=fail，未重标通过）；commit p95 代理 268.9/355.61/362.13 → 355.61 ms（无 §9.1 预算行，measured-no-budget）；cleanup.daemonsStopped=true、residualDaemons=[]；budgetComparison 明确使用 §9.1 目标，processBoundary.description 写 \"grain bench rssMb is NOT used or compared here\"。",
+    "Linux 真实 daemon 证据 preflight/results/p0-closeout/rss/linux-daemon.json（processBoundary=daemon；M_ARENA_MAX=1；/proc/<pid>/status VmRSS/VmHWM 采样）：3 轮 VmRSS 59628/59612/59604 KB → 58.2305/58.2148/58.2070 MiB，3 轮中位 58.2148 MiB（≤80 ✅）；startupInternalMs 1155/1443/1333 → 中位 1333 ms（>300，summary status=fail 如实保留）；startupExternalMs 1174/1462/1360；writeOk=true/indexReady=true。CLI 热态 preflight/results/p0-closeout/rss/linux-cli-hot.json：20 条端到端 CLI 原始 wall（首条 687.52 ms 冷样本保留，其余 3.26–11.72 ms），重算中位 5.05 ms、p95 11.72 ms（≤50 ✅）；未测 commit p95（summary 明确不得用 Windows 数字替代）。",
+    "汇总 preflight/results/p0-closeout/bench/summary.{json,md}（生成时间 18:00:55，generator=preflight/p0-bench/summarize-closeout.py，脚本无硬编码数字）：processBoundaries 区分 bench vs daemon；section91Targets50000 = {daemonSteadyRssMb:80, queryP50:5, queryP95:20, insert:30000, cliHotMedian:50, startupReady:300, indexTotalRatio:2.0}；realCorpus.status=unverified（\"没有 operator 提供的 --corpus 路径，不得用合成语料冒充\"）；tasks 2.1/2.2/2.3/2.4/2.6 verified、2.5 unverified。本次用原始 JSON 独立重算全部 bench/daemon 中位，与 summary 数值一致。",
+    "真实语料只读冒烟 preflight/results/p0-closeout/bench/logs/corpus-smoke.{json,report.json}：临时 Grain 数据目录（notes/**/*.md，.grain/ 与 secrets/ 存在但不应被测）跑 `grain bench --corpus <tmp> --json --out ...`，报告 docs=2/bytes=248/corpusSource.kind=real/seed=0/objectBytes=0/processBoundary=bench、50 个 query 样本；语料 sha256+LastWriteTimeUtc 前后不变；报告 leakCheck.clean；missing 路径 exit 2（E_INVALID）。",
+    "8 MiB 正文内存风险 preflight/results/p0-closeout/rss/body-memory-linux.json：single-8mib / multi-1/2/4/8mib 共 5 组，写入均 ok，post-write VmRSS 142544/184892/320640/618180/1044496 KB；文件 note 明确 \"post-write RSS is a risk observation, not the §9.1 idle steady-state budget\"；docs/p0-acceptance-report.md §5.3、docs/dual-platform-report.md:257、README 均写\"不并入 idle 达标、不改 8 MiB 契约\"。",
+    "CI/门禁证据：preflight/results/p0-closeout/ci/windows.json status=pass、10/10 stage（含 fmt/clippy --all-targets -D warnings/test/e2e/build-release/bench 2000/mcp-product-e2e）；preflight/results/p0-closeout/ci/linux.json status=pass、11/11 stage（含 musl build/musl smoke），environment.isWsl2=true/isNativeLinux=false（原生 Linux 仍 blocked，见 ci/native-linux.json，不冒充）；ci/{windows,linux}-2000 bench 日志与 test/e2e log 存在。历史证据 preflight/results/p0/（89 文件，含上一轮 verify/*.json）未被改写。"
+  ],
+  "notes": "结论：search-index 的 p0-closeout delta 核心契约已按 design D1 实现并可用证据复核，0 个 CRITICAL（未发现契约违背、关键预算静默通过或伪造证据），判 PASS_WITH_WARNINGS。逐项：(1) `grain bench --corpus <dir>` 只读真实语料：代码在测量前校验 missing/非目录/不可读并返回 E_INVALID(exit 2)，不复制语料（objectBytes=0）、报告只含 corpusSource(kind/docs/bytes/conditions)+processBoundary+samples/medians，测试断言语料文件 sha256+mtime 不变、报告不含正文/绝对路径；冒烟证据一致。规范中\"缺失/不可读/非目录\"三类里 missing 与非目录（单测）已验证，\"不可读\"仅有实现路径无专项证据（W8）。(2) bench 与真实 daemon 进程两条链路分离：bench JSON processBoundary=bench、summary 与 architecture §7.1/§9.3 均明确 bench rssMb 不参与 daemon 判定；daemon 证据 processBoundary=daemon、Windows 记录 daemonPids 与 Get-Process 采样、Linux 记录 /proc/<pid>/status 采样，budgetComparison 只对 daemon 用 §9.1 目标（Linux 用 VmRSS 58.21 MiB ≤80 ✅，Windows WorkingSet 39.36 MB ≤80 ✅）。(3) 50k 查询/体积：bench 双平台 p50 1.313/1.2728 ms、p95 6.7366/6.55 ms、indexTotalRatio 1.4751 均 ≤ §9.1 目标，3 次中位 + 50 原始样本可复算；体积数字（indexBytes 13689312、sidecarBytes 31485952、corpusBytes 30624665）直接来自原始 JSON。(4) CLI 热态 Windows 43.02 ms、Linux 5.05 ms 均 ≤50 ms（Linux 20 原始样本、首条冷样本保留但中位稳健）。(5) startup→/health.ready 两平台超 300 ms（Windows 外部 663.46/内部约 609 ms，Linux 内部 1333/外部约 1462 ms），在 summary.json status=fail、summary.md ❌、验收报告 ❌ 如实保留，未放宽、未重标；其中\"内部约 609 ms\"本次用 .buildtmp 的 daemon.log 复核为真实（609/1562/445，中位 609）但未归档到 results/（W5）。(6) commit p95 仅 Windows MCP kb_store 往返代理、Linux 未测，如实标 📄/⚠️、无预算行、未与 bench/daemon 其他数字混用（W1）。(7) 8 MiB 正文放大有 Linux 真实测量并明确不并入 idle 稳态预算/不改契约（W7 记录矩阵缺 3 格、无归因分解与复现命令）。(8) 真实语料 task 2.5 保持未验证（无 operator corpus），summary/README/验收报告一致标 ❌，未用合成语料冒充。WARNING 汇总：commit p95 部分交付（W1）、Linux closeout 测量脚本缺失导致证据不可复跑（W2）、Linux 原始证据 provenance 字段弱/汇总平台与 corpus 为脚本常量（W3）、验收报告 Linux 逐轮区间 59.76 无原始样本且 MB/MiB 单位混用（W4）、Windows 内部 609 ms 未归档（W5）、insertMs 用 bench 进程内建库对照 §9.1 冷重建且 caveat 未进主表（W6）、8 MiB 矩阵/归因/复现命令不全（W7）、corpus E_INVALID stderr 回显绝对路径且不可读场景未测（W8）、D2 cap=1 决定性复测证据未归档/prevalidation 仍写 cap=2（W9）、悬空 bench-linux-2000.json/重复过期证据镜像/summary 自相矛盾与 31 vs 30 勾选计数（W10）。范围与限制：本 verdict 只评 search-index 的 p0-closeout delta，不重评主 spec 既有实现与上一轮遗留 warning；验证只读代码/证据，未修改产品代码或既有证据，仅新建本 JSON 与 .buildtmp 下测试日志。验证时点快照：bench summary.{json,md} 18:00:55、rss/windows-daemon.json 17:05:35、rss/linux-daemon.json 17:57:43、rss/linux-cli-hot.json 17:59:55、rss/body-memory-linux.json 17:39:28、ci/windows.json 17:56:22、ci/linux.json 18:06:45（验证期间被 task-16 更新；该文件引用的 ci/bench-linux-2000.json 当前缺失）、README 18:02:40、docs/p0-acceptance-report.md 18:06:59；evidence tree 在验证期间仍在变动（task-16 in_progress），部分 WARNING（W2/W10）可能在该任务完成后消除，归档前应复核。",
+  "verifiedAt": "2026-12-05T18:17:00+08:00"
+}

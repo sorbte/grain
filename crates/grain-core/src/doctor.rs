@@ -294,17 +294,10 @@ pub fn check(engine: &Engine, deep: bool, perf: bool, fix_acl: bool) -> Result<D
             if !directory.exists() {
                 continue;
             }
-            // `ensure_private_dir` is the documented repair path: it sets the
-            // directory ACE without the Windows inherit-only trap that `icacls
-            // /T` produces (lead's platform change).
-            match platform::ensure_private_dir(directory) {
-                Ok(()) => fixed.push(directory.display().to_string()),
-                Err(error) => issues.push(issue(
-                    "acl_fix_failed",
-                    format!("收紧 ACL 失败：{}", directory.display()),
-                    json!({ "path": directory.display().to_string(), "reason": watch::short_reason(&error) }),
-                )),
-            }
+            // D6: replace the whole DACL (explicit broad ACEs, inherited grants
+            // and NULL DACLs included) instead of only tightening the current
+            // user's own grants, then re-verify the result.
+            repair_private_path(directory, true, &mut fixed, &mut issues);
         }
         // Sensitive files shared with the daemon: `daemon.lock` is excluded from
         // private-dir scanning, so handle the three documented ones explicitly.
@@ -317,14 +310,7 @@ pub fn check(engine: &Engine, deep: bool, perf: bool, fix_acl: bool) -> Result<D
             if !path.is_file() {
                 continue;
             }
-            match platform::set_private_perms(path, false) {
-                Ok(()) => fixed.push(path.display().to_string()),
-                Err(error) => issues.push(issue(
-                    "acl_fix_failed",
-                    format!("收紧文件权限失败：{}", path.display()),
-                    json!({ "path": path.display().to_string(), "reason": watch::short_reason(&error) }),
-                )),
-            }
+            repair_private_path(path, false, &mut fixed, &mut issues);
         }
     }
     for directory in &directories {
@@ -408,6 +394,36 @@ fn issue(code: &str, message: impl Into<String>, details: serde_json::Value) -> 
         code: code.to_string(),
         message: message.into(),
         details: Some(details),
+    }
+}
+
+/// D6 repair: replace the path's DACL with the private one and verify it.
+///
+/// A path is only listed in `fixed` after [`platform::verify_private`] confirms
+/// the result; a failed replacement/verification becomes an `acl_fix_failed`
+/// finding, which makes the CLI exit 3 — the repair is never reported as
+/// successful when it did not take effect.
+fn repair_private_path(
+    path: &std::path::Path,
+    is_dir: bool,
+    fixed: &mut Vec<String>,
+    issues: &mut Vec<DoctorIssue>,
+) {
+    match platform::reset_private_dacl(path, is_dir)
+        .and_then(|()| platform::verify_private(path, is_dir))
+    {
+        Ok(()) => fixed.push(path.display().to_string()),
+        Err(error) => issues.push(issue(
+            "acl_fix_failed",
+            format!(
+                "收紧 ACL 失败：{}；请确认当前用户是路径所有者（Windows 上可用管理员运行）",
+                path.display()
+            ),
+            json!({
+                "path": path.display().to_string(),
+                "reason": watch::short_reason(&error),
+            }),
+        )),
     }
 }
 
@@ -628,6 +644,83 @@ mod tests {
         let fixed = engine.doctor_check(false, false, true).unwrap();
         assert!(fixed.fixed.as_ref().is_some_and(|paths| !paths.is_empty()));
         assert!(!codes(&fixed).contains(&"acl_not_private"));
+    }
+
+    /// §7.1/D6: `--fix-acl` replaces an explicit broad DACL (the R1 repro) and
+    /// re-verifies; the default `doctor check` stays read-only and leaves the
+    /// broad DACL untouched.
+    #[cfg(windows)]
+    #[test]
+    fn fix_acl_replaces_broad_dacl_and_verifies() {
+        let (_dir, engine) = harness();
+        let grain = engine.data_dir().grain_dir();
+        platform::install_test_broad_dacl(&grain, false);
+        assert!(platform::verify_private(&grain, true).is_err());
+
+        // Default invocation is read-only: it reports the finding but must not
+        // modify any DACL.
+        let read_only = engine.doctor_check(false, false, false).unwrap();
+        assert!(codes(&read_only).contains(&"acl_not_private"));
+        assert!(read_only.fixed.is_none());
+        assert!(
+            platform::verify_private(&grain, true).is_err(),
+            "default doctor check must not repair ACLs"
+        );
+
+        let repaired = engine.doctor_check(false, false, true).unwrap();
+        let repaired_codes = codes(&repaired);
+        assert!(
+            !repaired_codes.contains(&"acl_fix_failed"),
+            "codes: {repaired_codes:?}"
+        );
+        assert!(
+            !repaired_codes.contains(&"acl_not_private"),
+            "codes: {repaired_codes:?}"
+        );
+        let fixed = repaired
+            .fixed
+            .as_ref()
+            .expect("--fix-acl reports repaired paths");
+        assert!(
+            fixed
+                .iter()
+                .any(|path| path == &grain.display().to_string()),
+            "the repaired .grain path must be listed: {fixed:?}"
+        );
+        platform::verify_private(&grain, true).unwrap();
+    }
+
+    /// §7.1/D6: a repair that cannot be applied produces an `acl_fix_failed`
+    /// finding (=> CLI exit 3), is not listed as fixed, and leaves the broad
+    /// DACL in place — never a false success.
+    #[cfg(windows)]
+    #[test]
+    fn fix_acl_failure_reports_finding_and_exit_3() {
+        let (_dir, engine) = harness();
+        let grain = engine.data_dir().grain_dir();
+        platform::install_test_broad_dacl(&grain, false);
+        // Test-only fault injection: the first replacement fails.
+        platform::fail_next_dacl_reset();
+
+        let report = engine.doctor_check(false, false, true).unwrap();
+        // The CLI maps `!report.ok` to exit 3 (§7.6/§7.7).
+        assert!(!report.ok, "a failed ACL repair must not report ok");
+        let report_codes = codes(&report);
+        assert!(
+            report_codes.contains(&"acl_fix_failed"),
+            "codes: {report_codes:?}"
+        );
+        let fixed = report.fixed.as_ref().expect("fixed list present");
+        assert!(
+            !fixed
+                .iter()
+                .any(|path| path == &grain.display().to_string()),
+            "a failed repair must not be listed as fixed: {fixed:?}"
+        );
+        assert!(
+            platform::verify_private(&grain, true).is_err(),
+            "the failed repair must leave the broad DACL in place"
+        );
     }
 
     #[test]

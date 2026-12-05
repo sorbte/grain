@@ -1,0 +1,131 @@
+{
+  "schema": "grain/closeout-cli-hot-linux/2",
+  "processBoundary": "cli+daemon",
+  "method": "20 end-to-end CLI commands (process start -> exit), parent clock, median",
+  "binary": "/root/closeout-wsl2/target/release/grain",
+  "count": 20,
+  "medianMs": 4.79,
+  "p95Ms": 10.35,
+  "samples": [
+    {
+      "i": 1,
+      "query": "\u8fde\u63a5",
+      "wallMs": 4.65,
+      "exitCode": 0
+    },
+    {
+      "i": 2,
+      "query": "\u6570\u636e\u5e93\u8fde\u63a5",
+      "wallMs": 10.16,
+      "exitCode": 0
+    },
+    {
+      "i": 3,
+      "query": "\u7f13\u5b58\u7a7f\u900f",
+      "wallMs": 10.72,
+      "exitCode": 0
+    },
+    {
+      "i": 4,
+      "query": "\u94fe\u8def\u8ffd\u8e2a",
+      "wallMs": 5.66,
+      "exitCode": 0
+    },
+    {
+      "i": 5,
+      "query": "throughput",
+      "wallMs": 4.37,
+      "exitCode": 0
+    },
+    {
+      "i": 6,
+      "query": "GetNamedSecurityInfo",
+      "wallMs": 4.94,
+      "exitCode": 0
+    },
+    {
+      "i": 7,
+      "query": "kb_store",
+      "wallMs": 4.02,
+      "exitCode": 0
+    },
+    {
+      "i": 8,
+      "query": "v1.2.3",
+      "wallMs": 4.16,
+      "exitCode": 0
+    },
+    {
+      "i": 9,
+      "query": "GORM\u8fde\u63a5\u6c60",
+      "wallMs": 4.36,
+      "exitCode": 0
+    },
+    {
+      "i": 10,
+      "query": "HTTP/2",
+      "wallMs": 5.1,
+      "exitCode": 0
+    },
+    {
+      "i": 11,
+      "query": "\u8fde\u63a5",
+      "wallMs": 3.41,
+      "exitCode": 0
+    },
+    {
+      "i": 12,
+      "query": "\u6570\u636e\u5e93\u8fde\u63a5",
+      "wallMs": 8.64,
+      "exitCode": 0
+    },
+    {
+      "i": 13,
+      "query": "\u7f13\u5b58\u7a7f\u900f",
+      "wallMs": 10.35,
+      "exitCode": 0
+    },
+    {
+      "i": 14,
+      "query": "\u94fe\u8def\u8ffd\u8e2a",
+      "wallMs": 5.77,
+      "exitCode": 0
+    },
+    {
+      "i": 15,
+      "query": "throughput",
+      "wallMs": 5.78,
+      "exitCode": 0
+    },
+    {
+      "i": 16,
+      "query": "GetNamedSecurityInfo",
+      "wallMs": 4.21,
+      "exitCode": 0
+    },
+    {
+      "i": 17,
+      "query": "kb_store",
+      "wallMs": 3.38,
+      "exitCode": 0
+    },
+    {
+      "i": 18,
+      "query": "v1.2.3",
+      "wallMs": 4.05,
+      "exitCode": 0
+    },
+    {
+      "i": 19,
+      "query": "GORM\u8fde\u63a5\u6c60",
+      "wallMs": 5.84,
+      "exitCode": 0
+    },
+    {
+      "i": 20,
+      "query": "HTTP/2",
+      "wallMs": 4.06,
+      "exitCode": 0
+    }
+  ]
+}

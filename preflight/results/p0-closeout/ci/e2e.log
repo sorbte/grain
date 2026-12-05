@@ -1,0 +1,25 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.10s
+     Running tests/e2e_acceptance.rs (target/debug/build/grain/aa876e4aeed749bd/out/e2e_acceptance-aa876e4aeed749bd)
+
+running 18 tests
+test bench_tolerance_multiplier_contract ... ok
+test cli_contract_exit_codes_and_json_stdout ... ok
+test crash_recovery_drift_restore_interrupted ... ok
+test crash_recovery_index_rebuild_interrupted ... ok
+test crash_recovery_mid_write_kill_has_unique_result ... ok
+test crash_recovery_restart_and_second_instance_lock ... ok
+test crash_recovery_sqlite_wal_and_shm_residue ... ok
+test crash_recovery_trash_restore_after_kill ... ok
+test daemon_lifecycle_start_health_record_stop ... ok
+test degraded_startup_reconcile_timeout_write_busy_read_old_and_restart ... ok
+test index_rebuild_conflict_and_accept_external ... ok
+test linux_permission_errors_are_actionable ... ok
+test mcp_http_8mib_round_trip_and_limits ... ok
+test mcp_http_tools_auth_version_and_crud ... ok
+test non_ascii_data_dir_and_long_paths ... ok
+test stdio_proxy_mirrors_http_and_exits_zero ... ok
+test watch_drift_restore_and_evidence ... ok
+test windows_non_ascii_notes_and_doctor ... ok
+
+test result: ok. 18 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 111.88s
+

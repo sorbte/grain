@@ -1,0 +1,70 @@
+{
+  "schema": "grain-p0-closeout-prevalidation-rss-v1",
+  "generatedAt": "2026-12-05T14:2x:00+08:00",
+  "purpose": "在实现前验证 Linux daemon 50k 稳态 RSS 能否达到 §9.1 <=80 MB，并定位主因；同时记录发现的 8 MiB 正文写入内存放大风险。",
+  "environment": {
+    "platform": "WSL2 Ubuntu 22.04 (ext4, 4 vCPU), glibc 2.35",
+    "rust": "rustc 1.100.1",
+    "binary": "release grain (P0 frozen tree; scratch copy /root/grain)",
+    "dataDir": "/root/rss-clean (fresh deterministic 50k synthetic notes, 30,610,257 B)",
+    "index": "generation built via `grain index rebuild --accept-external`, rows=50000, segments=1",
+    "measurement": "start daemon -> wait /health.indexReady -> +2 s -> /proc/<pid>/status; copies of the same clean data dir per run (no writes before the idle sample)"
+  },
+  "verifiedFindings": {
+    "rootCause": "glibc per-thread malloc arenas retained by the multi-threaded daemon; writer arena budget was NOT the driver",
+    "writerArenaNotCausal": {
+      "note": "Pre-check on a polluted data dir: INCREMENTAL_WRITER_BUDGET 50/24/16 MB produced no RSS difference; clean control runs below keep writer=50 MB (architecture §9.2 unchanged).",
+      "status": "辅助观察，不作为最终判定"
+    },
+    "idleSteadyState": {
+      "defaultArena": [
+        { "run": 1, "vmRssMb": 84.31, "rssAnonMb": 74.08, "rssFileMb": 10.22 },
+        { "run": 2, "vmRssMb": 84.50, "rssAnonMb": 74.08, "rssFileMb": 10.42 }
+      ],
+      "arenaMax1Env": [
+        { "run": 1, "vmRssMb": 59.56, "rssAnonMb": 49.30, "rssFileMb": 10.26 },
+        { "run": 2, "vmRssMb": 61.53, "rssAnonMb": 51.34, "rssFileMb": 10.20 }
+      ],
+      "arenaMax2Env": [
+        { "run": 1, "vmRssMb": 59.86, "rssAnonMb": 49.53, "rssFileMb": 10.32 },
+        { "run": 2, "vmRssMb": 61.43, "rssAnonMb": 51.34, "rssFileMb": 10.10 }
+      ],
+      "malloptAtMainEntry": {
+        "method": "grain_core::platform::tune_process_allocator() -> libc::mallopt(M_ARENA_MAX=2) at first line of main, no env; clean 50k data copies",
+        "runs": [
+          { "run": 1, "vmRssMb": 59.39, "rssAnonMb": 49.29, "threads": 16, "cli20QueriesWallMs": 52 },
+          { "run": 2, "vmRssMb": 59.90, "rssAnonMb": 49.54, "threads": 16, "cli20QueriesWallMs": 54 },
+          { "run": 3, "vmRssMb": 61.19, "rssAnonMb": 51.33, "threads": 16, "cli20QueriesWallMs": null },
+          { "run": 4, "vmRssMb": 59.80, "rssAnonMb": 49.54, "threads": 16, "cli20QueriesWallMs": null }
+        ],
+        "verdict": "4/4 次 <=80 MB；余量约 19-20 MB；20 次 CLI 查询 wall 52-54 ms（与默认 arena 同量级，无可见回退）"
+      }
+    },
+    "conclusion": "Linux daemon 50k idle steady-state <=80 MB 的优化路径已验证可行：在 main 最早期把 glibc M_ARENA_MAX 限制为 2（Linux gnu；musl/Windows no-op），保留 50 MB writer arena 与现有设置契约。"
+  },
+  "newlyDiscoveredRisk": {
+    "name": "8 MiB 正文写入内存放大",
+    "observed": "合法正文写入后 daemon RSS 不回落；按正文 token 密度显著放大",
+    "measurementsWithArenaCap": [
+      { "case": "8 MiB single-token 'a' body", "idleMb": 86.2, "postWriteVmRssMb": 130.2, "postWriteRssAnonMb": 117.9, "storeMs": 798 },
+      { "case": "1 MiB many-token body (line/xxxx rows)", "idleMb": 59.3, "postWriteVmRssMb": 184.9, "postWriteRssAnonMb": 174.4, "storeMs": 362 },
+      { "case": "2 MiB many-token body", "idleMb": 59.8, "postWriteVmRssMb": 325.0, "postWriteRssAnonMb": 313.2, "storeMs": 668 },
+      { "case": "4 MiB many-token body", "idleMb": 59.9, "postWriteVmRssMb": 545.6, "postWriteRssAnonMb": 532.6, "storeMs": 1226 }
+    ],
+    "notes": [
+      "该现象与 glibc arena 上限和整串 NFKC 补丁无关（初测均未消除）。",
+      "§9.1 的稳态 RSS 口径是就绪后稳定 2 s 的 idle 测量；不掩盖该合法写入后的内存放大，需要在 closeout 中量化并决定修复或记录残余风险。",
+      "未把 8 MiB 契约改成更小；不静默改变产品语义。"
+    ]
+  },
+  "artifacts": {
+    "cleanCorpusGenerator": "preflight/p0-bench/gen-50k.py",
+    "adoptionSeconds": 150,
+    "rawMeasurementLogs": "由本次预验证命令在本机临时目录产生；实现阶段的正式证据将写入 preflight/results/p0-closeout/rss/"
+  },
+  "limitations": [
+    "WSL2 4 vCPU，非原生 Linux；真机/CI 需复跑。",
+    "单次预验证每变体 2-4 次运行，不是 3 次中位；实现阶段按任务要求做 3 次中位并归档。",
+    "8 MiB 多 token 正文未完成 8 MiB 档（生成器脚本漏建文件），按 1/2/4 MiB 线性外推约 1 GB；实现阶段补测。"
+  ]
+}

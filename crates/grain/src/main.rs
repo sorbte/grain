@@ -4,6 +4,9 @@
 use grain_cli::Mode;
 
 fn main() {
+    // Linux glibc: cap malloc arenas before any thread exists, so every
+    // tokio/blocking thread inherits the cap (§9.1/D2). No-op on Windows/musl.
+    grain_core::platform::tune_process_allocator();
     let entry = grain_cli::parse_entry();
     let code = match entry.mode {
         Mode::Run => grain_cli::execute(entry.cli),

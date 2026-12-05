@@ -1,0 +1,267 @@
+{
+  "schema": "grain/closeout-daemon-rss-linux/6",
+  "processBoundary": "daemon",
+  "method": "M_ARENA_MAX=1 (main mallopt + spawn env); VmRSS/RssAnon/RssFile/VmHWM from /proc/<pid>/status; wait indexReady + 2 s + 5x1 s; startupInternal = daemon.log last start->last ready",
+  "platform": "Linux-5.15.167.4-microsoft-standard-WSL2-x86_64-with-glibc2.35",
+  "kernel": "5.15.167.4-microsoft-standard-WSL2",
+  "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+  "binary": "/root/closeout-wsl2/target/release/grain",
+  "binarySha256": "faeabf7748abef1e31e6bca2e6a2bd7cbefed9469afb7061e91b0222cfc3e0e9",
+  "corpusSource": {
+    "kind": "synthetic",
+    "generator": "preflight/p0-bench/gen-50k.py",
+    "docs": 50000
+  },
+  "runs": [
+    {
+      "run": 1,
+      "started": true,
+      "indexReady": true,
+      "startupInternalMs": 538.0,
+      "startupExternalMs": 559,
+      "idleSamples": [
+        {
+          "VmPeak": 114116,
+          "VmHWM": 71136,
+          "VmRSS": 59592,
+          "RssAnon": 49308,
+          "RssFile": 10284
+        },
+        {
+          "VmPeak": 114116,
+          "VmHWM": 71136,
+          "VmRSS": 59592,
+          "RssAnon": 49308,
+          "RssFile": 10284
+        },
+        {
+          "VmPeak": 114116,
+          "VmHWM": 71136,
+          "VmRSS": 59592,
+          "RssAnon": 49308,
+          "RssFile": 10284
+        },
+        {
+          "VmPeak": 114116,
+          "VmHWM": 71136,
+          "VmRSS": 59592,
+          "RssAnon": 49308,
+          "RssFile": 10284
+        },
+        {
+          "VmPeak": 114116,
+          "VmHWM": 71136,
+          "VmRSS": 59592,
+          "RssAnon": 49308,
+          "RssFile": 10284
+        }
+      ],
+      "pid": 29519,
+      "port": 33371,
+      "corpus": {
+        "kind": "synthetic",
+        "docs": 50000
+      }
+    },
+    {
+      "run": 2,
+      "started": true,
+      "indexReady": true,
+      "startupInternalMs": 490.0,
+      "startupExternalMs": 506,
+      "idleSamples": [
+        {
+          "VmPeak": 114120,
+          "VmHWM": 70580,
+          "VmRSS": 59648,
+          "RssAnon": 49300,
+          "RssFile": 10348
+        },
+        {
+          "VmPeak": 114120,
+          "VmHWM": 70580,
+          "VmRSS": 59648,
+          "RssAnon": 49300,
+          "RssFile": 10348
+        },
+        {
+          "VmPeak": 114120,
+          "VmHWM": 70580,
+          "VmRSS": 59648,
+          "RssAnon": 49300,
+          "RssFile": 10348
+        },
+        {
+          "VmPeak": 114120,
+          "VmHWM": 70580,
+          "VmRSS": 59648,
+          "RssAnon": 49300,
+          "RssFile": 10348
+        },
+        {
+          "VmPeak": 114120,
+          "VmHWM": 70580,
+          "VmRSS": 59648,
+          "RssAnon": 49300,
+          "RssFile": 10348
+        }
+      ],
+      "pid": 29539,
+      "port": 50575,
+      "corpus": {
+        "kind": "synthetic",
+        "docs": 50000
+      }
+    },
+    {
+      "run": 3,
+      "started": true,
+      "indexReady": true,
+      "startupInternalMs": 1404.0,
+      "startupExternalMs": 1410,
+      "idleSamples": [
+        {
+          "VmPeak": 114112,
+          "VmHWM": 70984,
+          "VmRSS": 59456,
+          "RssAnon": 49316,
+          "RssFile": 10140
+        },
+        {
+          "VmPeak": 114112,
+          "VmHWM": 70984,
+          "VmRSS": 59456,
+          "RssAnon": 49316,
+          "RssFile": 10140
+        },
+        {
+          "VmPeak": 114112,
+          "VmHWM": 70984,
+          "VmRSS": 59456,
+          "RssAnon": 49316,
+          "RssFile": 10140
+        },
+        {
+          "VmPeak": 114112,
+          "VmHWM": 70984,
+          "VmRSS": 59456,
+          "RssAnon": 49316,
+          "RssFile": 10140
+        },
+        {
+          "VmPeak": 114112,
+          "VmHWM": 70984,
+          "VmRSS": 59456,
+          "RssAnon": 49316,
+          "RssFile": 10140
+        }
+      ],
+      "pid": 29559,
+      "port": 41813,
+      "corpus": {
+        "kind": "synthetic",
+        "docs": 50000
+      }
+    },
+    {
+      "run": 4,
+      "started": true,
+      "indexReady": true,
+      "startupInternalMs": 522.0,
+      "startupExternalMs": 530,
+      "idleSamples": [
+        {
+          "VmPeak": 114112,
+          "VmHWM": 70896,
+          "VmRSS": 59744,
+          "RssAnon": 49316,
+          "RssFile": 10428
+        },
+        {
+          "VmPeak": 114112,
+          "VmHWM": 70896,
+          "VmRSS": 59744,
+          "RssAnon": 49316,
+          "RssFile": 10428
+        },
+        {
+          "VmPeak": 114112,
+          "VmHWM": 70896,
+          "VmRSS": 59744,
+          "RssAnon": 49316,
+          "RssFile": 10428
+        },
+        {
+          "VmPeak": 114112,
+          "VmHWM": 70896,
+          "VmRSS": 59744,
+          "RssAnon": 49316,
+          "RssFile": 10428
+        },
+        {
+          "VmPeak": 114112,
+          "VmHWM": 70896,
+          "VmRSS": 59744,
+          "RssAnon": 49316,
+          "RssFile": 10428
+        }
+      ],
+      "pid": 29579,
+      "port": 35253,
+      "corpus": {
+        "kind": "synthetic",
+        "docs": 50000
+      }
+    },
+    {
+      "run": 5,
+      "started": true,
+      "indexReady": true,
+      "startupInternalMs": 501.0,
+      "startupExternalMs": 536,
+      "idleSamples": [
+        {
+          "VmPeak": 114112,
+          "VmHWM": 71636,
+          "VmRSS": 59660,
+          "RssAnon": 49308,
+          "RssFile": 10352
+        },
+        {
+          "VmPeak": 114112,
+          "VmHWM": 71636,
+          "VmRSS": 59660,
+          "RssAnon": 49308,
+          "RssFile": 10352
+        },
+        {
+          "VmPeak": 114112,
+          "VmHWM": 71636,
+          "VmRSS": 59660,
+          "RssAnon": 49308,
+          "RssFile": 10352
+        },
+        {
+          "VmPeak": 114112,
+          "VmHWM": 71636,
+          "VmRSS": 59660,
+          "RssAnon": 49308,
+          "RssFile": 10352
+        },
+        {
+          "VmPeak": 114112,
+          "VmHWM": 71636,
+          "VmRSS": 59660,
+          "RssAnon": 49308,
+          "RssFile": 10352
+        }
+      ],
+      "pid": 29600,
+      "port": 38219,
+      "corpus": {
+        "kind": "synthetic",
+        "docs": 50000
+      }
+    }
+  ]
+}

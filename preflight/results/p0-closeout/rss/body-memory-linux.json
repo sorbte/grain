@@ -1,0 +1,166 @@
+{
+  "schema": "grain/closeout-body-memory-linux/3",
+  "note": "legal body writes; post-write RSS is a risk observation, not the \u00a79.1 idle steady-state budget",
+  "cases": [
+    {
+      "case": "single-8mib",
+      "bodyBytes": 8388608,
+      "started": true,
+      "ready": true,
+      "idle": {
+        "VmPeak": 179624,
+        "VmHWM": 86352,
+        "VmRSS": 86352,
+        "RssAnon": 76100,
+        "RssFile": 10252
+      },
+      "write": {
+        "ok": true,
+        "ms": 1949,
+        "bytes": 249
+      },
+      "post1s": {
+        "VmPeak": 286160,
+        "VmHWM": 206308,
+        "VmRSS": 142544,
+        "RssAnon": 130896,
+        "RssFile": 11648
+      },
+      "post5s": {
+        "VmPeak": 286160,
+        "VmHWM": 206308,
+        "VmRSS": 142544,
+        "RssAnon": 130896,
+        "RssFile": 11648
+      }
+    },
+    {
+      "case": "multi-1mib",
+      "bodyBytes": 1048576,
+      "started": true,
+      "ready": true,
+      "idle": {
+        "VmPeak": 179628,
+        "VmHWM": 84548,
+        "VmRSS": 84548,
+        "RssAnon": 74548,
+        "RssFile": 10000
+      },
+      "write": {
+        "ok": true,
+        "ms": 2193,
+        "bytes": 247
+      },
+      "post1s": {
+        "VmPeak": 388528,
+        "VmHWM": 218364,
+        "VmRSS": 184892,
+        "RssAnon": 174384,
+        "RssFile": 10508
+      },
+      "post5s": {
+        "VmPeak": 388528,
+        "VmHWM": 218364,
+        "VmRSS": 184892,
+        "RssAnon": 174384,
+        "RssFile": 10508
+      }
+    },
+    {
+      "case": "multi-2mib",
+      "bodyBytes": 2097152,
+      "started": true,
+      "ready": true,
+      "idle": {
+        "VmPeak": 179628,
+        "VmHWM": 71496,
+        "VmRSS": 59572,
+        "RssAnon": 49296,
+        "RssFile": 10276
+      },
+      "write": {
+        "ok": true,
+        "ms": 1735,
+        "bytes": 247
+      },
+      "post1s": {
+        "VmPeak": 556468,
+        "VmHWM": 384640,
+        "VmRSS": 320640,
+        "RssAnon": 308456,
+        "RssFile": 12184
+      },
+      "post5s": {
+        "VmPeak": 556468,
+        "VmHWM": 384640,
+        "VmRSS": 320640,
+        "RssAnon": 308456,
+        "RssFile": 12184
+      }
+    },
+    {
+      "case": "multi-4mib",
+      "bodyBytes": 4194304,
+      "started": true,
+      "ready": true,
+      "idle": {
+        "VmPeak": 179624,
+        "VmHWM": 84780,
+        "VmRSS": 84780,
+        "RssAnon": 74560,
+        "RssFile": 10220
+      },
+      "write": {
+        "ok": true,
+        "ms": 2001,
+        "bytes": 247
+      },
+      "post1s": {
+        "VmPeak": 843184,
+        "VmHWM": 710364,
+        "VmRSS": 618180,
+        "RssAnon": 606760,
+        "RssFile": 11420
+      },
+      "post5s": {
+        "VmPeak": 843184,
+        "VmHWM": 710364,
+        "VmRSS": 618180,
+        "RssAnon": 606760,
+        "RssFile": 11420
+      }
+    },
+    {
+      "case": "multi-8mib",
+      "bodyBytes": 8388608,
+      "started": true,
+      "ready": true,
+      "idle": {
+        "VmPeak": 179624,
+        "VmHWM": 86488,
+        "VmRSS": 86488,
+        "RssAnon": 76352,
+        "RssFile": 10136
+      },
+      "write": {
+        "ok": true,
+        "ms": 3627,
+        "bytes": 247
+      },
+      "post1s": {
+        "VmPeak": 1435844,
+        "VmHWM": 1333156,
+        "VmRSS": 1043448,
+        "RssAnon": 1031080,
+        "RssFile": 12368
+      },
+      "post5s": {
+        "VmPeak": 1435844,
+        "VmHWM": 1333156,
+        "VmRSS": 1044496,
+        "RssAnon": 1032128,
+        "RssFile": 12368
+      }
+    }
+  ]
+}

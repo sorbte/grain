@@ -68,8 +68,9 @@ impl Engine {
 
         // ④ atomic file write -> file_written.
         if let Err(error) = self.write_note_file(&path, &bytes) {
-            self.fail_intent(&intent.id, "file_write");
-            return Err(error);
+            return Err(self
+                .abort_file_write(&intent.id, || self.remove_file(&path), error)
+                .0);
         }
         if let Err(error) =
             self.authority
@@ -170,8 +171,14 @@ impl Engine {
 
         // ④ atomic file write -> file_written.
         if let Err(error) = self.write_note_file(&path, &bytes) {
-            self.cleanup_trash(trash_inserted, trash_id.as_deref());
-            self.fail_intent(&intent.id, "file_write");
+            let (error, cleanup_allowed) = self.abort_file_write(
+                &intent.id,
+                || self.rollback_file(&path, Some(&old.sha256)),
+                error,
+            );
+            if cleanup_allowed {
+                self.cleanup_trash(trash_inserted, trash_id.as_deref());
+            }
             return Err(error);
         }
         if let Err(error) =
@@ -274,8 +281,14 @@ impl Engine {
         )?;
 
         if let Err(error) = self.write_note_file(&target, &bytes) {
-            self.fail_intent(&intent.id, "file_write");
-            return Err(error);
+            let rollback = || {
+                if same {
+                    self.rollback_file(&source, Some(&old.sha256))
+                } else {
+                    self.remove_file(&target)
+                }
+            };
+            return Err(self.abort_file_write(&intent.id, rollback, error).0);
         }
         if let Err(error) =
             self.authority
@@ -457,8 +470,9 @@ impl Engine {
         let intent =
             self.insert_write_intent(intent_kind::RESTORE, &path, None, Some(&sha256), None)?;
         if let Err(error) = self.write_note_file(&path, &bytes) {
-            self.fail_intent(&intent.id, "file_write");
-            return Err(error);
+            return Err(self
+                .abort_file_write(&intent.id, || self.remove_file(&path), error)
+                .0);
         }
         if let Err(error) =
             self.authority
@@ -659,6 +673,41 @@ impl Engine {
             self.fail_intent(intent_id, reason);
         }
         error
+    }
+
+    /// Handle a step-④ (atomic file write) failure.
+    ///
+    /// A normal file-write failure means no bytes were published: drop the
+    /// intent as before and report the error. `dir_fsync_failed` is different —
+    /// the rename already published the new bytes and only the directory
+    /// durability failed (`docs/architecture.md` §5.11/D7) — so the write MUST
+    /// be rolled back like any post-change failure and MUST NOT be reported as
+    /// success. If the rollback itself fails, keep the intent for recovery and
+    /// mark the engine degraded.
+    ///
+    /// Returns the error to surface and whether the caller may clean up a trash
+    /// row it registered before the write: `true` when no bytes were published
+    /// or the rollback succeeded; `false` when the failed rollback left the
+    /// intent (and therefore the trash reference) for recovery.
+    fn abort_file_write(
+        &self,
+        intent_id: &str,
+        rollback: impl FnOnce() -> Result<()>,
+        error: GrainError,
+    ) -> (GrainError, bool) {
+        if error.reason() != Some(platform::DIR_FSYNC_FAILED_REASON) {
+            self.fail_intent(intent_id, "file_write");
+            return (error, true);
+        }
+        let rollback = rollback();
+        let rolled_back = rollback.is_ok();
+        if !rolled_back {
+            self.mark_degraded("dir_fsync_failed_rollback");
+        }
+        (
+            self.abort_after_file_change(intent_id, rollback, "file_write", error),
+            rolled_back,
+        )
     }
 
     /// Record a failure then drop the intent (failed intents are not retained;
@@ -1605,5 +1654,179 @@ mod tests {
         let authority = crate::authority::Authority::open(&data).unwrap();
         assert_eq!(authority.file_count().unwrap(), 2);
         authority.integrity_check().unwrap();
+    }
+
+    // --- Linux dir-fsync failure semantics (§5.11/D7) -----------------------
+    //
+    // The platform-level fault injection publishes the renamed bytes and then
+    // fails the parent-directory fsync, exactly like a real EIO on the fsync.
+    // The write path must not report success; it must roll back to the previous
+    // authoritative state (or keep the intent + degrade when that fails).
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn store_dir_fsync_failure_rolls_back_and_reports_e_io() {
+        let harness = engine();
+        // The first write creates the user skeleton (another atomic write);
+        // create it up front so the injected failure hits the note file.
+        harness.engine.data_dir().ensure_user_skeleton().unwrap();
+        crate::platform::fail_next_dir_fsync();
+
+        let error = harness
+            .engine
+            .store_note(store_input("Fsync Fail", "body"))
+            .unwrap_err();
+        assert_eq!(error.code, crate::error::ErrorCode::Io, "{}", error.message);
+        assert_eq!(
+            error.reason(),
+            Some(crate::platform::DIR_FSYNC_FAILED_REASON)
+        );
+        // No success: no authority row / object reference / intent / file.
+        assert_eq!(harness.engine.authority.file_count().unwrap(), 0);
+        assert!(harness.engine.authority.intents().unwrap().is_empty());
+        assert!(!harness
+            .engine
+            .data_dir()
+            .absolute("notes/grain/Fsync Fail.md")
+            .exists());
+        assert!(!harness.engine.is_degraded());
+
+        // A retry without injection converges and the note is usable.
+        let outcome = harness
+            .engine
+            .store_note(store_input("Fsync Fail", "body"))
+            .unwrap();
+        assert_eq!(outcome.action, StoreAction::Created);
+        assert!(harness.engine.data_dir().absolute(&outcome.path).is_file());
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn update_dir_fsync_failure_restores_old_bytes_and_authority() {
+        let harness = engine();
+        let stored = harness
+            .engine
+            .store_note(store_input("Demo", "old body"))
+            .unwrap();
+        let absolute = harness.engine.data_dir().absolute(&stored.path);
+        let old_bytes = std::fs::read(&absolute).unwrap();
+        let old_record = harness
+            .engine
+            .authority
+            .file(&stored.path)
+            .unwrap()
+            .expect("stored note is authoritative");
+        crate::platform::fail_next_dir_fsync();
+
+        let error = harness
+            .engine
+            .update_note(UpdateInput {
+                path: stored.path.clone(),
+                body: Some("new body".to_string()),
+                ..Default::default()
+            })
+            .unwrap_err();
+        assert_eq!(error.code, crate::error::ErrorCode::Io, "{}", error.message);
+        assert_eq!(
+            error.reason(),
+            Some(crate::platform::DIR_FSYNC_FAILED_REASON)
+        );
+        // The published bytes are rolled back to the old authoritative object.
+        assert_eq!(std::fs::read(&absolute).unwrap(), old_bytes);
+        let record = harness
+            .engine
+            .authority
+            .file(&stored.path)
+            .unwrap()
+            .expect("authority row kept");
+        assert_eq!(record.sha256, old_record.sha256);
+        // The initial store may leave an `authority_committed` intent for index
+        // repair (this unit harness has no index generation); the failed step ④
+        // must not add a prepared/file_written/failed intent.
+        assert!(
+            harness
+                .engine
+                .authority
+                .intents()
+                .unwrap()
+                .iter()
+                .all(|intent| intent.state == crate::authority::intent_state::AUTHORITY_COMMITTED),
+            "the fsync failure must not leave a write intent"
+        );
+        assert!(!harness.engine.is_degraded());
+
+        // A retry succeeds and applies the update.
+        harness
+            .engine
+            .update_note(UpdateInput {
+                path: stored.path.clone(),
+                body: Some("new body".to_string()),
+                ..Default::default()
+            })
+            .unwrap();
+        let (_, body) = read_note(&harness.engine, &stored.path);
+        assert_eq!(body, "new body");
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn rename_dir_fsync_failure_removes_new_target_and_keeps_old_path() {
+        let harness = engine();
+        let stored = harness
+            .engine
+            .store_note(store_input("Demo", "body"))
+            .unwrap();
+        let old_absolute = harness.engine.data_dir().absolute(&stored.path);
+        crate::platform::fail_next_dir_fsync();
+
+        let error = harness
+            .engine
+            .rename_note(RenameInput {
+                path: stored.path.clone(),
+                title: Some("Renamed".to_string()),
+                project: None,
+            })
+            .unwrap_err();
+        assert_eq!(error.code, crate::error::ErrorCode::Io, "{}", error.message);
+        assert_eq!(
+            error.reason(),
+            Some(crate::platform::DIR_FSYNC_FAILED_REASON)
+        );
+        // The new path was rolled back; the old working-tree file and authority
+        // row are untouched.
+        let new_absolute = harness.engine.data_dir().absolute("notes/grain/Renamed.md");
+        assert!(!new_absolute.exists());
+        assert!(old_absolute.is_file());
+        assert!(harness
+            .engine
+            .authority
+            .file(&stored.path)
+            .unwrap()
+            .is_some());
+        // As above: only the initial store's index-repair intent may remain; the
+        // failed step ④ must not leave its own intent behind.
+        assert!(
+            harness
+                .engine
+                .authority
+                .intents()
+                .unwrap()
+                .iter()
+                .all(|intent| intent.state == crate::authority::intent_state::AUTHORITY_COMMITTED),
+            "the fsync failure must not leave a write intent"
+        );
+        assert!(!harness.engine.is_degraded());
+
+        let renamed = harness
+            .engine
+            .rename_note(RenameInput {
+                path: stored.path.clone(),
+                title: Some("Renamed".to_string()),
+                project: None,
+            })
+            .unwrap();
+        assert_eq!(renamed.path, "notes/grain/Renamed.md");
+        assert!(harness.engine.data_dir().absolute(&renamed.path).is_file());
+        assert!(!old_absolute.exists());
     }
 }

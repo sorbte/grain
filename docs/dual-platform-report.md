@@ -165,7 +165,7 @@ windows-gnu: PE32+ executable 5,290,425 B -> 运行 OK（WSL interop 调 Windows
 | 5 | 原子写 | temp+fsync+rename；目标被打开时可能失败（Rust 读句柄 share DELETE 可成功，但非全部进程） | 完全可行；rename 不被读句柄阻止 | 写侧有界重试 + 读侧 FILE_SHARE_DELETE；单写者 | ✅/📄 |
 | 6 | 目录持久化 | 无文档化目录 fsync；`GENERIC_WRITE` 目录 Flush 可返回成功但无 durability 保证 | rename 后父目录 fsync | Linux MUST fsync 父目录；Windows 明确掉电窗口 | ✅（本次） |
 | 7 | 单实例 | 独占文件锁（share mode 0）；读取 pid 需 `FileShare.ReadWrite` | flock | `daemon.lock` OS 独占锁为权威；命名 mutex 仅提示 | ✅（本次） |
-| 8 | 本机 IPC | AF_UNIX 可用；崩溃残 socket 需探测/清理；路径长度/ACL 限制 | AF_UNIX + `SO_PEERCRED` | 优先 AF_UNIX；`auto` 回退 127.0.0.1+Bearer；`socket` 模式失败可操作 | ✅（本次） |
+| 8 | 本机 IPC | P0 契约：无 AF_UNIX，固定 loopback TCP + `.grain/token` Bearer；`ipc.mode=auto` → `http`，`socket` 启动失败可操作 | AF_UNIX 0600 + `SO_PEERCRED`；`socket` 模式路径超长失败可操作 | Linux 用 AF_UNIX；Windows P0 用 loopback+Bearer，AF_UNIX 延后（残余：同用户进程可读 token，见 §6.1） | ✅（实现/测试对齐） |
 | 9 | 文件监听 | 递归监听可用；目录 rename 事件有新路径；无 inotify 上限 | notify 递归；inotify 上限；目录 rename 事件可能带旧路径 | notify 9 Recursive + 应用层过滤；`MaxFilesWatch`/ENOSPC 降级轮询；定期对账 | ✅/📄 |
 | 10 | 守护进程 | DETACHED_PROCESS/CREATE_NEW_PROCESS_GROUP；无 SIGTERM | setsid；SIGTERM；进程组 | 退出以 stdin EOF/信号组合；子进程用 Job Object/进程组 | ✅/📄 |
 | 11 | git 同步 | git 2.55；EOL 默认行为因安装而异 | git 2.34；日期格式不同 | `-c core.autocrlf=false -c core.eol=lf` + `.gitattributes`；RFC3339 解析；杀树 | ✅（本次 EOL 探针） |
@@ -212,7 +212,7 @@ windows-gnu: PE32+ executable 5,290,425 B -> 运行 OK（WSL interop 调 Windows
 2. 交叉构建矩阵 `windows-gnu`/`linux-gnu`/`linux-musl` + 三产物冒烟（本次已完成最小冒烟，需换成 Grain）。
 3. Windows ACL：默认 11 项收紧到 1 项、非 ASCII/长路径、`doctor --fix-acl`。
 4. Windows 原子写：目标被 Rust/Go/编辑器/杀软句柄打开时的重试；目录 fsync 降级；掉电窗口记录。
-5. Windows AF_UNIX IPC：残留 socket 探测/清理、路径长度、socket ACL、`auto` 回退；跨会话单实例。
+5. Windows 本机 IPC：P0 契约固定 loopback TCP + `.grain/token` Bearer（无 AF_UNIX），`ipc.mode=auto`→`http`、`socket` 启动失败可操作；Linux AF_UNIX 0600 + same-uid；两端各自补 CLI/IPC 读写测试。跨会话单实例仍用 daemon.lock 验证。
 6. Linux inotify 上限降级（人为压低 `max_user_watches`）与 `/mnt` 拒绝；目录 rename 映射。
 7. Windows↔Linux git 往返：EOL 保持 LF、时间格式解析、进程树超时、失败可操作。
 8. 钥匙串：Windows set/get/delete；WSL/headless 降级；`vault status` 如实报告；不落明文。
@@ -230,7 +230,7 @@ windows-gnu: PE32+ executable 5,290,425 B -> 运行 OK（WSL interop 调 Windows
 1. **打开句柄下 rename/替换冲突**：编辑器/杀软/Go 默认读者可能挡住；写侧必须有界重试 + 读侧 `FILE_SHARE_DELETE`；单写者降低概率。
 2. **默认 ACL 很松**：11 个访问项、Everyone 可读；必须原生 DACL 收紧并复核；服务/SYSTEM 场景要单独加 ACE。
 3. **目录 fsync 无保证**：`GENERIC_WRITE` 目录 Flush 可能“成功”但无 durability 语义；只能记录掉电窗口并靠恢复状态机。
-4. **AF_UNIX 残留 socket/路径限制**：崩溃后 bind 10048、dial 10061 判定；清理重试；`auto` 回退 HTTP。
+4. **本机 IPC 差异**：Windows P0 无 AF_UNIX，使用 loopback TCP + `.grain/token` Bearer；同用户本机进程可读 token（与 §8.1 威胁模型一致），AF_UNIX 延后到后续版本；`ipc.mode=socket` 在 Windows 必须启动失败并给出可操作原因，不得静默回退。
 5. **无 SIGTERM**：优雅关闭以 stdin EOF/HTTP 停止为准，不能依赖信号；MCP/代理/测试都要按此写。
 6. **长路径外部工具**：Rust 进程内可用，但 `icacls`/cmd 等需要 `\\?\`；`\\?\` 不做归一化，调用前要应用层归一化。
 7. **计时粒度 0.5–1.5 ms**：单次计时无意义；bench 必须批量采样并记录 OS/核数。
@@ -247,6 +247,16 @@ windows-gnu: PE32+ executable 5,290,425 B -> 运行 OK（WSL interop 调 Windows
 - **双系统可落地**：本次现场探针 + 历史 spike 证据未发现 Windows/Linux 之间的阻塞性差异；架构 v2.1 已把已知差异写进契约（数据目录、路径冲突、ACL、锁、IPC、监听、EOL、钥匙串、目录 fsync）。
 - **不能承诺**：Windows 掉电下目录项/最后事务零丢失；WSL 无钥匙串仍能持久免解锁；`/mnt/*` 可用；无 SIGTERM 的优雅信号关闭；Windows 单次计时精度。以上均已在架构/可行性报告中列为残余风险。
 - **放行建议**：§5.3 的 #1/#2 已在 preflight 批次完成，其余双平台专项验证在 P0 内补（见 `docs/preflight-report.md` §6.2）；性能数字以两平台同条件 bench 为准。
+
+### 6.4 P0 closeout 复测结论（2026-12-05，`p0-closeout`）
+
+- **daemon 50k 稳态 RSS**：Windows 真实进程 39.31 MB；Linux/WSL2 ext4 58.25 MB（`M_ARENA_MAX=1` + spawn env；默认 arena 下 84–86 MB）。两者均 ≤80 MB ✅。根因与修复见 `openspec/changes/p0-closeout/design.md` D2 与 `preflight/results/p0-closeout/prevalidation/rss-feasibility.json`。
+- **startup→`/health.ready`**：Windows daemon 启动中位 1528.6 ms（3 轮 605.6/1528.6/1591.7）、Linux 内部启动中位 522 ms（5 轮 490–1404），均超 §9.1 300 ms 目标，保留 ❌；测量含 PowerShell/进程创建等外部因素时以原始 JSON 为准，未放宽目标。
+- **CLI 热态**：Windows 33.11 ms、Linux 4.79 ms（20 次端到端命令中位），均 ≤50 ms ✅；该口径含 CLI 进程启动，不可与查询 p50/p95 混用。
+- **真实 daemon MCP**：产品 daemon `/mcp` 18/18 断言通过（stateless、强制头、旧版本拒绝、无 session、401、tools list/call、GET/DELETE 405）；token 值未落证据。
+- **8 MiB 合法正文内存放大**：Linux 实测写入后 VmRSS 单 token 8 MiB ≈142 MB；多 token 1/2/4/8 MiB ≈185/321/618/1044 MB（`preflight/results/p0-closeout/rss/body-memory-linux.json`）。8 MiB 契约未改，该现象**不并入** idle 稳态预算；作为残余风险记录，后续优化。
+- **环境阻塞（未验证，不伪造）**：原生 Linux x64（非 WSL2）与 Windows 第二交互会话/RDP 单实例在本机不可得，分别见 `preflight/results/p0-closeout/ci/native-linux.json` 与 `ci/windows-cross-session.json`。
+- **双平台门禁**：Windows 本地矩阵 10/10 pass；Linux/WSL2 ext4 在 `/root`（非 `/mnt`）复跑 fmt/clippy/test/e2e/gnu+musl build 全绿；证据 `preflight/results/p0-closeout/ci/`。
 
 ---
 

@@ -291,8 +291,13 @@ pub enum DiskSub {
 
 #[derive(Debug, Clone, Args)]
 pub struct BenchCmd {
+    /// 生成确定性语料的文档数（`--corpus` 只读模式忽略此项）。
     #[arg(long, default_value_t = 2000)]
     pub docs: usize,
+    /// 只读的真实语料目录（数据目录 `<dir>/notes/**/*.md` 或普通 Markdown 目录）：
+    /// 不复制/不修改语料、不记录正文与绝对路径；缺失/不可读/非目录在测量前返回 E_INVALID。
+    #[arg(long, value_name = "DIR")]
+    pub corpus: Option<PathBuf>,
     #[arg(long)]
     pub out: Option<PathBuf>,
     #[arg(long)]
@@ -340,6 +345,7 @@ impl Entry {
                 seed: 0x6772_6169_6e00_0001,
                 out: bench.out.clone(),
                 baseline: bench.baseline.clone(),
+                corpus: bench.corpus.clone(),
                 tolerance: bench.tolerance,
             }),
             _ => None,
@@ -451,6 +457,30 @@ mod tests {
         assert!(
             help.contains("--tolerance"),
             "bench --help 应列出 --tolerance：{help}"
+        );
+    }
+
+    #[test]
+    fn bench_corpus_option_is_forwarded_and_documented() {
+        // §7.1: `grain bench --corpus <dir>` is a registered CLI contract and is
+        // forwarded verbatim; the core validates the path (E_INVALID) so this
+        // layer must not pre-open or copy the corpus.
+        let entry = parse_entry_from(["grain", "bench", "--corpus", "C:/tmp/corpus"])
+            .expect("parse bench --corpus");
+        assert_eq!(entry.mode, Mode::Bench);
+        let options = entry.bench_options().expect("bench options");
+        assert_eq!(options.corpus, Some(PathBuf::from("C:/tmp/corpus")));
+
+        let help = parse_entry_from(["grain", "bench", "--help"])
+            .expect_err("--help is surfaced as a clap DisplayHelp error")
+            .to_string();
+        assert!(
+            help.contains("--corpus"),
+            "bench --help 应列出 --corpus：{help}"
+        );
+        assert!(
+            help.contains("E_INVALID") && help.contains("只读"),
+            "bench --help 应说明只读与 E_INVALID 语义：{help}"
         );
     }
 }

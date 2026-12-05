@@ -1,0 +1,53 @@
+{
+  "v": 1,
+  "kind": "native-linux-verify",
+  "task": "p0-closeout task 5.3 - native Linux x64 (non-WSL2) verification entry",
+  "status": "blocked",
+  "statusSemantics": "pass = native Linux x64 on ext4 with the task 5.2 gate set passing (or validated from an already-run matrix); blocked = environment is not a native Linux/ext4 host (WSL2 does NOT count), no pass is claimed; failed = gates ran and failed; ready = --check-only environment probe only.",
+  "generatedAt": "2026-12-05T06:47:12Z",
+  "repoRoot": "/mnt/e/M/Rust/grain",
+  "gitHead": "105b154af3483f1a0936d2cf5516d93aa4756c78",
+  "gitDirtyFiles": 32,
+  "environment": {
+    "kernel": "Linux 5.15.167.4-microsoft-standard-WSL2 x86_64",
+    "isWsl2": true,
+    "isNativeLinux": false,
+    "fsType": "v9fs",
+    "cpuModel": "11th Gen Intel(R) Core(TM) i7-11700 @ 2.50GHz",
+    "logicalCpus": "4",
+    "memTotalMb": "7946",
+    "muslTargetInstalled": true,
+    "environmentBlocked": true,
+    "environmentBlockReason": "WSL2 kernel detected (Linux 5.15.167.4-microsoft-standard-WSL2 x86_64): task 5.3 requires native Linux x64 (e.g. GitHub Actions ubuntu-22.04 or a user-provided host), WSL2 is not native Linux"
+  },
+  "toolchain": {
+    "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+    "cargo": "cargo 1.100.1 (3acc79c0c 2026-11-05)"
+  },
+  "verification": {
+    "mode": "auto",
+    "matrixRan": "no",
+    "matrixEvidence": "preflight/results/p0-closeout/ci/linux.json",
+    "matrixStatus": "blocked",
+    "matrixSummary": {
+      "pass": false,
+      "total": 0,
+      "executed": 0,
+      "passed": 0,
+      "failed": 0,
+      "skipped": 0,
+      "exitCode": 2
+    },
+    "detail": "environment blocked; gates were not run on this host"
+  },
+  "reproCommands": [
+    "bash preflight/platform/native-linux-verify.sh",
+    "bash preflight/ci/run-local-matrix.sh",
+    "bash preflight/platform/native-linux-verify.sh --use-existing-matrix"
+  ],
+  "limitations": [
+    "WSL2 runs are explicitly not accepted as native Linux evidence; this script records blocked instead of a pass.",
+    "ext4 is required for the repository/data directories (inotify/AF_UNIX/SQLite semantics); /mnt/* drvfs and overlayfs are recorded as blocked.",
+    "If no native Linux host is available, the task remains unverified; the CI ubuntu-22.04 job (linux-gnu) is the intended way to produce this evidence."
+  ]
+}

@@ -4,7 +4,12 @@
 //! versioned JSON schema v1; schema fields are only ever added, never removed.
 //!
 //! Measurement conditions (stated in the report's `notes`/`rssMethod` fields):
-//! - deterministic synthetic corpus (LCG seeded by `seed`);
+//! - deterministic synthetic corpus (LCG seeded by `seed`), or the operator's
+//!   real Markdown corpus in read-only mode (`--corpus <dir>`, `§7.1`/§9.3): the
+//!   corpus files are read (never copied/modified) and parsed with the same
+//!   production frontmatter/index-doc path, and the report records only a
+//!   provenance label, document count and byte count — never note content or
+//!   absolute corpus paths;
 //! - the real `§5.6` design schema via `index::IndexManager` (11 fields);
 //! - query latency = main path only (`Count` + `TopDocs(limit=20)` + stored-field
 //!   reads; snippet/object reads excluded), 10 fixed queries x 5 samples;
@@ -12,7 +17,13 @@
 //!   exists (this process-local bench cannot measure IPC round trips);
 //! - object bytes are the raw bytes actually written into the temporary
 //!   content-addressed object directory (`storage.zstdObjects=false` default).
+//!   Real-corpus mode does not write objects (the corpus is never copied), so
+//!   `objectBytes` is `0` there.
+//!
+//! Missing/unreadable/non-directory `--corpus` paths are rejected with
+//! `E_INVALID` *before* any measurement work starts (`§7.1`).
 
+use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::Instant;
@@ -55,6 +66,12 @@ pub struct BenchOptions {
     pub seed: u64,
     pub out: Option<PathBuf>,
     pub baseline: Option<PathBuf>,
+    /// Operator-supplied real Markdown corpus (`--corpus <dir>`, `§7.1`).
+    ///
+    /// When set, `docs`/`seed` are ignored and the corpus is used read-only: no
+    /// file is created, modified or copied into the repository/data directory
+    /// and the report never records note content or absolute corpus paths.
+    pub corpus: Option<PathBuf>,
     /// Baseline comparison multiplier (`§9.3`, default 1.20). Must be finite
     /// and strictly greater than 1.0; invalid values yield `E_INVALID`.
     pub tolerance: f64,
@@ -69,9 +86,25 @@ impl Default for BenchOptions {
             seed: 0,
             out: None,
             baseline: None,
+            corpus: None,
             tolerance: DEFAULT_TOLERANCE,
         }
     }
+}
+
+/// Corpus provenance (`§7.1`/§9.3): synthetic vs operator-supplied real corpus.
+///
+/// Only aggregated metadata is recorded. In particular this never contains note
+/// content or an absolute corpus path — `conditions` is a fixed description of
+/// how the corpus was consumed, and `docs`/`bytes` are measured totals.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CorpusSource {
+    /// `synthetic` (deterministic LCG corpus) or `real` (operator `--corpus`).
+    pub kind: String,
+    pub docs: usize,
+    pub bytes: u64,
+    pub conditions: String,
 }
 
 /// Benchmark report, schema v1 (`§9.3`). Fields may only be added.
@@ -114,6 +147,25 @@ pub struct BenchReport {
     /// Measurement conditions / caveats of this run.
     #[serde(default)]
     pub notes: String,
+    /// Corpus provenance (`§7.1`): synthetic vs operator-supplied real corpus.
+    /// Only added field — older schema-v1 reports deserialize with `None`.
+    #[serde(default)]
+    pub corpus_source: Option<CorpusSource>,
+    /// Measured process boundary (`§9.3`): always `bench` for this report. The
+    /// daemon steady-state RSS / CLI hot / startup-ready / commit-p95 numbers
+    /// come from the independent daemon harness and MUST NOT be mixed with this
+    /// process-local report.
+    #[serde(default)]
+    pub process_boundary: String,
+    /// Raw query latency samples in milliseconds, in measurement order
+    /// (`QUERY_SAMPLES` rounds x fixed queries); traceability for `queryP50Ms`/
+    /// `queryP95Ms` (`§9.3` only-add field).
+    #[serde(default)]
+    pub samples: Vec<f64>,
+    /// Medians derived from `samples` (`§9.3` only-add field):
+    /// `{"queryP50Ms": .., "queryP95Ms": ..}`.
+    #[serde(default)]
+    pub medians: BTreeMap<String, f64>,
     #[serde(default)]
     pub regression: Vec<Regression>,
 }
@@ -136,6 +188,12 @@ pub struct Regression {
 /// replacing such values with 1.20 hid user mistakes (`§9.3`).
 pub fn run(options: BenchOptions) -> Result<BenchReport> {
     let tolerance = validate_tolerance(options.tolerance)?;
+    // `--corpus` validation happens before any measurement work (`§7.1`): a
+    // missing, unreadable or non-directory corpus is an actionable `E_INVALID`.
+    let corpus = match &options.corpus {
+        Some(root) => Some(plan_real_corpus(root)?),
+        None => None,
+    };
     let docs = if options.docs == 0 {
         DEFAULT_DOCS
     } else {
@@ -147,15 +205,164 @@ pub fn run(options: BenchOptions) -> Result<BenchReport> {
         options.seed
     };
     let temp = create_temp_dir()?;
-    let outcome = run_inner(&temp, docs, seed, &options, tolerance);
+    let outcome = run_inner(&temp, corpus.as_ref(), docs, seed, &options, tolerance);
     // Temporary data never outlives the benchmark (best effort on Windows where
     // mmap handles can delay deletion).
     let _ = fs::remove_dir_all(&temp);
     outcome
 }
 
+/// Real-corpus scan plan: the Markdown files to index plus their measured bytes.
+///
+/// Built and validated *before* any benchmark work starts; only relative paths
+/// are kept for diagnostics so the corpus' absolute location cannot leak into
+/// reports or error context (the report never records content/paths).
+struct CorpusPlan {
+    files: Vec<CorpusFile>,
+    bytes: u64,
+}
+
+struct CorpusFile {
+    /// Relative path used as the index document `path` (never absolute).
+    relative: String,
+    absolute: PathBuf,
+}
+
+/// Validate an operator-supplied `--corpus` directory and collect its Markdown
+/// files without reading note content.
+///
+/// Layout: a Grain data directory (`<dir>/notes/**/*.md`) is accepted as well as
+/// a plain directory tree of `.md` files. Files are only listed here; every file
+/// is opened once to prove readability before the measurement starts. Missing,
+/// unreadable, non-directory and empty corpora are `E_INVALID` (`§7.1`).
+fn plan_real_corpus(root: &Path) -> Result<CorpusPlan> {
+    let metadata = fs::metadata(root).map_err(|error| {
+        GrainError::invalid_field(
+            "corpus",
+            format!(
+                "语料目录不存在或不可读（bench --corpus 要求可读目录）：{}（{error}）",
+                root.display()
+            ),
+        )
+    })?;
+    if !metadata.is_dir() {
+        return Err(GrainError::invalid_field(
+            "corpus",
+            format!(
+                "语料路径不是目录（bench --corpus 要求目录）：{}",
+                root.display()
+            ),
+        ));
+    }
+
+    // A Grain data directory exposes its notes under `notes/`; scan only that
+    // subtree so `.grain/`, trash and secrets are never traversed.
+    let notes_dir = root.join("notes");
+    let (scan_root, path_prefix) = if notes_dir.is_dir() {
+        (notes_dir, "notes/")
+    } else {
+        (root.to_path_buf(), "")
+    };
+
+    let mut files = Vec::new();
+    let mut bytes = 0u64;
+    let mut stack = vec![scan_root.clone()];
+    while let Some(directory) = stack.pop() {
+        let entries = fs::read_dir(&directory).map_err(|error| {
+            GrainError::invalid_field(
+                "corpus",
+                format!(
+                    "语料目录不可读（测量前校验失败）：{}（{error}）",
+                    root.display()
+                ),
+            )
+        })?;
+        for entry in entries {
+            let entry = entry.map_err(|error| {
+                GrainError::invalid_field(
+                    "corpus",
+                    format!("读取语料目录项失败（测量前校验）：{error}"),
+                )
+            })?;
+            let file_type = entry.file_type().map_err(|error| {
+                GrainError::invalid_field(
+                    "corpus",
+                    format!("读取语料文件类型失败（测量前校验）：{error}"),
+                )
+            })?;
+            // Symlinks are not followed (`§8.6` path safety); hidden entries are
+            // skipped so data-dir internals are never traversed.
+            if file_type.is_symlink() {
+                continue;
+            }
+            let name = entry.file_name();
+            let name = name.to_string_lossy();
+            if name.starts_with('.') {
+                continue;
+            }
+            if file_type.is_dir() {
+                stack.push(entry.path());
+                continue;
+            }
+            if !file_type.is_file() || !name.to_ascii_lowercase().ends_with(".md") {
+                continue;
+            }
+            let absolute = entry.path();
+            let relative = absolute
+                .strip_prefix(&scan_root)
+                .map(|path| path.to_string_lossy().replace('\\', "/"))
+                .unwrap_or_else(|_| name.to_string());
+            let relative = format!("{path_prefix}{relative}");
+            let size = entry
+                .metadata()
+                .map_err(|error| {
+                    GrainError::invalid_field(
+                        "corpus",
+                        format!(
+                            "读取语料文件元数据失败（测量前校验，相对路径 {relative}）：{error}"
+                        ),
+                    )
+                })?
+                .len();
+            // Prove readability up front: an unreadable corpus must fail with
+            // `E_INVALID` before measurement, not mid-build.
+            if let Err(error) = fs::File::open(&absolute) {
+                return Err(GrainError::invalid_field(
+                    "corpus",
+                    format!("语料文件不可读（测量前校验，相对路径 {relative}）：{error}"),
+                ));
+            }
+            bytes = bytes.saturating_add(size);
+            files.push(CorpusFile { relative, absolute });
+        }
+    }
+    // Deterministic index build order (also makes repeated runs comparable).
+    files.sort_by(|left, right| left.relative.cmp(&right.relative));
+    if files.is_empty() {
+        return Err(GrainError::invalid_field(
+            "corpus",
+            format!(
+                "语料目录中没有 Markdown (.md) 文件（bench --corpus 要求至少一篇）：{}",
+                root.display()
+            ),
+        ));
+    }
+    Ok(CorpusPlan { files, bytes })
+}
+
+fn real_corpus_doc(file: &CorpusFile, settings: &Settings) -> Result<IndexDoc> {
+    let bytes = fs::read(&file.absolute).map_err(|error| {
+        GrainError::io_reason(
+            "bench_corpus",
+            format!("读取语料文件失败（相对路径 {}）：{error}", file.relative),
+        )
+    })?;
+    crate::search::index_doc_for(&file.relative, &bytes, settings)
+}
+
 fn run_inner(
     temp: &Path,
+    corpus: Option<&CorpusPlan>,
     docs: usize,
     seed: u64,
     options: &BenchOptions,
@@ -167,33 +374,64 @@ fn run_inner(
     data_dir.ensure_runtime()?;
     let settings = Settings::new();
 
-    // Deterministic corpus (`§9.3`: seeded synthetic data).
-    let (notes, corpus_bytes) = generate_corpus(docs, seed);
+    // Corpus source (`§9.3`): deterministic synthetic data, or the operator's
+    // real Markdown corpus in read-only mode.
+    let mut notes: Vec<BenchNote> = Vec::new();
+    let corpus_docs = match corpus {
+        Some(plan) => plan.files.len(),
+        None => docs,
+    };
+    let corpus_bytes = match corpus {
+        Some(plan) => plan.bytes,
+        None => {
+            let (generated, bytes) = generate_corpus(docs, seed);
+            notes = generated;
+            bytes
+        }
+    };
 
     // Write the same bytes to the content-addressed object store so
-    // `objectBytes` is a measured number, not an estimate.
-    let objects_root = data_dir.objects_dir();
-    fs::create_dir_all(&objects_root)?;
-    for note in &notes {
-        let bytes = note.render();
-        let sha256 = crate::objects::sha256_hex(bytes.as_bytes());
-        let directory = objects_root.join(&sha256[..2]);
-        fs::create_dir_all(&directory)?;
-        fs::write(directory.join(&sha256), bytes.as_bytes())?;
-    }
-    let object_bytes = dir_size(&objects_root);
+    // `objectBytes` is a measured number, not an estimate. Real-corpus mode
+    // never copies note content (§7.1), so no object is written there.
+    let object_bytes = if corpus.is_some() {
+        0
+    } else {
+        let objects_root = data_dir.objects_dir();
+        fs::create_dir_all(&objects_root)?;
+        for note in &notes {
+            let bytes = note.render();
+            let sha256 = crate::objects::sha256_hex(bytes.as_bytes());
+            let directory = objects_root.join(&sha256[..2]);
+            fs::create_dir_all(&directory)?;
+            fs::write(directory.join(&sha256), bytes.as_bytes())?;
+        }
+        dir_size(&objects_root)
+    };
 
     // Build the design-schema generation through the production index manager.
     let index = IndexManager::open(&data_dir, &settings)?;
     let built_with = BuiltWith::from_settings(&settings);
     let generation = index.current_generation().unwrap_or(0).saturating_add(1);
     let insert_started = Instant::now();
-    let info = index.build_generation_streaming(
-        generation,
-        built_with,
-        &settings,
-        notes.iter().map(|note| Ok(note.to_index_doc(&settings))),
-    )?;
+    let info = if let Some(plan) = corpus {
+        // Production parse/normalize path (`search::index_doc_for`); corpus
+        // files are only read.
+        index.build_generation_streaming(
+            generation,
+            built_with,
+            &settings,
+            plan.files
+                .iter()
+                .map(|file| real_corpus_doc(file, &settings)),
+        )?
+    } else {
+        index.build_generation_streaming(
+            generation,
+            built_with,
+            &settings,
+            notes.iter().map(|note| Ok(note.to_index_doc(&settings))),
+        )?
+    };
     let insert_ms = insert_started.elapsed().as_millis() as u64;
     let mut health = IndexHealth::empty(built_with);
     health.state = IndexHealthState::Ok;
@@ -203,8 +441,8 @@ fn run_inner(
     health.last_rebuild_result = Some("ok".to_string());
     health.last_rebuild_duration_ms = Some(info.duration_ms);
     index.activate_generation(&info, &health)?;
-    // The in-memory corpus is not part of steady-state RSS.
-    let corpus_note_count = notes.len();
+    // The synthetic in-memory corpus is not part of steady-state RSS. The real
+    // corpus was never held in memory (files are streamed one at a time).
     drop(notes);
 
     // Query latency: main path only, fixed query set, small fixed sample count.
@@ -225,6 +463,9 @@ fn run_inner(
             latencies.push(started.elapsed().as_secs_f64() * 1_000.0);
         }
     }
+    // Keep the raw sample order for traceability, then sort a copy for the
+    // percentiles (`§9.3` only-add `samples`/`medians` fields).
+    let query_samples = latencies.clone();
     latencies.sort_by(|left, right| left.partial_cmp(right).unwrap_or(std::cmp::Ordering::Equal));
     let query_p50_ms = percentile(&latencies, 50.0);
     let query_p95_ms = percentile(&latencies, 95.0);
@@ -249,14 +490,70 @@ fn run_inner(
     let rss_mb = (rss_kb as f64 / 1024.0 * 100.0).round() / 100.0;
     drop(index);
 
+    let (corpus_source, notes_text) = match corpus {
+        Some(_) => (
+            CorpusSource {
+                kind: "real".to_string(),
+                docs: corpus_docs,
+                bytes: corpus_bytes,
+                conditions: "operator-supplied real Markdown corpus, read-only: files are \
+                             parsed with the production frontmatter/index-doc path and never \
+                             copied or modified; no note content or absolute corpus path is \
+                             recorded; objectBytes=0 because the corpus is not copied into a \
+                             temporary object store"
+                    .to_string(),
+            },
+            "real operator corpus, read-only; design schema v1 (11 fields); \
+             queryP50/P95 = main path only (Count+TopDocs(limit=20)+stored reads, \
+             10 fixed queries x 5 samples, snippet/object reads excluded; a corpus that \
+             lacks a benchmark term simply returns no hits); cliHotP50Ms not measured \
+             in-process (reported as 0 until a daemon-based measurement exists); \
+             objectBytes=0 (real corpus is not copied into a temporary object store); \
+             indexBytes = Tantivy directory only; sidecarBytes = measured \
+             index/<gen>/meta.db bytes (notes_scan + meta); indexTotalBytes = \
+             Tantivy directory + meta.db; indexTotalRatio = indexTotalBytes/corpusBytes \
+             (all read from the generation directory this run built); \
+             Windows RSS is approximated via Get-Process WorkingSet64 because \
+             GetProcessMemoryInfo is not exposed by the enabled windows-sys features"
+                .to_string(),
+        ),
+        None => (
+            CorpusSource {
+                kind: "synthetic".to_string(),
+                docs: corpus_docs,
+                bytes: corpus_bytes,
+                conditions: "deterministic synthetic corpus (64-bit LCG seeded by `seed`); \
+                             no user data is read"
+                    .to_string(),
+            },
+            "synthetic deterministic corpus; design schema v1 (11 fields); \
+             queryP50/P95 = main path only (Count+TopDocs(limit=20)+stored reads, \
+             10 fixed queries x 5 samples, snippet/object reads excluded); \
+             cliHotP50Ms not measured in-process (reported as 0 until a daemon-based \
+             measurement exists); objectBytes = raw object files written to the \
+             temporary object store (storage.zstdObjects=false); \
+             indexBytes = Tantivy directory only; sidecarBytes = measured \
+             index/<gen>/meta.db bytes (notes_scan + meta); indexTotalBytes = \
+             Tantivy directory + meta.db; indexTotalRatio = indexTotalBytes/corpusBytes \
+             (all read from the generation directory this run built); \
+             Windows RSS is approximated via Get-Process WorkingSet64 because \
+             GetProcessMemoryInfo is not exposed by the enabled windows-sys features"
+                .to_string(),
+        ),
+    };
+    let mut medians = BTreeMap::new();
+    medians.insert("queryP50Ms".to_string(), round4(query_p50_ms));
+    medians.insert("queryP95Ms".to_string(), round4(query_p95_ms));
+
     let mut report = BenchReport {
         v: 1,
         os: std::env::consts::OS.to_string(),
         arch: std::env::consts::ARCH.to_string(),
         rust_version: rustc_version(),
         tantivy_version: TANTIVY_VERSION.to_string(),
-        docs: corpus_note_count,
-        seed,
+        docs: corpus_docs,
+        // Synthetic runs keep their seed; a real corpus has no seed.
+        seed: if corpus.is_some() { 0 } else { seed },
         corpus_bytes,
         index_bytes,
         sidecar_bytes,
@@ -273,19 +570,11 @@ fn run_inner(
         built_at: now_rfc3339(),
         segments,
         rss_method,
-        notes: "synthetic deterministic corpus; design schema v1 (11 fields); \
-                queryP50/P95 = main path only (Count+TopDocs(limit=20)+stored reads, \
-                10 fixed queries x 5 samples, snippet/object reads excluded); \
-                cliHotP50Ms not measured in-process (reported as 0 until a daemon-based \
-                measurement exists); objectBytes = raw object files written to the \
-                temporary object store (storage.zstdObjects=false); \
-                indexBytes = Tantivy directory only; sidecarBytes = measured \
-                index/<gen>/meta.db bytes (notes_scan + meta); indexTotalBytes = \
-                Tantivy directory + meta.db; indexTotalRatio = indexTotalBytes/corpusBytes \
-                (all read from the generation directory this run built); \
-                Windows RSS is approximated via Get-Process WorkingSet64 because \
-                GetProcessMemoryInfo is not exposed by the enabled windows-sys features"
-            .to_string(),
+        notes: notes_text,
+        corpus_source: Some(corpus_source),
+        process_boundary: "bench".to_string(),
+        samples: query_samples,
+        medians,
         regression: Vec::new(),
     };
 
@@ -992,6 +1281,10 @@ mod tests {
             segments: 1,
             rss_method: String::new(),
             notes: String::new(),
+            corpus_source: None,
+            process_boundary: String::new(),
+            samples: Vec::new(),
+            medians: BTreeMap::new(),
             regression: Vec::new(),
         };
         let mut current = baseline.clone();
@@ -1012,6 +1305,7 @@ mod tests {
             seed: DEFAULT_SEED,
             out: Some(out.clone()),
             baseline: None,
+            corpus: None,
             tolerance: DEFAULT_TOLERANCE,
         })
         .unwrap();
@@ -1027,6 +1321,26 @@ mod tests {
         assert!(!report.built_at.is_empty());
         assert!(report.regression.is_empty());
         assert_eq!(report.cli_hot_p50_ms, 0.0);
+        // §9.3 process boundary / provenance / raw samples (only-add fields).
+        assert_eq!(report.process_boundary, "bench");
+        let source = report.corpus_source.as_ref().expect("corpusSource present");
+        assert_eq!(source.kind, "synthetic");
+        assert_eq!(source.docs, 24);
+        assert_eq!(source.bytes, report.corpus_bytes);
+        assert!(!source.conditions.is_empty());
+        assert_eq!(
+            report.samples.len(),
+            QUERY_SAMPLES * SAMPLE_QUERIES.len(),
+            "raw query samples must be recorded"
+        );
+        assert_eq!(
+            report.medians.get("queryP50Ms").copied(),
+            Some(report.query_p50_ms)
+        );
+        assert_eq!(
+            report.medians.get("queryP95Ms").copied(),
+            Some(report.query_p95_ms)
+        );
         // §9.1 measurement split: Tantivy vs `notes_scan` sidecar, both measured
         // on disk from the generation directory the bench built.
         assert!(report.sidecar_bytes > 0, "meta.db must be measured");
@@ -1076,9 +1390,165 @@ mod tests {
             "segments",
             "rssMethod",
             "notes",
+            "corpusSource",
+            "processBoundary",
+            "samples",
+            "medians",
             "regression",
         ] {
             assert!(json.get(key).is_some(), "bench JSON 缺少字段 {key}");
+        }
+    }
+
+    // ---------------------------------------------------------------------------------------
+    // Real-corpus mode (`grain bench --corpus <dir>`, §7.1/§9.3)
+    // ---------------------------------------------------------------------------------------
+
+    fn write_corpus_note(root: &Path, relative: &str, body: &str) -> PathBuf {
+        let path = root.join(relative);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        let bytes = format!(
+            "---\ntitle: Corpus {relative}\nproject: corpus\ntags: [bench, corpus]\n\
+             type: note\ncreated: 2026-01-01\nupdated: 2026-01-02\nkeywords: [连接, 缓存]\n\
+             ---\n{body}\n"
+        );
+        fs::write(&path, bytes).unwrap();
+        path
+    }
+
+    fn file_fingerprint(path: &Path) -> (String, std::time::SystemTime) {
+        let bytes = fs::read(path).unwrap();
+        (
+            crate::objects::sha256_hex(&bytes),
+            fs::metadata(path).unwrap().modified().unwrap(),
+        )
+    }
+
+    #[test]
+    fn corpus_mode_is_read_only_and_reports_provenance() {
+        let temp = tempfile::tempdir().unwrap();
+        // Data-directory layout: only `<corpus>/notes/**/*.md` is measured; the
+        // data-dir internals (`.grain/`, secrets, trash) must never be scanned.
+        let corpus = temp.path().join("corpus");
+        let body = "正文标记 BENCH_BODY_SENTINEL_XYZ 不得出现在报告里";
+        let paths = [
+            write_corpus_note(&corpus, "notes/a/2026/01/one.md", body),
+            write_corpus_note(&corpus, "notes/b/2026/02/two.md", body),
+            write_corpus_note(&corpus, "notes/b/2026/02/three.md", body),
+        ];
+        fs::create_dir_all(corpus.join(".grain")).unwrap();
+        fs::write(corpus.join(".grain/settings.json"), "{}").unwrap();
+        write_corpus_note(&corpus, "secrets/skip.md", body);
+
+        let before: Vec<(String, std::time::SystemTime)> =
+            paths.iter().map(|path| file_fingerprint(path)).collect();
+        let expected_bytes: u64 = paths
+            .iter()
+            .map(|path| fs::metadata(path).unwrap().len())
+            .sum();
+
+        let out = temp.path().join("reports/corpus-bench.json");
+        let report = run(BenchOptions {
+            docs: 50_000, // ignored in corpus mode
+            seed: DEFAULT_SEED,
+            out: Some(out.clone()),
+            baseline: None,
+            corpus: Some(corpus.clone()),
+            tolerance: DEFAULT_TOLERANCE,
+        })
+        .expect("corpus bench must run");
+
+        // Read-only: the corpus files are byte-identical and have the same mtime.
+        for (path, fingerprint) in paths.iter().zip(before.iter()) {
+            assert_eq!(
+                file_fingerprint(path),
+                *fingerprint,
+                "corpus file must not be modified: {}",
+                path.display()
+            );
+        }
+
+        // Provenance: aggregate metadata only.
+        assert_eq!(report.docs, 3, "only notes/**/*.md are measured");
+        assert_eq!(report.corpus_bytes, expected_bytes);
+        assert_eq!(report.seed, 0, "real corpus has no synthetic seed");
+        assert_eq!(report.object_bytes, 0, "corpus is never copied to objects");
+        assert_eq!(report.process_boundary, "bench");
+        let source = report.corpus_source.as_ref().expect("corpusSource present");
+        assert_eq!(source.kind, "real");
+        assert_eq!(source.docs, 3);
+        assert_eq!(source.bytes, expected_bytes);
+        assert!(!source.conditions.is_empty());
+
+        // The report must not leak note content, relative/absolute file paths or
+        // the absolute corpus location.
+        let written = fs::read_to_string(&out).unwrap();
+        let absolute = corpus.to_string_lossy().replace('\\', "/");
+        for needle in [
+            "BENCH_BODY_SENTINEL_XYZ".to_string(),
+            absolute,
+            "secrets".to_string(),
+            "one.md".to_string(),
+        ] {
+            assert!(
+                !written.contains(&needle),
+                "bench report must not contain {needle:?}"
+            );
+        }
+        let written_report: BenchReport = serde_json::from_str(&written).unwrap();
+        assert_eq!(written_report.docs, 3);
+        assert_eq!(written_report.corpus_bytes, expected_bytes);
+    }
+
+    #[test]
+    fn corpus_mode_accepts_plain_markdown_directory() {
+        let temp = tempfile::tempdir().unwrap();
+        let corpus = temp.path().join("plain");
+        fs::create_dir_all(corpus.join("nested")).unwrap();
+        fs::write(corpus.join("a.md"), "# note\ntext 连接 缓存\n").unwrap();
+        fs::write(corpus.join("nested/b.md"), "---\ntitle: b\n---\nbody\n").unwrap();
+        fs::write(corpus.join("skip.txt"), "not markdown\n").unwrap();
+        fs::create_dir_all(corpus.join(".hidden")).unwrap();
+        fs::write(corpus.join(".hidden/c.md"), "hidden\n").unwrap();
+
+        let report = run(BenchOptions {
+            corpus: Some(corpus),
+            ..Default::default()
+        })
+        .expect("plain Markdown tree must be accepted");
+        assert_eq!(report.docs, 2);
+        assert_eq!(report.corpus_source.as_ref().unwrap().kind, "real");
+    }
+
+    #[test]
+    fn corpus_invalid_paths_fail_with_e_invalid_before_measurement() {
+        let temp = tempfile::tempdir().unwrap();
+        let missing = temp.path().join("does-not-exist");
+        let file = temp.path().join("not-a-dir.md");
+        fs::write(&file, "x").unwrap();
+        let empty = temp.path().join("empty");
+        fs::create_dir_all(&empty).unwrap();
+
+        for (case, path) in [
+            ("missing", missing),
+            ("non-directory", file),
+            ("no markdown", empty),
+        ] {
+            let error = run(BenchOptions {
+                corpus: Some(path),
+                ..Default::default()
+            })
+            .expect_err(&format!("corpus case {case} must be E_INVALID"));
+            assert_eq!(
+                error.code,
+                crate::error::ErrorCode::Invalid,
+                "{case} 应返回 E_INVALID：{error}"
+            );
+            assert_eq!(
+                error.context().and_then(|context| context.field.as_deref()),
+                Some("corpus"),
+                "{case} 错误的 context.field 应为 corpus：{error}"
+            );
         }
     }
 }

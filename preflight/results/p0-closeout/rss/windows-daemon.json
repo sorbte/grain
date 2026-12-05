@@ -1,0 +1,1531 @@
+{
+  "v": 1,
+  "schema": "grain-p0-closeout-daemon-measurement-v1",
+  "kind": "daemon-50k",
+  "platform": "windows",
+  "status": "pass",
+  "statusSemantics": "pass = all requested rounds completed on a real daemon with clean shutdown/cleanup and all CLI/MCP calls successful; §9.1 budget pass/fail is reported per metric in budgetComparison (a budget miss does not rewrite the raw measurement as passing).",
+  "processBoundary": {
+    "kind": "daemon",
+    "description": "Real grain daemon start --foreground process(es) measured by this harness; grain bench rssMb is NOT used or compared here.",
+    "daemonPids": [
+      66400,
+      66276,
+      17568
+    ]
+  },
+  "corpusSource": {
+    "kind": "synthetic",
+    "docs": 50000,
+    "bytes": 30610257,
+    "generator": "preflight/p0-bench/gen-50k.ps1 -> preflight/p0-bench/gen-50k.py (deterministic, seed 20261205)",
+    "shape": "notes/<project>/<year>/<month>/note-NNNNN.md, ~600 B, CJK+ASCII frontmatter+body",
+    "note": "Synthetic, not a real user corpus. Real-corpus measurement (task 2.5) is unverified until an operator provides a --corpus path."
+  },
+  "measurementMethod": {
+    "startupReady": "stopwatch: foreground grain.exe process start -> first GET /health ready=true (polls every ~5 ms with HttpClient); indexReady time also recorded",
+    "steadyRss": "ready + 2 s settle, then 3 Get-Process samples 1 s apart; median (Windows WorkingSet64/PrivateMemorySize64/PeakWorkingSet64 approximation, same documented caveat as bench rssMethod)",
+    "cliHotMedian": "20 x grain notes search <q> --limit 20 --json end-to-end wall (Process.Start -> exit), 10 fixed queries x 2 passes; median",
+    "commitP95": "20 x MCP POST /mcp \tools/call kb_store round-trip wall on the real daemon + immediate kb_search read-your-writes check; proxy for index commit p95 (no internal commit timing endpoint exists)",
+    "rounds": "3 foreground daemon rounds; each metric reported per round and as a round-median; raw samples are kept in the rounds array",
+    "note": "All numbers are measured on this host; nothing here is copied from bench or estimated."
+  },
+  "environment": {
+    "os": "Microsoft Windows NT 10.0.26100.0",
+    "cpu": "11th Gen Intel(R) Core(TM) i7-11700 @ 2.50GHz",
+    "logicalCpus": 16,
+    "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+    "profile": "release",
+    "binary": "E:\\M\\Rust\\grain\\target\\release\\grain.exe",
+    "binaryBytes": 17641472,
+    "binaryTimestamp": "2026-12-05T18:44:29.8150955+08:00",
+    "binarySha256": "51e57f7097107b93521ec77dd677716f5b47de0fcc9e89a30d7f84999bd179b2",
+    "dataDir": "E:\\M\\Rust\\grain\\.buildtmp\\rss-closeout-windows",
+    "hostConcurrencyNote": "Other P0 closeout agents may build/test on the same Windows host while this harness runs; per-process RSS is unaffected, absolute CLI/commit latencies can be slightly noisier than on an idle host. This is recorded, not hidden."
+  },
+  "settings": {
+    "path": "E:\\M\\Rust\\grain\\.buildtmp\\rss-closeout-windows\\.grain\\settings.json",
+    "daemonPort": "one idle ephemeral port per round (fresh TcpListener on 127.0.0.1)",
+    "daemonStartTimeoutSeconds": 300,
+    "portNote": "47821 is held by wslrelay.exe on this host; the daemon therefore uses a temporary settings file with an idle port."
+  },
+  "preparation": {
+    "performed": true,
+    "steps": [
+      {
+        "name": "generate 50k synthetic corpus",
+        "ok": true,
+        "notes": 50000,
+        "log": "preflight/results/p0-closeout/rss/logs/gen-50k-windows.log"
+      },
+      {
+        "name": "daemon start (adoption/reconcile phase)",
+        "exitCode": 0,
+        "wallMs": 1808.74,
+        "ok": true
+      },
+      {
+        "name": "startup reconcile observed (index status)",
+        "ok": true,
+        "rowCount": 0,
+        "unindexedCount": 50000,
+        "indexReady": true
+      },
+      {
+        "name": "index rebuild --accept-external (prepare)",
+        "ok": true,
+        "wallMs": 540270,
+        "log": "preflight/results/p0-closeout/rss/logs/rebuild-accept-external-windows.log",
+        "logTail": "notes/bench/2025/02/note-39913.md\n  notes/bench/2025/02/note-40333.md\n  notes/bench/2025/02/note-40369.md\n  notes/bench/2025/02/note-40549.md\n  notes/bench/2025/02/note-40573.md\n  notes/bench/2025/02/note-40585.md\n  notes/bench/2025/02/note-40645.md\n  notes/bench/2025/02/note-41017.md\n  notes/bench/2025/02/note-41029.md\n  notes/bench/2025/02/note-41053.md\n  notes/bench/2025/02/note-41065.md\n  notes/bench/2025/02/note-41101.md\n  notes/bench/2025/02/note-41125.md\n  notes/bench/2025/02/note-41677.md\n  notes/bench/2025/02/note-41737.md\n  notes/bench/2025/02/note-41917.md\n  notes/bench/2025/02/note-42649.md\n  notes/bench/2025/02/note-43009.md\n  notes/bench/2025/02/note-43273.md\n  notes/bench/2025/02/note-43753.md\n  notes/bench/2025/02/note-43813.md\n  notes/bench/2025/02/note-43897.md\n  notes/bench/2025/02/note-43993.md\n  notes/bench/2025/02/note-44377.md\n  notes/bench/2025/02/note-44425.md\n  notes/bench/2025/02/note-44461.md\n  notes/bench/2025/02/note-44473.md\n  notes/bench/2025/02/note-44521.md\n  notes/bench/2025/02/note-44557.md\n  notes/bench/2025/02/note-44653.md\n  notes/bench/2025/02/note-44665.md\n  notes/bench/2025/02/note-45133.md\n  notes/bench/2025/02/note-45253.md\n  notes/bench/2025/02/note-45829.md\n  notes/bench/2025/02/note-45841.md\n  notes/bench/2025/02/note-45949.md\n  notes/bench/2025/02/note-45985.md\n  notes/bench/2025/02/note-46585.md\n  notes/bench/2025/02/note-47065.md\n  notes/bench/2025/02/note-47077.md\n  notes/bench/2025/02/note-47161.md\n  notes/bench/2025/02/note-47233.md\n  notes/bench/2025/02/note-47281.md\n  notes/bench/2025/02/note-47293.md\n  notes/bench/2025/02/note-47305.md\n  notes/bench/2025/02/note-47365.md\n  notes/bench/2025/02/note-47785.md\n  notes/bench/2025/02/note-47821.md\n  notes/bench/2025/02/note-48493.md\n  notes/bench/2025/02/note-48577.md\n  notes/bench/2025/02/note-48601.md\n  notes/bench/2025/02/note-48625.md\n  notes/bench/2025/02/note-48649.md\n  notes/bench/2025/02/note-48661.md\n\n正在重建索引（不阻塞读；未确认的外部修改会返回 E_CONFLICT，需要 --accept-external）…"
+      },
+      {
+        "name": "daemon stop after prepare",
+        "ok": true,
+        "forced": false,
+        "wallMs": 4117.61
+      }
+    ]
+  },
+  "indexBeforeRounds": {
+    "initialized": true,
+    "schemaVersion": 1,
+    "rowCount": 50000,
+    "secretCount": 0,
+    "indexReady": true,
+    "state": "ok",
+    "pendingCount": 0,
+    "unindexedCount": 0,
+    "driftCount": 0,
+    "trashCount": 0,
+    "lastRebuildAt": "2026-12-05T10:57:37.036Z",
+    "lastRebuildResult": "ok",
+    "suggestedAction": "none",
+    "segments": 1
+  },
+  "rounds": [
+    {
+      "round": 1,
+      "port": 64289,
+      "daemonPid": 66400,
+      "daemon": {
+        "record": {
+          "pid": 66400,
+          "host": "127.0.0.1",
+          "port": 64289,
+          "protocolVersion": "2026-07-28",
+          "state": "ready",
+          "ipcMode": "http",
+          "startedAt": "2026-12-05T10:57:45.119Z"
+        },
+        "healthAtReady": {
+          "version": "0.1.0",
+          "protocolVersion": "2026-07-28",
+          "ready": true,
+          "indexReady": true,
+          "state": "ready",
+          "host": "ROOT"
+        },
+        "processPath": null
+      },
+      "startup": {
+        "method": "harness stopwatch from foreground process start to the first /health.ready=true (includes OS process creation; no daemon-internal timestamp is instrumented)",
+        "readyMs": 605.57,
+        "indexReadyMs": 605.57
+      },
+      "steadyRss": {
+        "phase": "round1/steady",
+        "rule": "ready + 2 s settle, then 3 samples 1 s apart; median reported (§9.1)",
+        "samples": [
+          {
+            "phase": "round1/steady/sample1",
+            "at": "2026-12-05T18:57:47.2821503+08:00",
+            "workingSetBytes": 41541632,
+            "workingSetMb": 39.62,
+            "privateBytes": 36524032,
+            "privateMb": 34.83,
+            "peakWorkingSetBytes": 72609792,
+            "peakWorkingSetMb": 69.25,
+            "threadCount": 18
+          },
+          {
+            "phase": "round1/steady/sample2",
+            "at": "2026-12-05T18:57:48.3143008+08:00",
+            "workingSetBytes": 41553920,
+            "workingSetMb": 39.63,
+            "privateBytes": 36528128,
+            "privateMb": 34.84,
+            "peakWorkingSetBytes": 72609792,
+            "peakWorkingSetMb": 69.25,
+            "threadCount": 18
+          },
+          {
+            "phase": "round1/steady/sample3",
+            "at": "2026-12-05T18:57:49.3302447+08:00",
+            "workingSetBytes": 41570304,
+            "workingSetMb": 39.64,
+            "privateBytes": 36540416,
+            "privateMb": 34.85,
+            "peakWorkingSetBytes": 72609792,
+            "peakWorkingSetMb": 69.25,
+            "threadCount": 18
+          }
+        ],
+        "workingSetMedianMb": 39.63,
+        "workingSetMaxMb": 39.64,
+        "privateMedianMb": 34.84,
+        "privateMaxMb": 34.85
+      },
+      "cliHot": {
+        "method": "end-to-end CLI command wall time: process start -> exit, includes process spawn + IPC + search (this is the §9.1 CLI hot median basis)",
+        "command": "grain --data-dir <tmp> notes search <q> --limit 20 --json",
+        "count": 20,
+        "allExitZero": true,
+        "samples": [
+          {
+            "pass": 1,
+            "query": "连接",
+            "exitCode": 0,
+            "totalHits": 27892,
+            "wallMs": 34.51
+          },
+          {
+            "pass": 1,
+            "query": "数据库连接",
+            "exitCode": 0,
+            "totalHits": 10000,
+            "wallMs": 38.85
+          },
+          {
+            "pass": 1,
+            "query": "缓存穿透",
+            "exitCode": 0,
+            "totalHits": 34696,
+            "wallMs": 59.15
+          },
+          {
+            "pass": 1,
+            "query": "链路追踪",
+            "exitCode": 0,
+            "totalHits": 18277,
+            "wallMs": 35.28
+          },
+          {
+            "pass": 1,
+            "query": "throughput",
+            "exitCode": 0,
+            "totalHits": 35188,
+            "wallMs": 39.18
+          },
+          {
+            "pass": 1,
+            "query": "GetNamedSecurityInfo",
+            "exitCode": 0,
+            "totalHits": 7264,
+            "wallMs": 35.31
+          },
+          {
+            "pass": 1,
+            "query": "kb_store",
+            "exitCode": 0,
+            "totalHits": 7210,
+            "wallMs": 33.52
+          },
+          {
+            "pass": 1,
+            "query": "v1.2.3",
+            "exitCode": 0,
+            "totalHits": 7111,
+            "wallMs": 34.59
+          },
+          {
+            "pass": 1,
+            "query": "GORM连接池",
+            "exitCode": 0,
+            "totalHits": 7229,
+            "wallMs": 35.96
+          },
+          {
+            "pass": 1,
+            "query": "HTTP/2",
+            "exitCode": 0,
+            "totalHits": 7109,
+            "wallMs": 33.69
+          },
+          {
+            "pass": 2,
+            "query": "连接",
+            "exitCode": 0,
+            "totalHits": 27892,
+            "wallMs": 31.49
+          },
+          {
+            "pass": 2,
+            "query": "数据库连接",
+            "exitCode": 0,
+            "totalHits": 10000,
+            "wallMs": 36.99
+          },
+          {
+            "pass": 2,
+            "query": "缓存穿透",
+            "exitCode": 0,
+            "totalHits": 34696,
+            "wallMs": 36.8
+          },
+          {
+            "pass": 2,
+            "query": "链路追踪",
+            "exitCode": 0,
+            "totalHits": 18277,
+            "wallMs": 33.36
+          },
+          {
+            "pass": 2,
+            "query": "throughput",
+            "exitCode": 0,
+            "totalHits": 35188,
+            "wallMs": 32.8
+          },
+          {
+            "pass": 2,
+            "query": "GetNamedSecurityInfo",
+            "exitCode": 0,
+            "totalHits": 7264,
+            "wallMs": 32.26
+          },
+          {
+            "pass": 2,
+            "query": "kb_store",
+            "exitCode": 0,
+            "totalHits": 7210,
+            "wallMs": 30.83
+          },
+          {
+            "pass": 2,
+            "query": "v1.2.3",
+            "exitCode": 0,
+            "totalHits": 7111,
+            "wallMs": 32.12
+          },
+          {
+            "pass": 2,
+            "query": "GORM连接池",
+            "exitCode": 0,
+            "totalHits": 7229,
+            "wallMs": 31.96
+          },
+          {
+            "pass": 2,
+            "query": "HTTP/2",
+            "exitCode": 0,
+            "totalHits": 7109,
+            "wallMs": 32.39
+          }
+        ],
+        "wallMinMs": 30.83,
+        "wallP50Ms": 34.1,
+        "wallP95Ms": 39.18,
+        "wallMaxMs": 59.15
+      },
+      "commitP95Proxy": {
+        "kind": "proxy",
+        "definition": "MCP tools/call kb_store round-trip wall time on the real daemon (request -> committed+reloaded response). Each write commits synchronously (see readYourWrites). Tantivy commit-only duration is not separately instrumented; this is a documented proxy, not an internal metric and not a §9.1 budget row.",
+        "count": 20,
+        "storeOkCount": 20,
+        "writeReadiness": {
+          "attempts": 3,
+          "waitMs": 647,
+          "note": "The daemon rejects writes with E_BUSY while startup reconciliation holds the maintenance gate; a bounded warm-up write waits for the first accepted write and is excluded from the 20 timed commit samples."
+        },
+        "samples": [
+          {
+            "index": 1,
+            "status": 200,
+            "ok": true,
+            "path": "notes/closeout-probe/closeout daemon r1 w1 20261205185742.md",
+            "wallMs": 261.64
+          },
+          {
+            "index": 2,
+            "status": 200,
+            "ok": true,
+            "path": "notes/closeout-probe/closeout daemon r1 w2 20261205185742.md",
+            "wallMs": 241.51
+          },
+          {
+            "index": 3,
+            "status": 200,
+            "ok": true,
+            "path": "notes/closeout-probe/closeout daemon r1 w3 20261205185742.md",
+            "wallMs": 238.1
+          },
+          {
+            "index": 4,
+            "status": 200,
+            "ok": true,
+            "path": "notes/closeout-probe/closeout daemon r1 w4 20261205185742.md",
+            "wallMs": 227.83
+          },
+          {
+            "index": 5,
+            "status": 200,
+            "ok": true,
+            "path": "notes/closeout-probe/closeout daemon r1 w5 20261205185742.md",
+            "wallMs": 261.61
+          },
+          {
+            "index": 6,
+            "status": 200,
+            "ok": true,
+            "path": "notes/closeout-probe/closeout daemon r1 w6 20261205185742.md",
+            "wallMs": 253.73
+          },
+          {
+            "index": 7,
+            "status": 200,
+            "ok": true,
+            "path": "notes/closeout-probe/closeout daemon r1 w7 20261205185742.md",
+            "wallMs": 236.17
+          },
+          {
+            "index": 8,
+            "status": 200,
+            "ok": true,
+            "path": "notes/closeout-probe/closeout daemon r1 w8 20261205185742.md",
+            "wallMs": 168.6
+          },
+          {
+            "index": 9,
+            "status": 200,
+            "ok": true,
+            "path": "notes/closeout-probe/closeout daemon r1 w9 20261205185742.md",
+            "wallMs": 236.53
+          },
+          {
+            "index": 10,
+            "status": 200,
+            "ok": true,
+            "path": "notes/closeout-probe/closeout daemon r1 w10 20261205185742.md",
+            "wallMs": 248.19
+          },
+          {
+            "index": 11,
+            "status": 200,
+            "ok": true,
+            "path": "notes/closeout-probe/closeout daemon r1 w11 20261205185742.md",
+            "wallMs": 248.06
+          },
+          {
+            "index": 12,
+            "status": 200,
+            "ok": true,
+            "path": "notes/closeout-probe/closeout daemon r1 w12 20261205185742.md",
+            "wallMs": 233.94
+          },
+          {
+            "index": 13,
+            "status": 200,
+            "ok": true,
+            "path": "notes/closeout-probe/closeout daemon r1 w13 20261205185742.md",
+            "wallMs": 235.53
+          },
+          {
+            "index": 14,
+            "status": 200,
+            "ok": true,
+            "path": "notes/closeout-probe/closeout daemon r1 w14 20261205185742.md",
+            "wallMs": 233.25
+          },
+          {
+            "index": 15,
+            "status": 200,
+            "ok": true,
+            "path": "notes/closeout-probe/closeout daemon r1 w15 20261205185742.md",
+            "wallMs": 201.39
+          },
+          {
+            "index": 16,
+            "status": 200,
+            "ok": true,
+            "path": "notes/closeout-probe/closeout daemon r1 w16 20261205185742.md",
+            "wallMs": 229.58
+          },
+          {
+            "index": 17,
+            "status": 200,
+            "ok": true,
+            "path": "notes/closeout-probe/closeout daemon r1 w17 20261205185742.md",
+            "wallMs": 257.58
+          },
+          {
+            "index": 18,
+            "status": 200,
+            "ok": true,
+            "path": "notes/closeout-probe/closeout daemon r1 w18 20261205185742.md",
+            "wallMs": 263.77
+          },
+          {
+            "index": 19,
+            "status": 200,
+            "ok": true,
+            "path": "notes/closeout-probe/closeout daemon r1 w19 20261205185742.md",
+            "wallMs": 236.46
+          },
+          {
+            "index": 20,
+            "status": 200,
+            "ok": true,
+            "path": "notes/closeout-probe/closeout daemon r1 w20 20261205185742.md",
+            "wallMs": 247.62
+          }
+        ],
+        "wallMinMs": 168.6,
+        "wallP50Ms": 237.31,
+        "wallP95Ms": 261.64,
+        "wallMaxMs": 263.77,
+        "readYourWrites": {
+          "query": "clprobe20261205185742r1",
+          "httpStatus": 200,
+          "totalHits": 20,
+          "ok": true,
+          "responseWallMs": 5.48
+        }
+      },
+      "auxiliaryRssAfterCliAndWrites": {
+        "phase": "round1/after-cli-and-writes",
+        "rule": "ready + 2 s settle, then 3 samples 1 s apart; median reported (§9.1)",
+        "samples": [
+          {
+            "phase": "round1/after-cli-and-writes/sample1",
+            "at": "2026-12-05T18:57:57.5869199+08:00",
+            "workingSetBytes": 50683904,
+            "workingSetMb": 48.34,
+            "privateBytes": 39895040,
+            "privateMb": 38.05,
+            "peakWorkingSetBytes": 72609792,
+            "peakWorkingSetMb": 69.25,
+            "threadCount": 19
+          },
+          {
+            "phase": "round1/after-cli-and-writes/sample2",
+            "at": "2026-12-05T18:57:58.6050278+08:00",
+            "workingSetBytes": 51101696,
+            "workingSetMb": 48.73,
+            "privateBytes": 39731200,
+            "privateMb": 37.89,
+            "peakWorkingSetBytes": 72609792,
+            "peakWorkingSetMb": 69.25,
+            "threadCount": 19
+          },
+          {
+            "phase": "round1/after-cli-and-writes/sample3",
+            "at": "2026-12-05T18:57:59.6207682+08:00",
+            "workingSetBytes": 51101696,
+            "workingSetMb": 48.73,
+            "privateBytes": 39731200,
+            "privateMb": 37.89,
+            "peakWorkingSetBytes": 72609792,
+            "peakWorkingSetMb": 69.25,
+            "threadCount": 19
+          }
+        ],
+        "workingSetMedianMb": 48.73,
+        "workingSetMaxMb": 48.73,
+        "privateMedianMb": 37.89,
+        "privateMaxMb": 38.05
+      },
+      "stop": {
+        "exitCode": 0,
+        "wallMs": 6090.59,
+        "processExited": true,
+        "forced": false,
+        "daemonPid": 66400
+      }
+    },
+    {
+      "round": 2,
+      "port": 58697,
+      "daemonPid": 66276,
+      "daemon": {
+        "record": {
+          "pid": 66276,
+          "host": "127.0.0.1",
+          "port": 58697,
+          "protocolVersion": "2026-07-28",
+          "state": "ready",
+          "ipcMode": "http",
+          "startedAt": "2026-12-05T10:58:09.977Z"
+        },
+        "healthAtReady": {
+          "version": "0.1.0",
+          "protocolVersion": "2026-07-28",
+          "ready": true,
+          "indexReady": true,
+          "state": "ready",
+          "host": "ROOT"
+        },
+        "processPath": null
+      },
+      "startup": {
+        "method": "harness stopwatch from foreground process start to the first /health.ready=true (includes OS process creation; no daemon-internal timestamp is instrumented)",
+        "readyMs": 1528.6,
+        "indexReadyMs": 1528.6
+      },
+      "steadyRss": {
+        "phase": "round2/steady",
+        "rule": "ready + 2 s settle, then 3 samples 1 s apart; median reported (§9.1)",
+        "samples": [
+          {
+            "phase": "round2/steady/sample1",
+            "at": "2026-12-05T18:58:12.3487361+08:00",
+            "workingSetBytes": 41218048,
+            "workingSetMb": 39.31,
+            "privateBytes": 35999744,
+            "privateMb": 34.33,
+            "peakWorkingSetBytes": 73007104,
+            "peakWorkingSetMb": 69.62,
+            "threadCount": 18
+          },
+          {
+            "phase": "round2/steady/sample2",
+            "at": "2026-12-05T18:58:13.3656231+08:00",
+            "workingSetBytes": 41218048,
+            "workingSetMb": 39.31,
+            "privateBytes": 35999744,
+            "privateMb": 34.33,
+            "peakWorkingSetBytes": 73007104,
+            "peakWorkingSetMb": 69.62,
+            "threadCount": 18
+          },
+          {
+            "phase": "round2/steady/sample3",
+            "at": "2026-12-05T18:58:14.3831044+08:00",
+            "workingSetBytes": 41222144,
+            "workingSetMb": 39.31,
+            "privateBytes": 35999744,
+            "privateMb": 34.33,
+            "peakWorkingSetBytes": 73007104,
+            "peakWorkingSetMb": 69.62,
+            "threadCount": 18
+          }
+        ],
+        "workingSetMedianMb": 39.31,
+        "workingSetMaxMb": 39.31,
+        "privateMedianMb": 34.33,
+        "privateMaxMb": 34.33
+      },
+      "cliHot": {
+        "method": "end-to-end CLI command wall time: process start -> exit, includes process spawn + IPC + search (this is the §9.1 CLI hot median basis)",
+        "command": "grain --data-dir <tmp> notes search <q> --limit 20 --json",
+        "count": 20,
+        "allExitZero": true,
+        "samples": [
+          {
+            "pass": 1,
+            "query": "连接",
+            "exitCode": 0,
+            "totalHits": 27913,
+            "wallMs": 32.65
+          },
+          {
+            "pass": 1,
+            "query": "数据库连接",
+            "exitCode": 0,
+            "totalHits": 10000,
+            "wallMs": 37.99
+          },
+          {
+            "pass": 1,
+            "query": "缓存穿透",
+            "exitCode": 0,
+            "totalHits": 34696,
+            "wallMs": 37.56
+          },
+          {
+            "pass": 1,
+            "query": "链路追踪",
+            "exitCode": 0,
+            "totalHits": 18277,
+            "wallMs": 34.11
+          },
+          {
+            "pass": 1,
+            "query": "throughput",
+            "exitCode": 0,
+            "totalHits": 35188,
+            "wallMs": 32.43
+          },
+          {
+            "pass": 1,
+            "query": "GetNamedSecurityInfo",
+            "exitCode": 0,
+            "totalHits": 7264,
+            "wallMs": 34.01
+          },
+          {
+            "pass": 1,
+            "query": "kb_store",
+            "exitCode": 0,
+            "totalHits": 7210,
+            "wallMs": 32.77
+          },
+          {
+            "pass": 1,
+            "query": "v1.2.3",
+            "exitCode": 0,
+            "totalHits": 7111,
+            "wallMs": 33.0
+          },
+          {
+            "pass": 1,
+            "query": "GORM连接池",
+            "exitCode": 0,
+            "totalHits": 7229,
+            "wallMs": 32.77
+          },
+          {
+            "pass": 1,
+            "query": "HTTP/2",
+            "exitCode": 0,
+            "totalHits": 7109,
+            "wallMs": 33.15
+          },
+          {
+            "pass": 2,
+            "query": "连接",
+            "exitCode": 0,
+            "totalHits": 27913,
+            "wallMs": 31.37
+          },
+          {
+            "pass": 2,
+            "query": "数据库连接",
+            "exitCode": 0,
+            "totalHits": 10000,
+            "wallMs": 36.51
+          },
+          {
+            "pass": 2,
+            "query": "缓存穿透",
+            "exitCode": 0,
+            "totalHits": 34696,
+            "wallMs": 39.85
+          },
+          {
+            "pass": 2,
+            "query": "链路追踪",
+            "exitCode": 0,
+            "totalHits": 18277,
+            "wallMs": 33.44
+          },
+          {
+            "pass": 2,
+            "query": "throughput",
+            "exitCode": 0,
+            "totalHits": 35188,
+            "wallMs": 32.04
+          },
+          {
+            "pass": 2,
+            "query": "GetNamedSecurityInfo",
+            "exitCode": 0,
+            "totalHits": 7264,
+            "wallMs": 32.38
+          },
+          {
+            "pass": 2,
+            "query": "kb_store",
+            "exitCode": 0,
+            "totalHits": 7210,
+            "wallMs": 32.52
+          },
+          {
+            "pass": 2,
+            "query": "v1.2.3",
+            "exitCode": 0,
+            "totalHits": 7111,
+            "wallMs": 31.95
+          },
+          {
+            "pass": 2,
+            "query": "GORM连接池",
+            "exitCode": 0,
+            "totalHits": 7229,
+            "wallMs": 33.87
+          },
+          {
+            "pass": 2,
+            "query": "HTTP/2",
+            "exitCode": 0,
+            "totalHits": 7109,
+            "wallMs": 32.34
+          }
+        ],
+        "wallMinMs": 31.37,
+        "wallP50Ms": 32.89,
+        "wallP95Ms": 37.99,
+        "wallMaxMs": 39.85
+      },
+      "commitP95Proxy": {
+        "kind": "proxy",
+        "definition": "MCP tools/call kb_store round-trip wall time on the real daemon (request -> committed+reloaded response). Each write commits synchronously (see readYourWrites). Tantivy commit-only duration is not separately instrumented; this is a documented proxy, not an internal metric and not a §9.1 budget row.",
+        "count": 20,
+        "storeOkCount": 20,
+        "writeReadiness": {
+          "attempts": 3,
+          "waitMs": 556,
+          "note": "The daemon rejects writes with E_BUSY while startup reconciliation holds the maintenance gate; a bounded warm-up write waits for the first accepted write and is excluded from the 20 timed commit samples."
+        },
+        "samples": [
+          {
+            "index": 1,
+            "status": 200,
+            "ok": true,
+            "path": "notes/closeout-probe/closeout daemon r2 w1 20261205185742.md",
+            "wallMs": 166.2
+          },
+          {
+            "index": 2,
+            "status": 200,
+            "ok": true,
+            "path": "notes/closeout-probe/closeout daemon r2 w2 20261205185742.md",
+            "wallMs": 137.14
+          },
+          {
+            "index": 3,
+            "status": 200,
+            "ok": true,
+            "path": "notes/closeout-probe/closeout daemon r2 w3 20261205185742.md",
+            "wallMs": 144.35
+          },
+          {
+            "index": 4,
+            "status": 200,
+            "ok": true,
+            "path": "notes/closeout-probe/closeout daemon r2 w4 20261205185742.md",
+            "wallMs": 137.03
+          },
+          {
+            "index": 5,
+            "status": 200,
+            "ok": true,
+            "path": "notes/closeout-probe/closeout daemon r2 w5 20261205185742.md",
+            "wallMs": 135.49
+          },
+          {
+            "index": 6,
+            "status": 200,
+            "ok": true,
+            "path": "notes/closeout-probe/closeout daemon r2 w6 20261205185742.md",
+            "wallMs": 136.63
+          },
+          {
+            "index": 7,
+            "status": 200,
+            "ok": true,
+            "path": "notes/closeout-probe/closeout daemon r2 w7 20261205185742.md",
+            "wallMs": 124.58
+          },
+          {
+            "index": 8,
+            "status": 200,
+            "ok": true,
+            "path": "notes/closeout-probe/closeout daemon r2 w8 20261205185742.md",
+            "wallMs": 166.09
+          },
+          {
+            "index": 9,
+            "status": 200,
+            "ok": true,
+            "path": "notes/closeout-probe/closeout daemon r2 w9 20261205185742.md",
+            "wallMs": 161.61
+          },
+          {
+            "index": 10,
+            "status": 200,
+            "ok": true,
+            "path": "notes/closeout-probe/closeout daemon r2 w10 20261205185742.md",
+            "wallMs": 129.9
+          },
+          {
+            "index": 11,
+            "status": 200,
+            "ok": true,
+            "path": "notes/closeout-probe/closeout daemon r2 w11 20261205185742.md",
+            "wallMs": 130.03
+          },
+          {
+            "index": 12,
+            "status": 200,
+            "ok": true,
+            "path": "notes/closeout-probe/closeout daemon r2 w12 20261205185742.md",
+            "wallMs": 136.71
+          },
+          {
+            "index": 13,
+            "status": 200,
+            "ok": true,
+            "path": "notes/closeout-probe/closeout daemon r2 w13 20261205185742.md",
+            "wallMs": 130.76
+          },
+          {
+            "index": 14,
+            "status": 200,
+            "ok": true,
+            "path": "notes/closeout-probe/closeout daemon r2 w14 20261205185742.md",
+            "wallMs": 136.6
+          },
+          {
+            "index": 15,
+            "status": 200,
+            "ok": true,
+            "path": "notes/closeout-probe/closeout daemon r2 w15 20261205185742.md",
+            "wallMs": 159.49
+          },
+          {
+            "index": 16,
+            "status": 200,
+            "ok": true,
+            "path": "notes/closeout-probe/closeout daemon r2 w16 20261205185742.md",
+            "wallMs": 146.28
+          },
+          {
+            "index": 17,
+            "status": 200,
+            "ok": true,
+            "path": "notes/closeout-probe/closeout daemon r2 w17 20261205185742.md",
+            "wallMs": 135.15
+          },
+          {
+            "index": 18,
+            "status": 200,
+            "ok": true,
+            "path": "notes/closeout-probe/closeout daemon r2 w18 20261205185742.md",
+            "wallMs": 131.24
+          },
+          {
+            "index": 19,
+            "status": 200,
+            "ok": true,
+            "path": "notes/closeout-probe/closeout daemon r2 w19 20261205185742.md",
+            "wallMs": 118.55
+          },
+          {
+            "index": 20,
+            "status": 200,
+            "ok": true,
+            "path": "notes/closeout-probe/closeout daemon r2 w20 20261205185742.md",
+            "wallMs": 138.3
+          }
+        ],
+        "wallMinMs": 118.55,
+        "wallP50Ms": 136.67,
+        "wallP95Ms": 166.09,
+        "wallMaxMs": 166.2,
+        "readYourWrites": {
+          "query": "clprobe20261205185742r2",
+          "httpStatus": 200,
+          "totalHits": 20,
+          "ok": true,
+          "responseWallMs": 5.78
+        }
+      },
+      "auxiliaryRssAfterCliAndWrites": {
+        "phase": "round2/after-cli-and-writes",
+        "rule": "ready + 2 s settle, then 3 samples 1 s apart; median reported (§9.1)",
+        "samples": [
+          {
+            "phase": "round2/after-cli-and-writes/sample1",
+            "at": "2026-12-05T18:58:20.4885812+08:00",
+            "workingSetBytes": 49983488,
+            "workingSetMb": 47.67,
+            "privateBytes": 39481344,
+            "privateMb": 37.65,
+            "peakWorkingSetBytes": 73007104,
+            "peakWorkingSetMb": 69.62,
+            "threadCount": 19
+          },
+          {
+            "phase": "round2/after-cli-and-writes/sample2",
+            "at": "2026-12-05T18:58:21.5067503+08:00",
+            "workingSetBytes": 29323264,
+            "workingSetMb": 27.96,
+            "privateBytes": 17080320,
+            "privateMb": 16.29,
+            "peakWorkingSetBytes": 73007104,
+            "peakWorkingSetMb": 69.62,
+            "threadCount": 19
+          },
+          {
+            "phase": "round2/after-cli-and-writes/sample3",
+            "at": "2026-12-05T18:58:22.5193932+08:00",
+            "workingSetBytes": 29302784,
+            "workingSetMb": 27.95,
+            "privateBytes": 15142912,
+            "privateMb": 14.44,
+            "peakWorkingSetBytes": 73007104,
+            "peakWorkingSetMb": 69.62,
+            "threadCount": 19
+          }
+        ],
+        "workingSetMedianMb": 27.96,
+        "workingSetMaxMb": 47.67,
+        "privateMedianMb": 16.29,
+        "privateMaxMb": 37.65
+      },
+      "stop": {
+        "exitCode": 0,
+        "wallMs": 4075.14,
+        "processExited": true,
+        "forced": false,
+        "daemonPid": 66276
+      }
+    },
+    {
+      "round": 3,
+      "port": 49397,
+      "daemonPid": 17568,
+      "daemon": {
+        "record": {
+          "pid": 17568,
+          "host": "127.0.0.1",
+          "port": 49397,
+          "protocolVersion": "2026-07-28",
+          "state": "ready",
+          "ipcMode": "http",
+          "startedAt": "2026-12-05T10:58:31.009Z"
+        },
+        "healthAtReady": {
+          "version": "0.1.0",
+          "protocolVersion": "2026-07-28",
+          "ready": true,
+          "indexReady": true,
+          "state": "ready",
+          "host": "ROOT"
+        },
+        "processPath": null
+      },
+      "startup": {
+        "method": "harness stopwatch from foreground process start to the first /health.ready=true (includes OS process creation; no daemon-internal timestamp is instrumented)",
+        "readyMs": 1591.72,
+        "indexReadyMs": 1591.72
+      },
+      "steadyRss": {
+        "phase": "round3/steady",
+        "rule": "ready + 2 s settle, then 3 samples 1 s apart; median reported (§9.1)",
+        "samples": [
+          {
+            "phase": "round3/steady/sample1",
+            "at": "2026-12-05T18:58:33.1831356+08:00",
+            "workingSetBytes": 41123840,
+            "workingSetMb": 39.22,
+            "privateBytes": 35049472,
+            "privateMb": 33.43,
+            "peakWorkingSetBytes": 72880128,
+            "peakWorkingSetMb": 69.5,
+            "threadCount": 18
+          },
+          {
+            "phase": "round3/steady/sample2",
+            "at": "2026-12-05T18:58:34.1984357+08:00",
+            "workingSetBytes": 41127936,
+            "workingSetMb": 39.22,
+            "privateBytes": 35053568,
+            "privateMb": 33.43,
+            "peakWorkingSetBytes": 72880128,
+            "peakWorkingSetMb": 69.5,
+            "threadCount": 18
+          },
+          {
+            "phase": "round3/steady/sample3",
+            "at": "2026-12-05T18:58:35.2175189+08:00",
+            "workingSetBytes": 41127936,
+            "workingSetMb": 39.22,
+            "privateBytes": 35053568,
+            "privateMb": 33.43,
+            "peakWorkingSetBytes": 72880128,
+            "peakWorkingSetMb": 69.5,
+            "threadCount": 18
+          }
+        ],
+        "workingSetMedianMb": 39.22,
+        "workingSetMaxMb": 39.22,
+        "privateMedianMb": 33.43,
+        "privateMaxMb": 33.43
+      },
+      "cliHot": {
+        "method": "end-to-end CLI command wall time: process start -> exit, includes process spawn + IPC + search (this is the §9.1 CLI hot median basis)",
+        "command": "grain --data-dir <tmp> notes search <q> --limit 20 --json",
+        "count": 20,
+        "allExitZero": true,
+        "samples": [
+          {
+            "pass": 1,
+            "query": "连接",
+            "exitCode": 0,
+            "totalHits": 27934,
+            "wallMs": 32.37
+          },
+          {
+            "pass": 1,
+            "query": "数据库连接",
+            "exitCode": 0,
+            "totalHits": 10000,
+            "wallMs": 39.16
+          },
+          {
+            "pass": 1,
+            "query": "缓存穿透",
+            "exitCode": 0,
+            "totalHits": 34696,
+            "wallMs": 38.54
+          },
+          {
+            "pass": 1,
+            "query": "链路追踪",
+            "exitCode": 0,
+            "totalHits": 18277,
+            "wallMs": 34.61
+          },
+          {
+            "pass": 1,
+            "query": "throughput",
+            "exitCode": 0,
+            "totalHits": 35188,
+            "wallMs": 32.05
+          },
+          {
+            "pass": 1,
+            "query": "GetNamedSecurityInfo",
+            "exitCode": 0,
+            "totalHits": 7264,
+            "wallMs": 32.79
+          },
+          {
+            "pass": 1,
+            "query": "kb_store",
+            "exitCode": 0,
+            "totalHits": 7210,
+            "wallMs": 32.08
+          },
+          {
+            "pass": 1,
+            "query": "v1.2.3",
+            "exitCode": 0,
+            "totalHits": 7111,
+            "wallMs": 32.99
+          },
+          {
+            "pass": 1,
+            "query": "GORM连接池",
+            "exitCode": 0,
+            "totalHits": 7229,
+            "wallMs": 32.63
+          },
+          {
+            "pass": 1,
+            "query": "HTTP/2",
+            "exitCode": 0,
+            "totalHits": 7109,
+            "wallMs": 31.68
+          },
+          {
+            "pass": 2,
+            "query": "连接",
+            "exitCode": 0,
+            "totalHits": 27934,
+            "wallMs": 35.99
+          },
+          {
+            "pass": 2,
+            "query": "数据库连接",
+            "exitCode": 0,
+            "totalHits": 10000,
+            "wallMs": 43.07
+          },
+          {
+            "pass": 2,
+            "query": "缓存穿透",
+            "exitCode": 0,
+            "totalHits": 34696,
+            "wallMs": 38.73
+          },
+          {
+            "pass": 2,
+            "query": "链路追踪",
+            "exitCode": 0,
+            "totalHits": 18277,
+            "wallMs": 33.88
+          },
+          {
+            "pass": 2,
+            "query": "throughput",
+            "exitCode": 0,
+            "totalHits": 35188,
+            "wallMs": 33.19
+          },
+          {
+            "pass": 2,
+            "query": "GetNamedSecurityInfo",
+            "exitCode": 0,
+            "totalHits": 7264,
+            "wallMs": 33.02
+          },
+          {
+            "pass": 2,
+            "query": "kb_store",
+            "exitCode": 0,
+            "totalHits": 7210,
+            "wallMs": 49.28
+          },
+          {
+            "pass": 2,
+            "query": "v1.2.3",
+            "exitCode": 0,
+            "totalHits": 7111,
+            "wallMs": 32.82
+          },
+          {
+            "pass": 2,
+            "query": "GORM连接池",
+            "exitCode": 0,
+            "totalHits": 7229,
+            "wallMs": 33.58
+          },
+          {
+            "pass": 2,
+            "query": "HTTP/2",
+            "exitCode": 0,
+            "totalHits": 7109,
+            "wallMs": 32.24
+          }
+        ],
+        "wallMinMs": 31.68,
+        "wallP50Ms": 33.11,
+        "wallP95Ms": 43.07,
+        "wallMaxMs": 49.28
+      },
+      "commitP95Proxy": {
+        "kind": "proxy",
+        "definition": "MCP tools/call kb_store round-trip wall time on the real daemon (request -> committed+reloaded response). Each write commits synchronously (see readYourWrites). Tantivy commit-only duration is not separately instrumented; this is a documented proxy, not an internal metric and not a §9.1 budget row.",
+        "count": 20,
+        "storeOkCount": 20,
+        "writeReadiness": {
+          "attempts": 2,
+          "waitMs": 1142,
+          "note": "The daemon rejects writes with E_BUSY while startup reconciliation holds the maintenance gate; a bounded warm-up write waits for the first accepted write and is excluded from the 20 timed commit samples."
+        },
+        "samples": [
+          {
+            "index": 1,
+            "status": 200,
+            "ok": true,
+            "path": "notes/closeout-probe/closeout daemon r3 w1 20261205185742.md",
+            "wallMs": 191.8
+          },
+          {
+            "index": 2,
+            "status": 200,
+            "ok": true,
+            "path": "notes/closeout-probe/closeout daemon r3 w2 20261205185742.md",
+            "wallMs": 212.97
+          },
+          {
+            "index": 3,
+            "status": 200,
+            "ok": true,
+            "path": "notes/closeout-probe/closeout daemon r3 w3 20261205185742.md",
+            "wallMs": 211.31
+          },
+          {
+            "index": 4,
+            "status": 200,
+            "ok": true,
+            "path": "notes/closeout-probe/closeout daemon r3 w4 20261205185742.md",
+            "wallMs": 225.36
+          },
+          {
+            "index": 5,
+            "status": 200,
+            "ok": true,
+            "path": "notes/closeout-probe/closeout daemon r3 w5 20261205185742.md",
+            "wallMs": 216.2
+          },
+          {
+            "index": 6,
+            "status": 200,
+            "ok": true,
+            "path": "notes/closeout-probe/closeout daemon r3 w6 20261205185742.md",
+            "wallMs": 212.75
+          },
+          {
+            "index": 7,
+            "status": 200,
+            "ok": true,
+            "path": "notes/closeout-probe/closeout daemon r3 w7 20261205185742.md",
+            "wallMs": 214.88
+          },
+          {
+            "index": 8,
+            "status": 200,
+            "ok": true,
+            "path": "notes/closeout-probe/closeout daemon r3 w8 20261205185742.md",
+            "wallMs": 162.55
+          },
+          {
+            "index": 9,
+            "status": 200,
+            "ok": true,
+            "path": "notes/closeout-probe/closeout daemon r3 w9 20261205185742.md",
+            "wallMs": 212.28
+          },
+          {
+            "index": 10,
+            "status": 200,
+            "ok": true,
+            "path": "notes/closeout-probe/closeout daemon r3 w10 20261205185742.md",
+            "wallMs": 215.17
+          },
+          {
+            "index": 11,
+            "status": 200,
+            "ok": true,
+            "path": "notes/closeout-probe/closeout daemon r3 w11 20261205185742.md",
+            "wallMs": 215.32
+          },
+          {
+            "index": 12,
+            "status": 200,
+            "ok": true,
+            "path": "notes/closeout-probe/closeout daemon r3 w12 20261205185742.md",
+            "wallMs": 211.25
+          },
+          {
+            "index": 13,
+            "status": 200,
+            "ok": true,
+            "path": "notes/closeout-probe/closeout daemon r3 w13 20261205185742.md",
+            "wallMs": 213.63
+          },
+          {
+            "index": 14,
+            "status": 200,
+            "ok": true,
+            "path": "notes/closeout-probe/closeout daemon r3 w14 20261205185742.md",
+            "wallMs": 217.22
+          },
+          {
+            "index": 15,
+            "status": 200,
+            "ok": true,
+            "path": "notes/closeout-probe/closeout daemon r3 w15 20261205185742.md",
+            "wallMs": 164.26
+          },
+          {
+            "index": 16,
+            "status": 200,
+            "ok": true,
+            "path": "notes/closeout-probe/closeout daemon r3 w16 20261205185742.md",
+            "wallMs": 212.11
+          },
+          {
+            "index": 17,
+            "status": 200,
+            "ok": true,
+            "path": "notes/closeout-probe/closeout daemon r3 w17 20261205185742.md",
+            "wallMs": 211.1
+          },
+          {
+            "index": 18,
+            "status": 200,
+            "ok": true,
+            "path": "notes/closeout-probe/closeout daemon r3 w18 20261205185742.md",
+            "wallMs": 124.58
+          },
+          {
+            "index": 19,
+            "status": 200,
+            "ok": true,
+            "path": "notes/closeout-probe/closeout daemon r3 w19 20261205185742.md",
+            "wallMs": 212.48
+          },
+          {
+            "index": 20,
+            "status": 200,
+            "ok": true,
+            "path": "notes/closeout-probe/closeout daemon r3 w20 20261205185742.md",
+            "wallMs": 212.33
+          }
+        ],
+        "wallMinMs": 124.58,
+        "wallP50Ms": 212.41,
+        "wallP95Ms": 217.22,
+        "wallMaxMs": 225.36,
+        "readYourWrites": {
+          "query": "clprobe20261205185742r3",
+          "httpStatus": 200,
+          "totalHits": 20,
+          "ok": true,
+          "responseWallMs": 5.01
+        }
+      },
+      "auxiliaryRssAfterCliAndWrites": {
+        "phase": "round3/after-cli-and-writes",
+        "rule": "ready + 2 s settle, then 3 samples 1 s apart; median reported (§9.1)",
+        "samples": [
+          {
+            "phase": "round3/after-cli-and-writes/sample1",
+            "at": "2026-12-05T18:58:43.6212689+08:00",
+            "workingSetBytes": 29044736,
+            "workingSetMb": 27.7,
+            "privateBytes": 15544320,
+            "privateMb": 14.82,
+            "peakWorkingSetBytes": 72880128,
+            "peakWorkingSetMb": 69.5,
+            "threadCount": 19
+          },
+          {
+            "phase": "round3/after-cli-and-writes/sample2",
+            "at": "2026-12-05T18:58:44.6387251+08:00",
+            "workingSetBytes": 29188096,
+            "workingSetMb": 27.84,
+            "privateBytes": 14811136,
+            "privateMb": 14.12,
+            "peakWorkingSetBytes": 72880128,
+            "peakWorkingSetMb": 69.5,
+            "threadCount": 19
+          },
+          {
+            "phase": "round3/after-cli-and-writes/sample3",
+            "at": "2026-12-05T18:58:45.6587117+08:00",
+            "workingSetBytes": 29188096,
+            "workingSetMb": 27.84,
+            "privateBytes": 15273984,
+            "privateMb": 14.57,
+            "peakWorkingSetBytes": 72880128,
+            "peakWorkingSetMb": 69.5,
+            "threadCount": 19
+          }
+        ],
+        "workingSetMedianMb": 27.84,
+        "workingSetMaxMb": 27.84,
+        "privateMedianMb": 14.57,
+        "privateMaxMb": 14.82
+      },
+      "stop": {
+        "exitCode": 0,
+        "wallMs": 4050.14,
+        "processExited": true,
+        "forced": false,
+        "daemonPid": 17568
+      }
+    }
+  ],
+  "medians": {
+    "steadyWorkingSetMb": 39.31,
+    "steadyPrivateMb": 34.33,
+    "startupReadyMs": 1528.6,
+    "startupIndexReadyMs": 1528.6,
+    "cliHotP50Ms": 33.11,
+    "cliHotP95Ms": 39.18,
+    "commitP50Ms": 212.41,
+    "commitP95Ms": 217.22,
+    "peakWorkingSetMb": 69.62,
+    "rounds": 3
+  },
+  "budgetComparison": {
+    "daemonSteadyRssMb": {
+      "target": "<= 80 MB",
+      "measured": 39.31,
+      "status": "pass",
+      "note": "§9.1 50k daemon steady-state RSS target; real daemon WorkingSet64 median over 3 rounds (each round itself a 3-sample median)."
+    },
+    "cliHotMedianMs": {
+      "target": "<= 50 ms",
+      "measured": 33.11,
+      "status": "pass",
+      "note": "§9.1 50k CLI hot median target; median over 20 end-to-end CLI commands per round, then median across rounds."
+    },
+    "startupReadyMs": {
+      "target": "<= 300 ms",
+      "measured": 1528.6,
+      "status": "fail",
+      "note": "§9.1 50k startup -> /health.ready target; real foreground daemon process start -> first ready=true (harness-side, includes OS process creation)."
+    },
+    "commitP95Ms": {
+      "target": "none in §9.1 (measurement requested by the change spec)",
+      "measured": 217.22,
+      "status": "measured-no-budget",
+      "note": "MCP kb_store round-trip proxy p95; not an internal Tantivy commit-only metric."
+    }
+  },
+  "cleanup": {
+    "daemonsStopped": true,
+    "residualDaemons": [],
+    "note": "Each round calls grain daemon stop and waits for the measured pid to exit; the final scan lists any grain.exe whose command line still targets this measurement data dir."
+  },
+  "error": null,
+  "generatedAt": "2026-12-05T18:58:52.7554090+08:00",
+  "totalWallMs": 853838,
+  "steps": [
+    {
+      "name": "daemon stop",
+      "exitCode": 0,
+      "wallMs": 4117.61,
+      "processExited": true,
+      "forced": false
+    },
+    {
+      "name": "daemon stop",
+      "exitCode": 0,
+      "wallMs": 2078.64,
+      "processExited": true,
+      "forced": false
+    },
+    {
+      "name": "daemon stop",
+      "exitCode": 0,
+      "wallMs": 6090.59,
+      "processExited": true,
+      "forced": false
+    },
+    {
+      "name": "daemon stop",
+      "exitCode": 0,
+      "wallMs": 2054.41,
+      "processExited": true,
+      "forced": false
+    },
+    {
+      "name": "daemon stop",
+      "exitCode": 0,
+      "wallMs": 4075.14,
+      "processExited": true,
+      "forced": false
+    },
+    {
+      "name": "daemon stop",
+      "exitCode": 0,
+      "wallMs": 2039.56,
+      "processExited": true,
+      "forced": false
+    },
+    {
+      "name": "daemon stop",
+      "exitCode": 0,
+      "wallMs": 4050.14,
+      "processExited": true,
+      "forced": false
+    }
+  ],
+  "limitations": [
+    "Synthetic 50k corpus (uniform ~600 B notes, small vocabulary, no deletes/updates/tombstones, no 8 MiB bodies): absolute latency is optimistic vs. real notes (§9.4 caveat R10).",
+    "Synthetic corpus is not the operator real corpus; task 2.5 (real corpus) stays unverified without a --corpus path.",
+    "Windows RSS uses Get-Process WorkingSet64/PrivateMemorySize64/PeakWorkingSet64 because GetProcessMemoryInfo is not exposed by the enabled windows-sys features; page-cache/mmap pages make WorkingSet64 an approximation (same caveat as §9.3).",
+    "startup -> /health.ready is a harness-side stopwatch that includes OS process creation and the foreground CLI launch path; it is an upper bound for the daemon-internal ready time.",
+    "commit p95 is an MCP kb_store round-trip proxy (store -> authority commit -> index commit+reload -> response); the internal Tantivy commit-only duration is not separately instrumented, so no claim about internal commit time is made.",
+    "CLI hot median includes CLI process spawn + IPC + search (end-to-end command), matching the §9.1 'CLI 热态中位' definition; it is not a daemon-internal search latency and must not be compared with query p50/p95.",
+    "Measurement rounds ran on a host shared with other P0 closeout agent builds/tests; raw samples and medians are reported and should be read with that noise in mind.",
+    "WSL2/Linux counterpart is written as a script but not run in this session (WSL Ubuntu-22.04 was EIO/hung); Linux evidence is marked environment-blocked, not verified."
+  ]
+}

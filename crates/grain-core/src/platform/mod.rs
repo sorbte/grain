@@ -7,7 +7,11 @@
 //! - atomic file replacement (temp file + fsync + rename) with bounded retries;
 //!   on Windows an existing target is replaced through `ReplaceFileW` (keeps
 //!   DACL/attributes) and a new target is installed with a plain rename
-//! - parent-directory fsync on Linux; best effort on Windows (no documented API)
+//! - parent-directory fsync on Linux; failure is observable
+//!   (`E_IO`/`dir_fsync_failed`, §5.11); best effort on Windows (no documented API)
+//! - DACL *replacement* repair for `doctor --fix-acl` (removes explicit broad
+//!   ACEs instead of appending, §8.3/D6)
+//! - glibc malloc-arena cap on Linux (daemon steady-state RSS, §9.1/D2)
 
 use std::fs::{self, File, OpenOptions};
 use std::io::{Read, Seek, SeekFrom, Write};
@@ -21,6 +25,54 @@ use crate::error::{GrainError, Result};
 /// holder pid without acquiring the lock (`§4.4`). Byte 0 is the lock range;
 /// bytes 8.. hold `<pid>\n`.
 const LOCK_PID_OFFSET: u64 = 8;
+
+/// Stable `context.reason` for "the rename published bytes but the parent
+/// directory fsync failed" (`docs/architecture.md` §5.11/D7). Callers must not
+/// report success: the write is not durable and the authority commit did not
+/// happen yet.
+pub const DIR_FSYNC_FAILED_REASON: &str = "dir_fsync_failed";
+
+/// Cap glibc's per-thread malloc arena count for the daemon process.
+///
+/// Linux daemon steady-state RSS is dominated by glibc arenas retained by the
+/// tokio/blocking thread pools (measured: 84–86 MB default vs 59–61 MB capped,
+/// `preflight/results/p0-closeout/prevalidation/rss-feasibility.json`). This
+/// MUST run at the very top of `main`, before any thread can allocate, so every
+/// arena inherits the cap. No-op on musl (no glibc arenas) and Windows (system
+/// heap, no such tuning knob); the writer arena budget is intentionally
+/// unchanged (§9.2).
+pub fn tune_process_allocator() {
+    #[cfg(all(target_os = "linux", target_env = "gnu"))]
+    {
+        // SAFETY: `mallopt` with `M_ARENA_MAX` (-8) and a positive cap is a
+        // documented glibc allocator-tuning call; it has no pointer arguments
+        // and only mutates allocator state before threads exist. A negative
+        // return means glibc rejected the option; the daemon then runs with the
+        // default arena count (correct, just larger RSS), so the result is
+        // deliberately ignored.
+        let _ = unsafe {
+            libc::mallopt(-8 /* M_ARENA_MAX */, 1)
+        };
+    }
+    // musl has no glibc arenas and Windows uses the system heap: nothing to do.
+}
+
+/// Apply the daemon allocator environment to a spawned daemon process.
+///
+/// `tune_process_allocator()` covers direct invocations (`daemon start
+/// --foreground`), but glibc reads `MALLOC_ARENA_MAX` once at startup; passing
+/// it in the child environment removes any dependence on when `mallopt` ran and
+/// keeps the §9.1 Linux RSS result deterministic (see design D2).
+pub fn configure_spawned_daemon(command: &mut std::process::Command) {
+    #[cfg(all(target_os = "linux", target_env = "gnu"))]
+    {
+        command.env("MALLOC_ARENA_MAX", "1");
+    }
+    #[cfg(not(all(target_os = "linux", target_env = "gnu")))]
+    {
+        let _ = command;
+    }
+}
 
 /// An OS-level exclusive lock that is released on process exit/crash.
 pub struct FileLock {
@@ -336,6 +388,355 @@ fn apply_windows_dacl(path: &Path, is_dir: bool) -> Result<()> {
         ));
     }
     Ok(())
+}
+
+/// Replace a sensitive path's DACL with a private one (§8.3/D6).
+///
+/// Unlike [`set_private_perms`] (which only restricts the current user's own
+/// grants and therefore keeps explicit broad ACEs), this **replaces** the whole
+/// DACL: explicit `Everyone`/`Users` allow ACEs, an inherited broad ACL and a
+/// NULL DACL all converge to the same private result. That is the repair path
+/// for `doctor --fix-acl`.
+///
+/// Windows: new DACL = current user full control, SYSTEM and local
+/// Administrators read, with inheritance blocked (`PROTECTED_DACL`); a
+/// `SetNamedSecurityInfoW` failure falls back to `icacls /reset` (restore the
+/// inherited DACL) followed by one retry. If the replacement still cannot be
+/// applied the error is `E_IO` — never a false success. Unix: the documented
+/// `chmod` repair (`0700`/`0600`).
+pub fn reset_private_dacl(path: &Path, is_dir: bool) -> Result<()> {
+    #[cfg(windows)]
+    {
+        reset_windows_dacl(path, is_dir)
+    }
+    #[cfg(unix)]
+    {
+        set_private_perms(path, is_dir)
+    }
+    #[cfg(not(any(unix, windows)))]
+    {
+        let _ = (path, is_dir);
+        Ok(())
+    }
+}
+
+/// Win32 implementation of [`reset_private_dacl`] (§D6).
+#[cfg(windows)]
+fn reset_windows_dacl(path: &Path, is_dir: bool) -> Result<()> {
+    use windows_sys::Win32::Security::Authorization::{SetNamedSecurityInfoW, SE_FILE_OBJECT};
+    use windows_sys::Win32::Security::{
+        ACL, DACL_SECURITY_INFORMATION, PROTECTED_DACL_SECURITY_INFORMATION,
+    };
+
+    // Test-only fault injection (never compiled in production): lets the doctor
+    // test drive the "repair cannot be applied -> finding/exit 3" path without
+    // requiring an actual permission-denied ACL.
+    if take_injected_dacl_reset_failure() {
+        return Err(GrainError::io_reason(
+            "acl_apply",
+            format!(
+                "替换 ACL 失败（测试注入）：{}；请确认当前用户是路径所有者",
+                path.display()
+            ),
+        ));
+    }
+
+    let wide = wide_path(path);
+    let storage = build_private_dacl(is_dir)?;
+    let apply = |dacl: *mut ACL| -> u32 {
+        // SAFETY: `wide` is NUL-terminated UTF-16; `dacl` points into `storage`
+        // which outlives every call; the null owner/group/SACL arguments are
+        // documented as "leave unchanged".
+        unsafe {
+            SetNamedSecurityInfoW(
+                wide.as_ptr(),
+                SE_FILE_OBJECT,
+                DACL_SECURITY_INFORMATION | PROTECTED_DACL_SECURITY_INFORMATION,
+                std::ptr::null_mut(),
+                std::ptr::null_mut(),
+                dacl,
+                std::ptr::null(),
+            )
+        }
+    };
+
+    let mut status = apply(storage.as_ptr() as *mut ACL);
+    if status == 0 {
+        return Ok(());
+    }
+    // D6 fallback: restore the inherited DACL, then retry the replacement. A
+    // path whose DACL state rejects a full replacement is often repairable
+    // after `/reset`; the retry still replaces the (now clean) DACL with ours.
+    if run_icacls_reset(path).is_ok() {
+        status = apply(storage.as_ptr() as *mut ACL);
+        if status == 0 {
+            return Ok(());
+        }
+    }
+    Err(GrainError::io_reason(
+        "acl_apply",
+        format!(
+            "替换 ACL 失败（Win32 错误 {status}，回退 icacls /reset 后仍未成功）：{}；请确认当前用户是路径所有者，或以管理员身份运行 `grain doctor check --fix-acl`",
+            path.display()
+        ),
+    ))
+}
+
+/// Build the private DACL image for [`reset_windows_dacl`].
+///
+/// Exactly three allowed ACEs: current user full control, SYSTEM read and
+/// local Administrators read. On a directory every ACE is inheritable
+/// (`OI|CI`) so children created later stay private; on a file no inheritance
+/// flags apply. The returned `u32` buffer provides the 4-byte alignment Win32
+/// requires for ACLs and their ACEs and must outlive the
+/// `SetNamedSecurityInfoW` call.
+#[cfg(windows)]
+fn build_private_dacl(is_dir: bool) -> Result<Vec<u32>> {
+    use windows_sys::Win32::Security::{
+        AddAccessAllowedAceEx, InitializeAcl, ACL, ACL_REVISION, CONTAINER_INHERIT_ACE,
+        OBJECT_INHERIT_ACE,
+    };
+    use windows_sys::Win32::Storage::FileSystem::{FILE_ALL_ACCESS, FILE_GENERIC_READ};
+
+    let identity_error = |detail: String| {
+        GrainError::io_reason(
+            "acl_identity",
+            format!("无法解析当前用户/系统 SID，不能构造私有 DACL：{detail}"),
+        )
+    };
+    let user = process_user_sid().map_err(|error| identity_error(error.to_string()))?;
+    let system = well_known_sid(windows_sys::Win32::Security::WinLocalSystemSid)
+        .map_err(|error| identity_error(error.to_string()))?;
+    let admins = well_known_sid(windows_sys::Win32::Security::WinBuiltinAdministratorsSid)
+        .map_err(|error| identity_error(error.to_string()))?;
+
+    // ACL header (8 B) + 3 ACCESS_ALLOWED ACEs (4 B header + 4 B mask + SID);
+    // 512 B is ample. `Vec<u32>` keeps the 4-byte ACL/ACE alignment.
+    let mut storage = vec![0u32; 128];
+    let acl = storage.as_mut_ptr() as *mut ACL;
+    // SAFETY: `storage` is at least 512 bytes, aligned for ACL/ACE, and Outlives
+    // the calls below; ACL_REVISION is the documented ACL revision.
+    if unsafe { InitializeAcl(acl, (storage.len() * 4) as u32, ACL_REVISION) } == 0 {
+        return Err(GrainError::io_reason(
+            "acl_apply",
+            "初始化 ACL 失败，无法构造私有 DACL".to_string(),
+        ));
+    }
+    let inherit = if is_dir {
+        OBJECT_INHERIT_ACE | CONTAINER_INHERIT_ACE
+    } else {
+        0
+    };
+    for (sid, mask) in [
+        (&user, FILE_ALL_ACCESS),
+        (&system, FILE_GENERIC_READ),
+        (&admins, FILE_GENERIC_READ),
+    ] {
+        // SAFETY: `acl` was initialized above and is large enough for each ACE;
+        // `sid` is a validated SID image that outlives the call.
+        let added = unsafe {
+            AddAccessAllowedAceEx(
+                acl,
+                ACL_REVISION,
+                inherit,
+                mask,
+                sid.as_ptr() as *mut core::ffi::c_void,
+            )
+        };
+        if added == 0 {
+            return Err(GrainError::io_reason(
+                "acl_apply",
+                "向私有 DACL 添加 ACE 失败".to_string(),
+            ));
+        }
+    }
+    Ok(storage)
+}
+
+/// `icacls <path> /reset`: restore the DACL inherited from the parent (§D6
+/// fallback). Output is suppressed so the CLI/IPC stdout contract stays clean.
+#[cfg(windows)]
+fn run_icacls_reset(path: &Path) -> Result<()> {
+    use std::process::{Command, Stdio};
+    let status = Command::new("icacls")
+        .arg(path)
+        .arg("/reset")
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .map_err(|error| {
+            GrainError::io_reason(
+                "acl_apply",
+                format!("调用 icacls /reset 失败（无法设置 ACL）：{error}"),
+            )
+        })?;
+    if !status.success() {
+        return Err(GrainError::io_reason(
+            "acl_apply",
+            format!(
+                "icacls /reset 失败（退出码 {:?}）：{}",
+                status.code(),
+                path.display()
+            ),
+        ));
+    }
+    Ok(())
+}
+
+#[cfg(all(test, windows))]
+thread_local! {
+    static FAIL_DACL_RESET: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Test-only fault injection (never compiled in production): the next
+/// [`reset_private_dacl`] call on this thread reports `E_IO`.
+#[cfg(all(test, windows))]
+pub fn fail_next_dacl_reset() {
+    FAIL_DACL_RESET.with(|flag| flag.set(true));
+}
+
+#[cfg(all(test, windows))]
+fn take_injected_dacl_reset_failure() -> bool {
+    FAIL_DACL_RESET.with(|flag| flag.replace(false))
+}
+
+#[cfg(all(not(test), windows))]
+fn take_injected_dacl_reset_failure() -> bool {
+    false
+}
+
+/// Test-only helper (never compiled in production): install a DACL that grants
+/// Everyone full control — the exact R1/D6 violation `verify_private` must
+/// reject and `reset_private_dacl` must repair. `inheritable` marks the ACE
+/// `(OI)(CI)` so a child created afterwards inherits the broad grant.
+#[cfg(all(test, windows))]
+pub(crate) fn install_test_broad_dacl(path: &Path, inheritable: bool) {
+    use windows_sys::Win32::Security::Authorization::{SetNamedSecurityInfoW, SE_FILE_OBJECT};
+    use windows_sys::Win32::Security::{
+        AddAccessAllowedAce, AddAccessAllowedAceEx, CreateWellKnownSid, InitializeAcl,
+        InitializeSecurityDescriptor, SetSecurityDescriptorDacl, WinWorldSid, ACL, ACL_REVISION,
+        CONTAINER_INHERIT_ACE, DACL_SECURITY_INFORMATION, OBJECT_INHERIT_ACE, SECURITY_DESCRIPTOR,
+    };
+
+    // Everyone (S-1-1-0, `WinWorldSid`).
+    let mut everyone = [0u8; 68];
+    let mut sid_size = everyone.len() as u32;
+    // SAFETY: `everyone` is at least SECURITY_MAX_SID_SIZE bytes.
+    assert_ne!(
+        unsafe {
+            CreateWellKnownSid(
+                WinWorldSid,
+                std::ptr::null_mut(),
+                everyone.as_mut_ptr() as *mut core::ffi::c_void,
+                &mut sid_size,
+            )
+        },
+        0,
+        "CreateWellKnownSid(Everyone) failed"
+    );
+
+    // ACL: header + one ACCESS_ALLOWED ACE; 256 bytes is ample.
+    let mut acl_storage = [0u32; 64];
+    let acl = acl_storage.as_mut_ptr() as *mut ACL;
+    // SAFETY: `acl_storage` is aligned and large enough for ACL+ACE+SID.
+    assert_ne!(
+        unsafe {
+            InitializeAcl(
+                acl,
+                std::mem::size_of_val(&acl_storage) as u32,
+                ACL_REVISION,
+            )
+        },
+        0,
+        "InitializeAcl failed"
+    );
+    const FILE_ALL_ACCESS: u32 = 0x001F_01FF;
+    // SAFETY: ACL initialized above; `everyone` is a valid SID image.
+    let ace_added = unsafe {
+        if inheritable {
+            AddAccessAllowedAceEx(
+                acl,
+                ACL_REVISION,
+                OBJECT_INHERIT_ACE | CONTAINER_INHERIT_ACE,
+                FILE_ALL_ACCESS,
+                everyone.as_mut_ptr() as *mut core::ffi::c_void,
+            )
+        } else {
+            AddAccessAllowedAce(
+                acl,
+                ACL_REVISION,
+                FILE_ALL_ACCESS,
+                everyone.as_mut_ptr() as *mut core::ffi::c_void,
+            )
+        }
+    };
+    assert_ne!(ace_added, 0, "adding the broad Everyone ACE failed");
+
+    let mut descriptor: SECURITY_DESCRIPTOR = unsafe { std::mem::zeroed() };
+    // SAFETY: `descriptor` is writable; revision is the documented one.
+    assert_ne!(
+        unsafe {
+            InitializeSecurityDescriptor(
+                &mut descriptor as *mut SECURITY_DESCRIPTOR as *mut core::ffi::c_void,
+                1,
+            )
+        },
+        0,
+        "InitializeSecurityDescriptor failed"
+    );
+    // SAFETY: descriptor initialized above; `acl` outlives the call.
+    assert_ne!(
+        unsafe {
+            SetSecurityDescriptorDacl(
+                &mut descriptor as *mut SECURITY_DESCRIPTOR as *mut core::ffi::c_void,
+                1,
+                acl,
+                0,
+            )
+        },
+        0,
+        "SetSecurityDescriptorDacl failed"
+    );
+
+    let wide = wide_path(path);
+    // SAFETY: `wide` is NUL-terminated UTF-16; `acl` is valid for the call.
+    let status = unsafe {
+        SetNamedSecurityInfoW(
+            wide.as_ptr(),
+            SE_FILE_OBJECT,
+            DACL_SECURITY_INFORMATION,
+            std::ptr::null_mut(),
+            std::ptr::null_mut(),
+            acl,
+            std::ptr::null(),
+        )
+    };
+    assert_eq!(status, 0, "SetNamedSecurityInfoW failed with {status}");
+}
+
+/// Test-only helper (never compiled in production): assign a NULL DACL, which
+/// grants everyone full access (the D6 "NULL DACL" repro).
+#[cfg(all(test, windows))]
+pub(crate) fn install_test_null_dacl(path: &Path) {
+    use windows_sys::Win32::Security::Authorization::{SetNamedSecurityInfoW, SE_FILE_OBJECT};
+    use windows_sys::Win32::Security::DACL_SECURITY_INFORMATION;
+    let wide = wide_path(path);
+    // SAFETY: `wide` is NUL-terminated UTF-16; a NULL DACL is valid input.
+    let status = unsafe {
+        SetNamedSecurityInfoW(
+            wide.as_ptr(),
+            SE_FILE_OBJECT,
+            DACL_SECURITY_INFORMATION,
+            std::ptr::null_mut(),
+            std::ptr::null_mut(),
+            std::ptr::null(),
+            std::ptr::null(),
+        )
+    };
+    assert_eq!(
+        status, 0,
+        "SetNamedSecurityInfoW(NULL DACL) failed with {status}"
+    );
 }
 
 /// `ACCESS_ALLOWED_ACE_TYPE` (`ACE_HEADER.AceType`). A local copy avoids
@@ -656,12 +1057,81 @@ pub fn atomic_write(path: &Path, bytes: &[u8]) -> Result<()> {
         drop(file);
         replace_with_retry(&temp, path)
     })();
-    if result.is_err() {
-        let _ = fs::remove_file(&temp);
-    } else {
-        let _ = fsync_dir(parent);
+    match result {
+        Ok(()) => fsync_parent_after_rename(parent),
+        Err(error) => {
+            let _ = fs::remove_file(&temp);
+            Err(error)
+        }
     }
-    result
+}
+
+/// Persist the directory entry published by the rename.
+///
+/// Linux: rename only publishes the entry; without a parent-directory fsync a
+/// power loss can drop it, so a failure MUST fail the write with
+/// `E_IO`/`dir_fsync_failed` (`docs/architecture.md` §5.11/D7) and the caller
+/// must apply its rollback/intent semantics instead of reporting success.
+/// Windows has no documented directory fsync: the flush stays best effort and
+/// never fails the caller; §5.11 documents the resulting power-loss window.
+fn fsync_parent_after_rename(parent: &Path) -> Result<()> {
+    #[cfg(target_os = "linux")]
+    {
+        if take_injected_dir_fsync_failure() {
+            return Err(GrainError::io_reason(
+                DIR_FSYNC_FAILED_REASON,
+                format!(
+                    "rename 后目录 fsync 失败（测试注入），写入未持久化：{}",
+                    parent.display()
+                ),
+            ));
+        }
+        fsync_dir(parent).map_err(|error| {
+            GrainError::io_reason(
+                DIR_FSYNC_FAILED_REASON,
+                format!(
+                    "rename 后目录 fsync 失败，写入未持久化（不报告成功）：{}：{error}",
+                    parent.display()
+                ),
+            )
+        })
+    }
+    #[cfg(windows)]
+    {
+        // Best effort only (§5.11/C-13): never block or fail a committed write.
+        let _ = fsync_dir(parent);
+        Ok(())
+    }
+    #[cfg(not(any(target_os = "linux", windows)))]
+    {
+        let _ = fsync_dir(parent);
+        Ok(())
+    }
+}
+
+#[cfg(all(test, target_os = "linux"))]
+thread_local! {
+    static FAIL_DIR_FSYNC: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Test-only fault injection (never compiled in production): the next
+/// [`atomic_write`] on this thread fails with `E_IO`/`dir_fsync_failed`, after
+/// the rename has published the bytes. Used by the note-store/layout fault
+/// tests to prove the failure is observable and the write path does not report
+/// success.
+#[cfg(all(test, target_os = "linux"))]
+pub fn fail_next_dir_fsync() {
+    FAIL_DIR_FSYNC.with(|flag| flag.set(true));
+}
+
+#[cfg(all(test, target_os = "linux"))]
+fn take_injected_dir_fsync_failure() -> bool {
+    FAIL_DIR_FSYNC.with(|flag| flag.replace(false))
+}
+
+#[cfg(all(not(test), target_os = "linux"))]
+fn take_injected_dir_fsync_failure() -> bool {
+    false
 }
 
 /// NUL-terminated UTF-16 buffer for the Win32 `*W` APIs.
@@ -1085,141 +1555,18 @@ mod tests {
         assert_ne!(closed, 0, "CloseHandle failed");
     }
 
-    /// `SECURITY_DESCRIPTOR_REVISION` used by `InitializeSecurityDescriptor`.
-    #[cfg(windows)]
-    const SECURITY_DESCRIPTOR_REVISION: u32 = 1;
-
     /// Install a DACL that grants Everyone full control: the exact R1 violation
     /// `verify_private` must reject. `inheritable` marks the ACE `(OI)(CI)` so
     /// a child created afterwards inherits the broad grant (the reported repro).
     #[cfg(windows)]
     fn apply_broad_dacl(path: &Path, inheritable: bool) {
-        use windows_sys::Win32::Security::Authorization::{SetNamedSecurityInfoW, SE_FILE_OBJECT};
-        use windows_sys::Win32::Security::{
-            AddAccessAllowedAce, AddAccessAllowedAceEx, CreateWellKnownSid, InitializeAcl,
-            InitializeSecurityDescriptor, SetSecurityDescriptorDacl, WinWorldSid, ACL,
-            ACL_REVISION, CONTAINER_INHERIT_ACE, DACL_SECURITY_INFORMATION, OBJECT_INHERIT_ACE,
-            SECURITY_DESCRIPTOR,
-        };
-
-        // Everyone (S-1-1-0, `WinWorldSid`).
-        let mut everyone = [0u8; 68];
-        let mut sid_size = everyone.len() as u32;
-        // SAFETY: `everyone` is at least SECURITY_MAX_SID_SIZE bytes.
-        assert_ne!(
-            unsafe {
-                CreateWellKnownSid(
-                    WinWorldSid,
-                    std::ptr::null_mut(),
-                    everyone.as_mut_ptr() as *mut core::ffi::c_void,
-                    &mut sid_size,
-                )
-            },
-            0,
-            "CreateWellKnownSid(Everyone) failed"
-        );
-
-        // ACL: header + one ACCESS_ALLOWED ACE; 256 bytes is ample.
-        let mut acl_storage = [0u32; 64];
-        let acl = acl_storage.as_mut_ptr() as *mut ACL;
-        // SAFETY: `acl_storage` is aligned and large enough for ACL+ACE+SID.
-        assert_ne!(
-            unsafe {
-                InitializeAcl(
-                    acl,
-                    std::mem::size_of_val(&acl_storage) as u32,
-                    ACL_REVISION,
-                )
-            },
-            0,
-            "InitializeAcl failed"
-        );
-        const FILE_ALL_ACCESS: u32 = 0x001F_01FF;
-        // SAFETY: ACL initialized above; `everyone` is a valid SID image.
-        let ace_added = unsafe {
-            if inheritable {
-                AddAccessAllowedAceEx(
-                    acl,
-                    ACL_REVISION,
-                    OBJECT_INHERIT_ACE | CONTAINER_INHERIT_ACE,
-                    FILE_ALL_ACCESS,
-                    everyone.as_mut_ptr() as *mut core::ffi::c_void,
-                )
-            } else {
-                AddAccessAllowedAce(
-                    acl,
-                    ACL_REVISION,
-                    FILE_ALL_ACCESS,
-                    everyone.as_mut_ptr() as *mut core::ffi::c_void,
-                )
-            }
-        };
-        assert_ne!(ace_added, 0, "adding the broad Everyone ACE failed");
-
-        let mut descriptor: SECURITY_DESCRIPTOR = unsafe { std::mem::zeroed() };
-        // SAFETY: `descriptor` is writable; revision is the documented one.
-        assert_ne!(
-            unsafe {
-                InitializeSecurityDescriptor(
-                    &mut descriptor as *mut SECURITY_DESCRIPTOR as *mut core::ffi::c_void,
-                    SECURITY_DESCRIPTOR_REVISION,
-                )
-            },
-            0,
-            "InitializeSecurityDescriptor failed"
-        );
-        // SAFETY: descriptor initialized above; `acl` outlives the call.
-        assert_ne!(
-            unsafe {
-                SetSecurityDescriptorDacl(
-                    &mut descriptor as *mut SECURITY_DESCRIPTOR as *mut core::ffi::c_void,
-                    1,
-                    acl,
-                    0,
-                )
-            },
-            0,
-            "SetSecurityDescriptorDacl failed"
-        );
-
-        let wide = wide_path(path);
-        // SAFETY: `wide` is NUL-terminated UTF-16; `acl` is valid for the call.
-        let status = unsafe {
-            SetNamedSecurityInfoW(
-                wide.as_ptr(),
-                SE_FILE_OBJECT,
-                DACL_SECURITY_INFORMATION,
-                std::ptr::null_mut(),
-                std::ptr::null_mut(),
-                acl,
-                std::ptr::null(),
-            )
-        };
-        assert_eq!(status, 0, "SetNamedSecurityInfoW failed with {status}");
+        super::install_test_broad_dacl(path, inheritable);
     }
 
     /// Assign a NULL DACL, which grants everyone full access.
     #[cfg(windows)]
     fn apply_null_dacl(path: &Path) {
-        use windows_sys::Win32::Security::Authorization::{SetNamedSecurityInfoW, SE_FILE_OBJECT};
-        use windows_sys::Win32::Security::DACL_SECURITY_INFORMATION;
-        let wide = wide_path(path);
-        // SAFETY: `wide` is NUL-terminated UTF-16; a NULL DACL is valid input.
-        let status = unsafe {
-            SetNamedSecurityInfoW(
-                wide.as_ptr(),
-                SE_FILE_OBJECT,
-                DACL_SECURITY_INFORMATION,
-                std::ptr::null_mut(),
-                std::ptr::null_mut(),
-                std::ptr::null(),
-                std::ptr::null(),
-            )
-        };
-        assert_eq!(
-            status, 0,
-            "SetNamedSecurityInfoW(NULL DACL) failed with {status}"
-        );
+        super::install_test_null_dacl(path);
     }
 
     /// R1 evidence: a broad `Everyone` ACE must be rejected with actionable E_IO.
@@ -1495,5 +1842,206 @@ mod tests {
             error.message
         );
         assert!(!path.exists());
+    }
+
+    /// §9.1/D2: the glibc arena cap must be callable before any runtime exists,
+    /// idempotent, and a no-op on Windows/musl. glibc reports success (1) when
+    /// `M_ARENA_MAX` is accepted; that is the only portable assertion available
+    /// (mallopt has no query form for this option).
+    #[test]
+    fn tune_process_allocator_is_idempotent_and_platform_safe() {
+        tune_process_allocator();
+        tune_process_allocator();
+        let value = std::thread::spawn(|| vec![0u8; 4096].len())
+            .join()
+            .expect("allocations/threads must keep working after allocator tuning");
+        assert_eq!(value, 4096);
+
+        #[cfg(all(target_os = "linux", target_env = "gnu"))]
+        {
+            // Re-applying the cap must keep succeeding.
+            // SAFETY: same documented mallopt call with constant arguments.
+            let applied = unsafe { libc::mallopt(-8, 1) };
+            assert_eq!(applied, 1, "glibc rejected M_ARENA_MAX=1");
+        }
+        #[cfg(not(all(target_os = "linux", target_env = "gnu")))]
+        {
+            // Documented no-op path: Windows (system heap) and musl (no glibc
+            // arenas) have no arena cap to apply, so nothing else to assert.
+        }
+    }
+
+    /// §5.11/D7: a failed parent-directory fsync after the rename must surface
+    /// as `E_IO`/`dir_fsync_failed` — never a false success — while the
+    /// published bytes are visible (the caller's intent state machine owns the
+    /// rollback). The next write without injection converges to success.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn atomic_write_dir_fsync_failure_is_e_io_and_recoverable() {
+        let dir = tempdir().unwrap();
+        let path = dir.path().join("note.md");
+        atomic_write(&path, b"old").unwrap();
+
+        fail_next_dir_fsync();
+        let error = atomic_write(&path, b"new")
+            .expect_err("a failed directory fsync must not report success");
+        assert_eq!(error.code, crate::error::ErrorCode::Io, "{}", error.message);
+        assert_eq!(error.reason(), Some(DIR_FSYNC_FAILED_REASON));
+        assert!(
+            error.message.contains("目录 fsync 失败")
+                && error.message.contains(&dir.path().display().to_string()),
+            "error must be actionable (what failed + which directory): {}",
+            error.message
+        );
+        // The rename itself already published the bytes; it is the durability
+        // that failed. Callers must not treat this as "nothing happened".
+        assert_eq!(fs::read(&path).unwrap(), b"new");
+
+        // Injection is one-shot per thread; a retry converges.
+        atomic_write(&path, b"retry").unwrap();
+        assert_eq!(fs::read(&path).unwrap(), b"retry");
+        let leftovers: Vec<_> = fs::read_dir(dir.path())
+            .unwrap()
+            .filter_map(|entry| entry.ok())
+            .filter(|entry| entry.file_name().to_string_lossy().contains(".tmp-"))
+            .collect();
+        assert!(leftovers.is_empty(), "no temp residue: {leftovers:?}");
+    }
+
+    /// §8.3/D6: the repair path replaces a broad DACL (explicit `Everyone`
+    /// allow ACE) instead of appending to it, and the result verifies private.
+    #[cfg(windows)]
+    #[test]
+    fn windows_reset_private_dacl_repairs_explicit_broad_ace() {
+        let dir = tempdir().unwrap();
+        let target = dir.path().join("explicit-broad");
+        fs::create_dir(&target).unwrap();
+        apply_broad_dacl(&target, false);
+        assert!(
+            verify_private(&target, true).is_err(),
+            "control: the explicit Everyone ACE must fail before repair"
+        );
+
+        reset_private_dacl(&target, true).unwrap();
+        verify_private(&target, true).unwrap();
+    }
+
+    /// §8.3/D6: a broad ACL *inherited* from the parent is removed by the
+    /// protected replacement DACL (this is the `.grain` repro), and children
+    /// created afterwards inherit only the private ACEs.
+    #[cfg(windows)]
+    #[test]
+    fn windows_reset_private_dacl_repairs_inherited_broad_acl() {
+        let dir = tempdir().unwrap();
+        let parent = dir.path().join("parent");
+        fs::create_dir(&parent).unwrap();
+        apply_broad_dacl(&parent, true);
+        let child = parent.join("child");
+        fs::create_dir(&child).unwrap(); // inherits Everyone
+        assert!(verify_private(&child, true).is_err());
+
+        reset_private_dacl(&child, true).unwrap();
+        verify_private(&child, true).unwrap();
+
+        let grandchild = child.join("grandchild");
+        fs::create_dir(&grandchild).unwrap();
+        verify_private(&grandchild, true).unwrap();
+    }
+
+    /// §8.3/D6: a NULL DACL grants everyone full access; the replacement DACL
+    /// must repair it and verify private.
+    #[cfg(windows)]
+    #[test]
+    fn windows_reset_private_dacl_repairs_null_dacl() {
+        let dir = tempdir().unwrap();
+        let target = dir.path().join("null-dacl");
+        fs::create_dir(&target).unwrap();
+        apply_null_dacl(&target);
+        assert!(verify_private(&target, true).is_err());
+
+        reset_private_dacl(&target, true).unwrap();
+        verify_private(&target, true).unwrap();
+    }
+
+    /// §D6: a file path is repaired too (current user full control, no
+    /// inheritance flags on a file).
+    #[cfg(windows)]
+    #[test]
+    fn windows_reset_private_dacl_repairs_sensitive_file() {
+        let dir = tempdir().unwrap();
+        let path = dir.path().join("token");
+        fs::write(&path, b"secret").unwrap();
+        apply_broad_dacl(&path, false);
+        assert!(verify_private(&path, false).is_err());
+
+        reset_private_dacl(&path, false).unwrap();
+        verify_private(&path, false).unwrap();
+    }
+
+    /// §D6: an unreplaceable path (missing) is an actionable `E_IO`, never a
+    /// false success.
+    #[cfg(windows)]
+    #[test]
+    fn windows_reset_private_dacl_missing_path_is_e_io() {
+        let dir = tempdir().unwrap();
+        let missing = dir.path().join("missing");
+        let error = reset_private_dacl(&missing, true)
+            .expect_err("a missing path cannot have its DACL replaced");
+        assert_eq!(error.code, crate::error::ErrorCode::Io, "{}", error.message);
+        assert_eq!(error.reason(), Some("acl_apply"));
+        assert!(
+            error.message.contains("替换 ACL 失败") && error.message.contains("missing"),
+            "error must be actionable: {}",
+            error.message
+        );
+    }
+
+    /// §D6/CLI: when the replacement cannot be applied, the failure is `E_IO`
+    /// (doctor maps it to a finding -> exit 3) and nothing is claimed repaired.
+    #[cfg(windows)]
+    #[test]
+    fn windows_reset_private_dacl_injected_failure_is_e_io_then_recovers() {
+        let dir = tempdir().unwrap();
+        let target = dir.path().join("injected");
+        fs::create_dir(&target).unwrap();
+        set_private_perms(&target, true).unwrap();
+
+        fail_next_dacl_reset();
+        let error = reset_private_dacl(&target, true)
+            .expect_err("injected DACL replacement failure must not report success");
+        assert_eq!(error.code, crate::error::ErrorCode::Io, "{}", error.message);
+        assert_eq!(error.reason(), Some("acl_apply"));
+
+        // One-shot injection: the retry converges and verifies private.
+        reset_private_dacl(&target, true).unwrap();
+        verify_private(&target, true).unwrap();
+    }
+
+    /// Unix counterpart of the DACL repair: `reset_private_dacl` applies the
+    /// documented `0700`/`0600` repair (same contract as `set_private_perms`).
+    #[cfg(unix)]
+    #[test]
+    fn unix_reset_private_dacl_restores_private_modes() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempdir().unwrap();
+        let directory = dir.path().join("loose-dir");
+        fs::create_dir(&directory).unwrap();
+        fs::set_permissions(&directory, fs::Permissions::from_mode(0o777)).unwrap();
+        reset_private_dacl(&directory, true).unwrap();
+        assert_eq!(
+            fs::metadata(&directory).unwrap().permissions().mode() & 0o777,
+            0o700
+        );
+        verify_private(&directory, true).unwrap();
+
+        let file = directory.join("loose-file");
+        fs::write(&file, b"x").unwrap();
+        fs::set_permissions(&file, fs::Permissions::from_mode(0o666)).unwrap();
+        reset_private_dacl(&file, false).unwrap();
+        assert_eq!(
+            fs::metadata(&file).unwrap().permissions().mode() & 0o777,
+            0o600
+        );
+        verify_private(&file, false).unwrap();
     }
 }

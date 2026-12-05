@@ -16,6 +16,7 @@
 
 use std::collections::HashSet;
 
+use serde::{Deserialize, Serialize};
 use tantivy::query::{
     AllQuery, BooleanQuery, BoostQuery, EmptyQuery, Occur, PhrasePrefixQuery, PhraseQuery, Query,
     TermQuery,
@@ -696,9 +697,72 @@ fn snippet_for_path(engine: &Engine, path: &str, query: &str) -> String {
 // Search execution (`§6.4`)
 // ---------------------------------------------------------------------------------------------
 
+/// Structured zero-hit completeness (`§6.4`/§7.2, design D4).
+///
+/// `index_stale` is the real index health state and `substring_scan` the real
+/// fallback outcome at the moment of the search; they are authoritative for the
+/// `E_NOT_FOUND` result and MUST NOT be re-derived from `reason`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ZeroHit {
+    pub reason: SearchReason,
+    pub index_stale: bool,
+    pub substring_scan: SubstringScan,
+    pub total_hits: usize,
+}
+
+/// Detailed search outcome: either hits, or the real completeness state of a
+/// zero-hit search. `search_notes` collapses the latter into `E_NOT_FOUND` for
+/// the CLI/IPC contract; MCP maps it straight into `structuredContent` (§7.2).
+#[derive(Debug, Clone, PartialEq)]
+pub enum SearchOutcome {
+    Hits(SearchResult),
+    ZeroHit(ZeroHit),
+}
+
+impl SearchOutcome {
+    /// Structured zero-hit payload when nothing matched.
+    pub fn zero_hit(&self) -> Option<&ZeroHit> {
+        match self {
+            SearchOutcome::ZeroHit(zero_hit) => Some(zero_hit),
+            SearchOutcome::Hits(_) => None,
+        }
+    }
+}
+
+/// Honest zero-hit reason from the actual completeness state (§6.4, G7).
+fn zero_hit_reason(
+    index_stale: bool,
+    substring_scan: SubstringScan,
+    fallback_chars_needed: bool,
+) -> SearchReason {
+    if index_stale {
+        SearchReason::IndexStale
+    } else if substring_scan == SubstringScan::Truncated {
+        SearchReason::FallbackTruncated
+    } else if fallback_chars_needed && substring_scan == SubstringScan::Skipped {
+        SearchReason::FallbackSkipped
+    } else {
+        SearchReason::NoResults
+    }
+}
+
 /// Execute a search using the current index generation plus the honest
 /// substring fallback over `notes_scan`.
+///
+/// A zero hit is collapsed into `E_NOT_FOUND` carrying the documented
+/// `data.context.reason` (`§6.4`/§7.5) so the CLI and IPC external contract is
+/// unchanged; use [`search_notes_detailed`] when the real completeness fields
+/// are needed (MCP `structuredContent`).
 pub fn search_notes(engine: &Engine, query: &SearchQuery) -> Result<SearchResult> {
+    match search_notes_detailed(engine, query)? {
+        SearchOutcome::Hits(result) => Ok(result),
+        SearchOutcome::ZeroHit(zero_hit) => Err(search_zero_hit(zero_hit.reason)),
+    }
+}
+
+/// Execute a search and keep the real completeness state on zero hits.
+pub fn search_notes_detailed(engine: &Engine, query: &SearchQuery) -> Result<SearchOutcome> {
     let index = engine.index();
     let settings = engine.settings();
     let text = query.query.trim();
@@ -798,23 +862,20 @@ pub fn search_notes(engine: &Engine, query: &SearchQuery) -> Result<SearchResult
     }
 
     if hits.is_empty() {
-        let reason = if index_stale {
-            SearchReason::IndexStale
-        } else if substring_scan == SubstringScan::Truncated {
-            SearchReason::FallbackTruncated
-        } else if fallback_chars_needed && substring_scan == SubstringScan::Skipped {
-            SearchReason::FallbackSkipped
-        } else {
-            SearchReason::NoResults
-        };
-        return Err(search_zero_hit(reason));
+        let reason = zero_hit_reason(index_stale, substring_scan, fallback_chars_needed);
+        return Ok(SearchOutcome::ZeroHit(ZeroHit {
+            reason,
+            index_stale,
+            substring_scan,
+            total_hits,
+        }));
     }
-    Ok(SearchResult {
+    Ok(SearchOutcome::Hits(SearchResult {
         hits,
         index_stale,
         substring_scan,
         total_hits,
-    })
+    }))
 }
 
 fn hit_from_stored(stored: StoredNote, snippet: String, score: Option<f32>) -> SearchHit {
@@ -1414,5 +1475,72 @@ created: 2026-12-05\nupdated: 2026-12-05\n---\n\nbody\n"
                 "notes/grain/c.md".to_string()
             ]
         );
+    }
+
+    #[test]
+    fn zero_hit_reason_comes_from_real_completeness_state() {
+        use crate::error::SearchReason;
+        use crate::types::SubstringScan;
+        // Stale index always wins: even a completed scan cannot claim absence.
+        assert_eq!(
+            zero_hit_reason(true, SubstringScan::Scanned, false),
+            SearchReason::IndexStale
+        );
+        assert_eq!(
+            zero_hit_reason(true, SubstringScan::Skipped, true),
+            SearchReason::IndexStale
+        );
+        assert_eq!(
+            zero_hit_reason(true, SubstringScan::Truncated, false),
+            SearchReason::IndexStale
+        );
+        // Fresh index: the actual fallback outcome decides the reason.
+        assert_eq!(
+            zero_hit_reason(false, SubstringScan::Scanned, false),
+            SearchReason::NoResults
+        );
+        assert_eq!(
+            zero_hit_reason(false, SubstringScan::Truncated, false),
+            SearchReason::FallbackTruncated
+        );
+        assert_eq!(
+            zero_hit_reason(false, SubstringScan::Skipped, true),
+            SearchReason::FallbackSkipped
+        );
+        // A skipped fallback that the query did not need is a complete result.
+        assert_eq!(
+            zero_hit_reason(false, SubstringScan::Skipped, false),
+            SearchReason::NoResults
+        );
+    }
+
+    #[test]
+    fn zero_hit_payload_serializes_real_fields_for_mcp() {
+        let zero_hit = ZeroHit {
+            reason: crate::error::SearchReason::IndexStale,
+            index_stale: true,
+            substring_scan: SubstringScan::Scanned,
+            total_hits: 0,
+        };
+        let json = serde_json::to_value(&zero_hit).unwrap();
+        assert_eq!(
+            json,
+            serde_json::json!({
+                "reason": "index_stale",
+                "indexStale": true,
+                "substringScan": "scanned",
+                "totalHits": 0
+            })
+        );
+        let outcome = SearchOutcome::ZeroHit(zero_hit.clone());
+        assert_eq!(outcome.zero_hit(), Some(&zero_hit));
+        assert!(SearchOutcome::Hits(SearchResult {
+            hits: Vec::new(),
+            index_stale: false,
+            substring_scan: SubstringScan::Skipped,
+            total_hits: 0,
+        })
+        .zero_hit()
+        .is_none());
     }
 }

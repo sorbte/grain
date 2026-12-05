@@ -229,9 +229,9 @@ grain/
 7. 执行 `recovery.run`：意图前滚/回滚 → 同步窗口 → 备份现场 → 分享出站现场 → 合并现场报告 → 索引 pending/需构建的一次性修复（§6.13）。
 8. 打开 vault 元数据与审计：**不做交互式解锁**；若钥匙串存在未过期缓存且 `vault-state.json.lockPending=false`，只在首次 secrets 访问时惰性恢复（§6.6）。
 9. 绑定本机 IPC 与 HTTP 监听；原子写 `daemon.json`（含 `protocolVersion`）。
-10. `/health` 的 `ready` 从此刻起为 true。
-11. 启动 notify 监听：快扫对账 → 订阅事件 → 二轮对账 → 缓冲事件应用 → `indexReady=true`。
-12. 启动同步调度（`sync.backend=git` 时）。
+10. `/health` 的 `ready` 从此刻起为 true（监听已可用）。
+11. 启动对账（recovery 之后的 notify 快扫/二轮对账与索引修复）必须在 `daemon.startTimeoutSeconds` 内完成：完成时 `indexReady=true`；若超时仍未完成，daemon MUST 转入 `degraded`、`ready=false`、`indexReady=false`，业务写返回 `E_BUSY`，读继续用已打开的旧代际，health/status/doctor 给出修复动作（`grain daemon restart` / `grain index rebuild`），不得长期以 ready 谎报成功。预算内完成则行为不变。
+12. 启动 notify 监听与同步调度（`sync.backend=git` 时）。
 
 **退出**（预算 5 s；超预算时记录 `shutdown.drain_timeout` 并强制退出，由下次启动的 `recovery.run` 收敛）：
 1. 停止接受新请求（HTTP `/mcp` 返回 503 `E_BUSY`）。
@@ -560,7 +560,7 @@ CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT NOT NULL);
 | `sync-state.json` | `{v,backend,lastRun,lastCommit,lastPullAt,lastPushAt,updatedAt,syncWindow?}` | `syncWindow={startedAt,preHead,paths}`；不含远端 URL/路径/明文 |
 | `known_hosts` | SSH 主机密钥 | 仅 `sync trust-host --yes` 写入 |
 
-原子写：同目录临时文件 + fsync + rename。**目录持久化**：Linux 上 rename 后 MUST `fsync` 父目录（`notes/`、`secrets/`、`objects/`、`.grain/` 控制文件、备份/分享输出目录）；Windows 没有文档化的目录 fsync，只能尽力而为，必须明确掉电窗口：**进程崩溃一致，但主机掉电可能丢失最近 rename 的目录项**（用户已收到成功的写也可能丢，靠 §6.13 恢复与文件哈希判定）。Windows 用 `ReplaceFileW` 保留 ACL/属性并原子替换**已存在**文件（新文件用 `MoveFileExW`）；`ReplaceFileW` **不解决共享冲突**——目标被无 `FILE_SHARE_DELETE` 的句柄打开时仍 `ERROR_SHARING_VIOLATION`，因此读侧统一带 `FILE_SHARE_DELETE` 打开，写侧有界重试。`daemon.json` 缺失或损坏视为未运行；`token` 缺失时下次启动重新生成（旧客户端需重新读取）。日志轮转阈值与份数由 `daemon.logMaxBytes` / `daemon.logKeepFiles` 控制（见附录 A）。
+原子写：同目录临时文件 + fsync + rename。**目录持久化**：Linux 上 rename 后 MUST `fsync` 父目录（`notes/`、`secrets/`、`objects/`、`.grain/` 控制文件、备份/分享输出目录）；若父目录 fsync 失败，操作 MUST 返回 `E_IO`，`context.reason=dir_fsync_failed`，不得报告成功；调用方按 §6.1 的写失败语义回滚/保留 intent，恢复状态机收敛。Windows 没有文档化的目录 fsync，只能尽力而为，必须明确掉电窗口：**进程崩溃一致，但主机掉电可能丢失最近 rename 的目录项**（用户已收到成功的写也可能丢，靠 §6.13 恢复与文件哈希判定）。Windows 用 `ReplaceFileW` 保留 ACL/属性并原子替换**已存在**文件（新文件用 `MoveFileExW`）；`ReplaceFileW` **不解决共享冲突**——目标被无 `FILE_SHARE_DELETE` 的句柄打开时仍 `ERROR_SHARING_VIOLATION`，因此读侧统一带 `FILE_SHARE_DELETE` 打开，写侧有界重试。`daemon.json` 缺失或损坏视为未运行；`token` 缺失时下次启动重新生成（旧客户端需重新读取）。日志轮转阈值与份数由 `daemon.logMaxBytes` / `daemon.logKeepFiles` 控制（见附录 A）。
 
 ### 5.12 版本与升级
 
@@ -1106,11 +1106,13 @@ CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT NOT NULL);
 | disk | `usage` | `--json` | 各类数据占用与配额 |
 | audit | `tail` / `summary` | `--limit` `--json` | 只读 |
 | 顶层 | `skill` | — | 输出内置使用手册（与 MCP `kb_man` 同源） |
-| 顶层 | `bench` | `--docs <n>` `--out <file>` `--baseline <file>` `--tolerance <x>` `--json` | 生成确定性语料并测量重建/查询/CLI/RSS/体积比；写文件并输出 JSON |
+| 顶层 | `bench` | `--docs <n>` `--corpus <dir>` `--out <file>` `--baseline <file>` `--tolerance <x>` `--json` | 生成确定性语料（或只读 operator 提供的真实语料）并测量重建/查询/体积比；写文件并输出 JSON |
 
 - `--json` 只注册在只读命令上（`bench --json` 例外：它只输出报告，不写用户数据）；写命令传入 `--json` 按未知选项退 2。
 - 未注册命令退 2 并列出可用命令。
 - `bench` 在临时目录生成语料、使用临时数据目录，不触碰用户数据；默认执行一次 2000 篇档位，`--docs` 可指定 10000/50000。
+- `bench --corpus <dir>`（P0 收尾新增的 CLI 契约）以**只读**方式使用 operator 提供的真实语料构建同一设计 schema 的测量；不复制语料、不提交仓库、不记录正文或绝对路径，报告记录语料来源/字节数/文档数。语料路径缺失/不可读/非目录在测量开始前返回 `E_INVALID`。真实语料结果与合成语料结果分别记录，不得互相替代。
+- `grain bench` 的 `rssMb`/`cliHotP50Ms` 是 bench harness 进程内读数，**不是** daemon 稳态预算；真实 daemon 的 50k 稳态 RSS、CLI 热态、启动到 ready、commit p95 由独立 harness 在真实 daemon 进程上测量（§9.3），两者不得混用。
 
 ### 7.2 MCP 工具（16 个）
 
@@ -1168,13 +1170,13 @@ CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT NOT NULL);
 - 仅绑定 `127.0.0.1`；端口默认 47821，占用即启动失败（给出可操作错误，不自动递增）。
 - `rmcp` 需要启用 features：`server`、`macros`、`transport-io`、`transport-streamable-http-server`（后者已传递启用 `transport-streamable-http-server-session`）；`StreamableHttpServerConfig` 显式设置 `with_legacy_session_mode(false)`（**rmcp 默认是 true**，旧版本请求会建 session）、`with_json_response(true)`（若工具发出通知，rmcp 会回退 SSE；Grain 的 stateless 工具不得发通知）、`with_max_request_body_bytes`、`with_allowed_hosts`、`with_stateless_protocol_metadata_required(true)`。协议版本通过实现 `ServerHandler::supported_protocol_versions` 只返回 `[V_2026_07_28]`（默认返回全部已知版本；2026-07-28 起无 `initialize`、无 session，版本/能力在每请求 `_meta` 中声明）。
 - 请求体上限 `mcp.bodyMaxBytes`（默认 20 MiB，范围 16–64 MiB），由 `StreamableHttpServerConfig::with_max_request_body_bytes` 流式限制，超限 413；正文在写入前已拒绝控制字符（§5.2/§8.6），因此 JSON 转义最坏约 2×（8 MiB 正文最坏 ≈16 MiB 转义串 + 字段/信封），20 MiB 留出余量。
-- `/health` 的 `ready` = HTTP + 权威库 + vault 元数据可用；`indexReady` = 启动对账完成且 `health.state=ok`；`state` ∈ `starting|ready|degraded|stopping`。
+- `/health` 的 `ready` = HTTP + 权威库 + vault 元数据可用；`indexReady` = 启动对账完成且 `health.state=ok`；`state` ∈ `starting|ready|degraded|stopping`。启动对账超过 `daemon.startTimeoutSeconds` 未完成时，`state=degraded`、`ready=false`、`indexReady=false`，业务写 `E_BUSY`、读沿用旧代际，doctor/status 给出修复动作（§4.3 step 11）。
 - 协议与传输：只声明 2026-07-28；旧客户端在 discover/首请求收到不支持错误并提示升级。HTTP 客户端 MUST 发送：`Accept: application/json, text/event-stream`、`Content-Type: application/json`；**每个 POST 必须带 `MCP-Protocol-Version` 头**；`tools/call` 还必须带 `Mcp-Method: tools/call` 与 `Mcp-Name: <工具名>`，缺失/不匹配按规范返回 400（HeaderMismatch）。stateless 下 GET/DELETE `/mcp` 返回 405（不要给 session manager 配 event store，否则 GET 会变成可用）；不发送 server-initiated 通知。日志记录每请求声明的协议版本。
 - `allowed_hosts` 只允许 `127.0.0.1`/`localhost`（默认 loopback Host 校验，防 DNS rebinding）；不调用 `disable_allowed_hosts`。Origin 校验默认关闭（本机非浏览器客户端无 Origin）；将来支持浏览器时用 `allowed_origins` 白名单。
 
 ### 7.4 本机 IPC 协议
 
-- 通道：Linux `AF_UNIX`（socket 文件 `0600`，服务端校验 `SO_PEERCRED` 同 uid）；Windows 优先 `AF_UNIX`（socket 文件 ACL 可收紧，Win11 实测可设），不可用时回退 `127.0.0.1` + Bearer（`ipc.mode=auto`）。AF_UNIX 路径受 `sun_path` 长度限制（Linux 108 字节；Windows 语义相近），socket 放在数据目录 `.grain/` 下的短名；`ipc.mode=socket` 在路径超长时启动失败并提示改用 `http`，`auto` 自动回退。Windows 崩溃可能残留 socket 文件：`bind` 失败 10048 且 `dial` 10061 可判定无人监听 → 先探测再删残留重试；仍失败时 `auto` 回退 `http`、`socket` 模式启动失败。
+- 通道：Linux `AF_UNIX`（socket 文件 `0600`，服务端校验 `SO_PEERCRED` 同 uid）。**P0 Windows 契约**：Windows 上不使用 AF_UNIX，本机 IPC 固定为 `127.0.0.1` 回环 TCP + `.grain/token` Bearer（`ipc.mode=auto` 在 Windows 解析为 `http`；`ipc.mode=socket` 在 Windows 启动失败并给出可操作原因）；这是对 v2.1「优先 AF_UNIX」的收尾明确化，AF_UNIX on Windows 延后，残余风险记录在 `docs/dual-platform-report.md`（同用户本机进程可读 token，与 §8.1 威胁模型一致）。Linux 上 `ipc.mode=socket` 路径超长时启动失败并提示改用 `http`，`auto` 自动回退。
 - 协议：JSON-RPC 2.0，UTF-8，一行一个 JSON 对象，行上限 **32 MiB**（正文已拒绝控制字符，JSON 转义最坏约 2×；32 MiB 足够容纳 8 MiB 正文 + 字段余量）；请求/响应/错误结构同 JSON-RPC 2.0。
 - 方法签名（参数为对象；返回为 `result` 字段内容）：
 
@@ -1224,7 +1226,7 @@ CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT NOT NULL);
 
 - 未注册方法 → `E_UNSUPPORTED`。
 - 长任务（重建、备份、分享、合并）不设全局请求超时；客户端按需设置。
-- `ipc.mode` 控制本机通道：`auto`（默认）= Linux 用 AF_UNIX、Windows 在 socket 文件 ACL 达标时用 AF_UNIX，否则回退 `127.0.0.1` + Bearer；`socket` 强制 AF_UNIX（失败即启动失败）；`http` 强制回环 HTTP + Bearer。启动日志记录实际通道。
+- `ipc.mode` 控制本机通道：`auto`（默认）= Linux 用 AF_UNIX、Windows 用 `127.0.0.1` + Bearer；`socket` 在 Linux 强制 AF_UNIX（失败即启动失败）、在 Windows 不支持（启动失败并给出可操作原因）；`http` 强制回环 HTTP + Bearer。启动日志与 `daemon.json.ipcMode` 记录实际通道。
 - `share.*` 参数：`share.create{selection:{projects?,tags?,since?,withSecrets?},out?,remote?}`、`share.update{snapshotId,message?}`、`share.list{}`、`share.status{snapshotId}`、`share.delete{snapshotId,remote?,confirm?}`、`share.export{snapshotId,out,format?:zip\|dir,embedKey?,confirm?}`、`share.rotate{snapshotId}`、`share.key.show{snapshotId?\|keyId?}`、`share.key.export{snapshotId?\|keyId?,out,confirm?}`、`share.key.import{stagingId,file}`、`share.pull{source,kind?}`、`share.importFile{files,group?}`、`share.verify{stagingId}`、`share.staging.list{}`、`share.staging.inspect{stagingId}`、`share.clean{stagingId}`、`share.review{stagingId}`、`share.merge{stagingId,mode:"decisions"\|"curated"\|"force",decisions?,force?,dryRun?,keepStaging?,confirm?}`。
 - 列表方法（`notes.list`/`vault.list`/`drift.list`/`trash.list`）统一分页：`limit` 默认 100、上限 1000，`offset` 默认 0；越界返回空数组。
 - `mcp.rotateToken` 由 daemon 生成新 token、原子写 `token` 文件、替换内存值；旧 token 立即 401。CLI 的 `mcp rotate-token` 只经此方法，不直接改文件。
@@ -1347,7 +1349,7 @@ wrap = AES-256-GCM(KEK, 12 B nonce, DEK) + KDF 参数 + salt → secrets/.vault/
 
 | 入口 | 凭据 | 说明 |
 |---|---|---|
-| 本机 IPC | OS 身份 | Linux `SO_PEERCRED`；Windows AF_UNIX/回退 token |
+| 本机 IPC | OS 身份（Linux）/ Bearer token（Windows P0） | Linux `SO_PEERCRED`；Windows P0 为 loopback TCP + `.grain/token` Bearer（AF_UNIX 延后，见 §7.4） |
 | HTTP `/mcp` | Bearer token（`/health` 除外） | token 32 B，常量时间比较；轮换即失效 |
 | secrets 读取 | 人工解锁会话或 agent 凭据 | 二者独立；会话 TTL 默认 600 s |
 | agent 凭据 | `X-Grain-Agent-Key`（经工具层） | 每次验证、不建会话、按 label 限速 |
@@ -1425,8 +1427,10 @@ wrap = AES-256-GCM(KEK, 12 B nonce, DEK) + KDF 参数 + salt → secrets/.vault/
 
 ### 9.3 测量方法
 
-- 内置 `grain bench`：语料生成（确定性 seed）、索引重建、查询 p50/p95、CLI 热态、稳态 RSS、索引/对象/语料体积；输出 JSON 并可写文件，可作为基线。
-- 基准 JSON schema v1：`{v:1,os,arch,rustVersion,tantivyVersion,docs,seed,corpusBytes,indexBytes,objectBytes,insertMs,queryP50Ms,queryP95Ms,cliHotP50Ms,rssMb,builtAt}`；字段只增不删。
+- 内置 `grain bench`：语料生成（确定性 seed）、索引重建、查询 p50/p95、体积测量；输出 JSON 并可写文件，可作为基线。
+- `grain bench --corpus <dir>`：只读 operator 提供的真实语料，测量同一设计 schema 的建库/查询/体积；不复制/修改/提交语料，报告记录语料来源标签、文档数、字节数与测量条件（不写正文/绝对路径）；缺失/不可读/非目录 → `E_INVALID`。
+- **真实 daemon 进程测量**（独立 harness，不由 bench 进程冒充）：50k 稳态 RSS、CLI 热态中位、启动到 `/health.ready`、索引 commit p95。报告 MUST 记录进程边界（daemon vs bench harness）、平台/核数/采样方法、3 次中位或全部原始样本；daemon RSS 对照 §9.1 目标，bench 的 `rssMb` 不参与该判定。
+- 基准 JSON schema v1：`{v:1,os,arch,rustVersion,tantivyVersion,docs,seed,corpusBytes,indexBytes,objectBytes,insertMs,queryP50Ms,queryP95Ms,cliHotP50Ms,rssMb,builtAt}`；字段只增不删。收尾新增只增字段：`corpusSource`（合成/真实语料标签、文档数、字节数，不含绝对路径）、`processBoundary`（`bench`/`daemon`）、`samples`/`medians`（原始样本与中位，按平台与测量轮）。
 - `--baseline <file>`：读取同 schema 基线，逐指标比较；任一指标超过 `baseline × 1.20`（默认容差，可配 `--tolerance`）记为 `regression`；有 `regression` 时退出码 3，否则 0；结果 JSON 增加 `regression:{field,baseline,current,ratio}[]`。无基线时只输出本次报告。
 - 平台：Windows 用 `GetProcessMemoryInfo`，Linux 读 `/proc/self/status`。
 - CI/本地均可复跑；报告写到用户指定路径（默认临时文件），不进入用户数据目录。

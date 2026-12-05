@@ -57,11 +57,7 @@ impl HttpResp {
     }
 
     fn jsonrpc_error_code(&self) -> Option<i64> {
-        self.json
-            .as_ref()?
-            .get("error")?
-            .get("code")?
-            .as_i64()
+        self.json.as_ref()?.get("error")?.get("code")?.as_i64()
     }
 
     fn body_snippet(&self) -> Value {
@@ -146,13 +142,13 @@ const HEADER_MCP_NAME: &str = "Mcp-Name";
 
 fn check_discover_value(value: &Value) -> Result<String, String> {
     if let Some(error) = value.get("error") {
-        return Err(format!("JSON-RPC error instead of discover result: {error}"));
+        return Err(format!(
+            "JSON-RPC error instead of discover result: {error}"
+        ));
     }
     let result = value.get("result").ok_or("response has no `result`")?;
     if result.get("resultType").and_then(Value::as_str) != Some("complete") {
-        return Err(format!(
-            "result.resultType is not \"complete\": {result}"
-        ));
+        return Err(format!("result.resultType is not \"complete\": {result}"));
     }
     let supported = result
         .get("supportedVersions")
@@ -187,13 +183,13 @@ fn check_discover_value(value: &Value) -> Result<String, String> {
 
 fn check_tools_list_value(value: &Value) -> Result<String, String> {
     if let Some(error) = value.get("error") {
-        return Err(format!("JSON-RPC error instead of tools/list result: {error}"));
+        return Err(format!(
+            "JSON-RPC error instead of tools/list result: {error}"
+        ));
     }
     let result = value.get("result").ok_or("response has no `result`")?;
     if result.get("resultType").and_then(Value::as_str) != Some("complete") {
-        return Err(format!(
-            "result.resultType is not \"complete\": {result}"
-        ));
+        return Err(format!("result.resultType is not \"complete\": {result}"));
     }
     let tools = result
         .get("tools")
@@ -233,7 +229,9 @@ fn check_tools_list_value(value: &Value) -> Result<String, String> {
 
 fn check_call_result_common(value: &Value, expected_text: &str) -> Result<Value, String> {
     if let Some(error) = value.get("error") {
-        return Err(format!("JSON-RPC error instead of tools/call result: {error}"));
+        return Err(format!(
+            "JSON-RPC error instead of tools/call result: {error}"
+        ));
     }
     let result = value.get("result").ok_or("response has no `result`")?;
     if result.get("isError").and_then(Value::as_bool) != Some(false) {
@@ -265,9 +263,7 @@ fn check_call_result_common(value: &Value, expected_text: &str) -> Result<Value,
 fn check_echo_value(value: &Value) -> Result<String, String> {
     let structured = check_call_result_common(value, "hello grain")?;
     if structured.get("echo").and_then(Value::as_str) != Some("hello grain") {
-        return Err(format!(
-            "structuredContent.echo mismatch: {structured}"
-        ));
+        return Err(format!("structuredContent.echo mismatch: {structured}"));
     }
     Ok(format!(
         "isError=false content[0].text=\"hello grain\" structuredContent={structured}"
@@ -287,7 +283,8 @@ fn check_add_value(value: &Value) -> Result<String, String> {
 fn ensure_no_session_header(resp: &HttpResp) -> Result<(), String> {
     if resp.header("mcp-session-id").is_some() {
         return Err(
-            "response carried Mcp-Session-Id; the 2026-07-28 lifecycle must be stateless".to_string(),
+            "response carried Mcp-Session-Id; the 2026-07-28 lifecycle must be stateless"
+                .to_string(),
         );
     }
     Ok(())
@@ -376,14 +373,13 @@ async fn send_method(
 }
 
 fn request_headers_debug(headers: &[(&str, &str)]) -> Value {
-    json!(
-        headers
-            .iter()
-            .map(|(name, value)| json!({ "name": name, "value": value }))
-            .collect::<Vec<_>>()
-    )
+    json!(headers
+        .iter()
+        .map(|(name, value)| json!({ "name": name, "value": value }))
+        .collect::<Vec<_>>())
 }
 
+#[allow(clippy::too_many_arguments)]
 async fn http_case(
     client: &reqwest::Client,
     url: &str,
@@ -441,7 +437,9 @@ async fn http_case(
                 );
             }
             match check(&response) {
-                Ok(notes) => CaseResult::pass(id, group, name, Some(status), notes, evidence(json!({}))),
+                Ok(notes) => {
+                    CaseResult::pass(id, group, name, Some(status), notes, evidence(json!({})))
+                }
                 Err(error) => CaseResult::fail(
                     id,
                     group,
@@ -465,7 +463,9 @@ async fn http_case(
                         truncate(&response.raw, 500)
                     ),
                     "unexpected status",
-                    evidence(json!({ "expectedHttpStatus": code, "expectedJsonRpcCode": jsonrpc_code })),
+                    evidence(
+                        json!({ "expectedHttpStatus": code, "expectedJsonRpcCode": jsonrpc_code }),
+                    ),
                 );
             }
             let actual_code = response.jsonrpc_error_code();
@@ -480,7 +480,9 @@ async fn http_case(
                         truncate(&response.raw, 500)
                     ),
                     "unexpected JSON-RPC error code",
-                    evidence(json!({ "expectedHttpStatus": code, "expectedJsonRpcCode": jsonrpc_code, "actualJsonRpcCode": actual_code })),
+                    evidence(
+                        json!({ "expectedHttpStatus": code, "expectedJsonRpcCode": jsonrpc_code, "actualJsonRpcCode": actual_code }),
+                    ),
                 );
             }
             CaseResult::pass(
@@ -489,7 +491,9 @@ async fn http_case(
                 name,
                 Some(status),
                 format!("HTTP {status} + JSON-RPC error code {jsonrpc_code}"),
-                evidence(json!({ "expectedHttpStatus": code, "expectedJsonRpcCode": jsonrpc_code })),
+                evidence(
+                    json!({ "expectedHttpStatus": code, "expectedJsonRpcCode": jsonrpc_code }),
+                ),
             )
         }
     }
@@ -499,7 +503,11 @@ async fn http_case(
 // Raw TCP: Host header validation (clients may rewrite Host, raw bytes will not)
 // ---------------------------------------------------------------------------
 
-fn raw_http_blocking(address: &str, host_header: &str, body: &Value) -> anyhow::Result<(u16, String)> {
+fn raw_http_blocking(
+    address: &str,
+    host_header: &str,
+    body: &Value,
+) -> anyhow::Result<(u16, String)> {
     use std::io::{Read, Write};
     let body = serde_json::to_string(body)?;
     let request = format!(
@@ -595,38 +603,110 @@ async fn shutdown_http(mut child: HttpChild) {
 // ---------------------------------------------------------------------------
 
 const DEFAULT_HTTP_CASE_NAMES: &[(&str, &str)] = &[
-    ("http.discover", "server/discover over Streamable HTTP (2026-07-28 stateless)"),
-    ("http.tools_list", "tools/list over Streamable HTTP returns echo/add"),
-    ("http.tools_call_echo", "tools/call echo returns content + structuredContent"),
-    ("http.tools_call_add", "tools/call add returns content + structuredContent"),
-    ("http.err.missing_protocol_version", "missing MCP-Protocol-Version header is rejected (400 -32020)"),
-    ("http.err.missing_meta", "missing per-request _meta is rejected (400 -32602)"),
-    ("http.err.discover_missing_meta", "server/discover without _meta is rejected (400 -32602)"),
-    ("http.err.old_version_in_meta", "declared old protocol version in _meta is rejected (400 -32022)"),
-    ("http.compat.old_version_header_only", "old MCP-Protocol-Version header without _meta (documented fallback)"),
-    ("http.err.missing_mcp_method", "missing Mcp-Method header is rejected (400 -32020)"),
-    ("http.err.missing_mcp_name", "tools/call missing Mcp-Name is rejected (400 -32020)"),
-    ("http.err.mcp_name_mismatch", "tools/call mismatched Mcp-Name is rejected (400 -32020)"),
-    ("http.get_405", "GET /mcp is 405 (stateless, no event store)"),
-    ("http.delete_405", "DELETE /mcp is 405 (stateless, no event store)"),
-    ("http.host_forbidden", "Host outside allowed_hosts is rejected (403, raw TCP)"),
-    ("http.raw_host_allowed", "raw HTTP with allowed Host succeeds (positive control)"),
+    (
+        "http.discover",
+        "server/discover over Streamable HTTP (2026-07-28 stateless)",
+    ),
+    (
+        "http.tools_list",
+        "tools/list over Streamable HTTP returns echo/add",
+    ),
+    (
+        "http.tools_call_echo",
+        "tools/call echo returns content + structuredContent",
+    ),
+    (
+        "http.tools_call_add",
+        "tools/call add returns content + structuredContent",
+    ),
+    (
+        "http.err.missing_protocol_version",
+        "missing MCP-Protocol-Version header is rejected (400 -32020)",
+    ),
+    (
+        "http.err.missing_meta",
+        "missing per-request _meta is rejected (400 -32602)",
+    ),
+    (
+        "http.err.discover_missing_meta",
+        "server/discover without _meta is rejected (400 -32602)",
+    ),
+    (
+        "http.err.old_version_in_meta",
+        "declared old protocol version in _meta is rejected (400 -32022)",
+    ),
+    (
+        "http.compat.old_version_header_only",
+        "old MCP-Protocol-Version header without _meta (documented fallback)",
+    ),
+    (
+        "http.err.missing_mcp_method",
+        "missing Mcp-Method header is rejected (400 -32020)",
+    ),
+    (
+        "http.err.missing_mcp_name",
+        "tools/call missing Mcp-Name is rejected (400 -32020)",
+    ),
+    (
+        "http.err.mcp_name_mismatch",
+        "tools/call mismatched Mcp-Name is rejected (400 -32020)",
+    ),
+    (
+        "http.get_405",
+        "GET /mcp is 405 (stateless, no event store)",
+    ),
+    (
+        "http.delete_405",
+        "DELETE /mcp is 405 (stateless, no event store)",
+    ),
+    (
+        "http.host_forbidden",
+        "Host outside allowed_hosts is rejected (403, raw TCP)",
+    ),
+    (
+        "http.raw_host_allowed",
+        "raw HTTP with allowed Host succeeds (positive control)",
+    ),
 ];
 
 const METADATA_HTTP_CASE_NAMES: &[(&str, &str)] = &[
-    ("http.meta.full_ok", "stateless_protocol_metadata_required: full metadata succeeds"),
-    ("http.meta.missing_header", "stateless_protocol_metadata_required: missing header rejected (400 -32020)"),
-    ("http.meta.missing_meta_version", "stateless_protocol_metadata_required: missing _meta protocolVersion rejected (400 -32602)"),
+    (
+        "http.meta.full_ok",
+        "stateless_protocol_metadata_required: full metadata succeeds",
+    ),
+    (
+        "http.meta.missing_header",
+        "stateless_protocol_metadata_required: missing header rejected (400 -32020)",
+    ),
+    (
+        "http.meta.missing_meta_version",
+        "stateless_protocol_metadata_required: missing _meta protocolVersion rejected (400 -32602)",
+    ),
 ];
 
 const STDIO_CASE_NAMES: &[(&str, &str)] = &[
-    ("env.stdio_server", "stdio MCP server subprocess really starts"),
-    ("stdio.missing_meta_rejected", "stdio: pre-init request without _meta is rejected (-32602)"),
-    ("stdio.discover", "stdio: server/discover without initialize (2026-07-28)"),
+    (
+        "env.stdio_server",
+        "stdio MCP server subprocess really starts",
+    ),
+    (
+        "stdio.missing_meta_rejected",
+        "stdio: pre-init request without _meta is rejected (-32602)",
+    ),
+    (
+        "stdio.discover",
+        "stdio: server/discover without initialize (2026-07-28)",
+    ),
     ("stdio.tools_list", "stdio: tools/list without initialize"),
     ("stdio.tools_call", "stdio: tools/call without initialize"),
-    ("stdio.frames_clean", "stdio: stdout carries only JSON-RPC frames, no log pollution"),
-    ("stdio.eof_exit", "stdio: closing stdin terminates the server with exit code 0"),
+    (
+        "stdio.frames_clean",
+        "stdio: stdout carries only JSON-RPC frames, no log pollution",
+    ),
+    (
+        "stdio.eof_exit",
+        "stdio: closing stdin terminates the server with exit code 0",
+    ),
 ];
 
 const SDK_HTTP_CASE_NAMES: &[(&str, &str)] = &[
@@ -1221,9 +1301,8 @@ async fn stdio_roundtrip(
         ));
     }
     captured.push(buffer.clone());
-    serde_json::from_str(buffer.trim_end()).with_context(|| {
-        format!("stdout frame is not valid JSON (log pollution?): {buffer:?}")
-    })
+    serde_json::from_str(buffer.trim_end())
+        .with_context(|| format!("stdout frame is not valid JSON (log pollution?): {buffer:?}"))
 }
 
 async fn run_stdio_suite(report: &mut Report) {
@@ -1240,7 +1319,12 @@ async fn run_stdio_suite(report: &mut Report) {
                 "cannot launch stdio server",
                 json!({}),
             ));
-            push_skips(report, group, STDIO_CASE_NAMES, "stdio server could not be launched");
+            push_skips(
+                report,
+                group,
+                STDIO_CASE_NAMES,
+                "stdio server could not be launched",
+            );
             return;
         }
     };
@@ -1263,7 +1347,12 @@ async fn run_stdio_suite(report: &mut Report) {
                 "stdio subprocess failed to start",
                 json!({ "exe": exe.display().to_string() }),
             ));
-            push_skips(report, group, STDIO_CASE_NAMES, "stdio subprocess failed to start");
+            push_skips(
+                report,
+                group,
+                STDIO_CASE_NAMES,
+                "stdio subprocess failed to start",
+            );
             return;
         }
     };
@@ -1542,7 +1631,11 @@ async fn run_stdio_suite(report: &mut Report) {
 
     // Read whatever is left on stdout and prove every frame was JSON.
     let mut remainder = String::new();
-    let _ = tokio::time::timeout(Duration::from_secs(5), reader.read_to_string(&mut remainder)).await;
+    let _ = tokio::time::timeout(
+        Duration::from_secs(5),
+        reader.read_to_string(&mut remainder),
+    )
+    .await;
     let mut bad_lines: Vec<String> = Vec::new();
     for line in &captured {
         let trimmed = line.trim();
@@ -1553,7 +1646,10 @@ async fn run_stdio_suite(report: &mut Report) {
     let remainder_trimmed = remainder.trim();
     let remainder_ok = remainder_trimmed.is_empty();
     if !remainder_ok {
-        bad_lines.push(format!("leftover-stdout: {}", truncate(remainder_trimmed, 400)));
+        bad_lines.push(format!(
+            "leftover-stdout: {}",
+            truncate(remainder_trimmed, 400)
+        ));
     }
     let frame_evidence = json!({
         "capturedFrameCount": captured.len(),
@@ -1643,11 +1739,11 @@ fn sdk_client_require_add(call: &CallToolResult) -> Result<i64, String> {
 
 fn protocol_version_error(what: &str, text: &str) -> Result<String, String> {
     let lower = text.to_lowercase();
-    if lower.contains("protocol") || text.contains("-32022") || lower.contains("unsupported version")
+    if lower.contains("protocol")
+        || text.contains("-32022")
+        || lower.contains("unsupported version")
     {
-        Ok(format!(
-            "{what} rejected at handshake as expected: {text}"
-        ))
+        Ok(format!("{what} rejected at handshake as expected: {text}"))
     } else {
         Err(format!(
             "{what} failed, but not with a protocol-version error: {text}"
@@ -1747,7 +1843,9 @@ async fn sdk_http_client_cases(url: &str, report: &mut Report) {
                         .to_string(),
                 )
             }
-            Ok(Err(error)) => protocol_version_error("legacy HTTP Initialize client", &error.to_string()),
+            Ok(Err(error)) => {
+                protocol_version_error("legacy HTTP Initialize client", &error.to_string())
+            }
             Err(_) => Err("legacy HTTP Initialize client connect timed out after 30s".to_string()),
         }
     }

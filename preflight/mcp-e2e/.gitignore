@@ -1,0 +1,3 @@
+# This preflight crate is a standalone Cargo workspace: `cargo run/build`
+# without CARGO_TARGET_DIR would put build artifacts here.
+/target/

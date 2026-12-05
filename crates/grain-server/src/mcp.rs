@@ -14,8 +14,9 @@ use grain_core::constants::{
     KB_TOOLS, LIST_LIMIT_MAX, MAX_BODY_BYTES, MAX_LIST_ITEMS, MAX_LIST_ITEM_CHARS, MAX_QUERY_CHARS,
     MAX_TITLE_CHARS, SEARCH_LIMIT_MAX,
 };
-use grain_core::error::{ErrorCode, GrainError, SearchReason};
+use grain_core::error::GrainError;
 use grain_core::manual::SKILL_TEXT;
+use grain_core::search::{SearchOutcome, ZeroHit};
 use grain_core::types::{
     DeleteOutcome, ListQuery, RenameInput, SearchQuery, StoreInput, StoreOutcome, UpdateInput,
 };
@@ -41,6 +42,13 @@ pub const SERVER_NAME: &str = "grain";
 struct ToolSuccess {
     text: String,
     structured: Option<Value>,
+}
+
+/// `kb_search` outcome: either a normal hit list, or the structured zero-hit
+/// completeness payload from the real search (`§6.4`/§7.2).
+enum SearchToolOutcome {
+    Hits(ToolSuccess),
+    ZeroHit(ZeroHit),
 }
 
 /// Build the stateless Streamable HTTP service for `/mcp`.
@@ -84,8 +92,17 @@ impl GrainMcp {
         name: &str,
         arguments: JsonObject,
     ) -> Result<CallToolResult, McpError> {
+        // `kb_search` is the only tool whose zero hit carries a structured
+        // completeness payload, so it is shaped before the shared result path.
+        if name == "kb_search" {
+            let outcome = self.search(arguments).await;
+            return Ok(match outcome {
+                Ok(SearchToolOutcome::Hits(success)) => success_result(success),
+                Ok(SearchToolOutcome::ZeroHit(zero_hit)) => zero_hit_result(&zero_hit),
+                Err(error) => grain_error_result(&error),
+            });
+        }
         let outcome = match name {
-            "kb_search" => self.search(arguments).await,
             "kb_get" => self.get(arguments).await,
             "kb_list" => self.list(arguments).await,
             "kb_store" => self.store(arguments).await,
@@ -100,10 +117,10 @@ impl GrainMcp {
                 ))
             }
         };
-        Ok(finish(outcome, name == "kb_search"))
+        Ok(finish(outcome))
     }
 
-    async fn search(&self, arguments: JsonObject) -> Result<ToolSuccess, GrainError> {
+    async fn search(&self, arguments: JsonObject) -> Result<SearchToolOutcome, GrainError> {
         reject_unknown_fields(&arguments, &["query", "project", "tags", "limit"])?;
         let query = required_string(&arguments, "query")?;
         if query.trim().is_empty() {
@@ -125,13 +142,18 @@ impl GrainMcp {
             limit,
         };
         let engine = self.state.engine.clone();
-        let result = run_blocking(engine, move |engine| engine.search_notes(&request)).await?;
-        if result.hits.is_empty() {
-            // Honest zero-hit contract: engine returns the reason on Err; a
-            // defensive empty Ok result is still reported as a tool-level error.
-            let reason = zero_hit_reason(&result);
-            return Err(grain_core::error::search_zero_hit(reason));
-        }
+        // Detailed outcome: a zero hit keeps its real `index_stale` and
+        // `substring_scan` values instead of being re-derived from the reason
+        // string (`§6.4`/§7.2, design D4).
+        let outcome =
+            run_blocking(engine, move |engine| engine.search_notes_detailed(&request)).await?;
+        let result = match outcome {
+            SearchOutcome::ZeroHit(zero_hit) => return Ok(SearchToolOutcome::ZeroHit(zero_hit)),
+            SearchOutcome::Hits(result) => result,
+        };
+        // `Hits` is only built for a non-empty hit list; keep this a debug
+        // assertion rather than silently shaping an empty success.
+        debug_assert!(!result.hits.is_empty(), "Hits outcome with no hits");
         let mut text = String::new();
         text.push_str(&format!(
             "共 {} 条命中（索引{}）：\n",
@@ -151,10 +173,10 @@ impl GrainMcp {
                 hit.snippet
             ));
         }
-        Ok(ToolSuccess {
+        Ok(SearchToolOutcome::Hits(ToolSuccess {
             text,
             structured: Some(serialize(&result)?),
-        })
+        }))
     }
 
     async fn get(&self, arguments: JsonObject) -> Result<ToolSuccess, GrainError> {
@@ -533,43 +555,26 @@ fn grain_error_result(error: &GrainError) -> CallToolResult {
 }
 
 /// Zero-hit `kb_search`: `isError:true` plus the honest structured payload.
-fn zero_hit_result(error: &GrainError) -> CallToolResult {
-    let reason = error.reason().unwrap_or(SearchReason::NoResults.as_str());
-    let scan = match reason {
-        "fallback_skipped" => "skipped",
-        "fallback_truncated" => "truncated",
-        "index_stale" => "skipped",
-        _ => "scanned",
-    };
-    let index_stale = reason == SearchReason::IndexStale.as_str();
-    let mut result = grain_error_result(error);
+///
+/// The `indexStale`/`substringScan` values are mapped straight from the real
+/// search state (`ZeroHit`), never re-derived from the reason string: a stale
+/// index whose fallback really scanned reports `scanned` with `indexStale=true`.
+fn zero_hit_result(zero_hit: &ZeroHit) -> CallToolResult {
+    let error = grain_core::error::search_zero_hit(zero_hit.reason);
+    let mut result = grain_error_result(&error);
     result.structured_content = Some(json!({
         "hits": [],
-        "indexStale": index_stale,
-        "substringScan": scan,
-        "totalHits": 0
+        "indexStale": zero_hit.index_stale,
+        "substringScan": zero_hit.substring_scan.as_str(),
+        "totalHits": zero_hit.total_hits
     }));
     result
 }
 
-fn zero_hit_reason(result: &grain_core::types::SearchResult) -> SearchReason {
-    use grain_core::types::SubstringScan;
-    if result.index_stale {
-        return SearchReason::IndexStale;
-    }
-    match result.substring_scan {
-        SubstringScan::Skipped => SearchReason::FallbackSkipped,
-        SubstringScan::Truncated => SearchReason::FallbackTruncated,
-        SubstringScan::Scanned => SearchReason::NoResults,
-    }
-}
-
-/// Turn a tool outcome into a [`CallToolResult`], preserving the zero-hit
-/// structured contract for `kb_search`.
-fn finish(outcome: Result<ToolSuccess, GrainError>, search: bool) -> CallToolResult {
+/// Turn a non-search tool outcome into a [`CallToolResult`].
+fn finish(outcome: Result<ToolSuccess, GrainError>) -> CallToolResult {
     match outcome {
         Ok(success) => success_result(success),
-        Err(error) if search && error.code == ErrorCode::NotFound => zero_hit_result(&error),
         Err(error) => grain_error_result(&error),
     }
 }
@@ -887,21 +892,82 @@ mod tests {
         assert!(validate_body(&"x".repeat(MAX_BODY_BYTES + 1)).is_err());
     }
 
+    /// Design D4 / §7.2: `structuredContent` maps the real completeness state,
+    /// not a value re-derived from the reason string. The key regression is
+    /// "index stale but the fallback actually scanned".
     #[test]
-    fn zero_hit_mapping_is_honest() {
+    fn zero_hit_structured_content_comes_from_real_search_state() {
         use grain_core::error::SearchReason;
-        for reason in SearchReason::all() {
-            let error = grain_core::error::search_zero_hit(reason);
-            let result = zero_hit_result(&error);
+        use grain_core::types::SubstringScan;
+
+        let cases = [
+            // (reason, index_stale, substring_scan): stale + completed scan.
+            (
+                SearchReason::IndexStale,
+                true,
+                SubstringScan::Scanned,
+                "scanned",
+            ),
+            // pending/degraded with a skipped fallback.
+            (
+                SearchReason::IndexStale,
+                true,
+                SubstringScan::Skipped,
+                "skipped",
+            ),
+            // fallback deliberately skipped.
+            (
+                SearchReason::FallbackSkipped,
+                false,
+                SubstringScan::Skipped,
+                "skipped",
+            ),
+            // fallback budget exhausted.
+            (
+                SearchReason::FallbackTruncated,
+                false,
+                SubstringScan::Truncated,
+                "truncated",
+            ),
+            // complete search with no results.
+            (
+                SearchReason::NoResults,
+                false,
+                SubstringScan::Scanned,
+                "scanned",
+            ),
+        ];
+        for (reason, index_stale, substring_scan, expected_scan) in cases {
+            let zero_hit = ZeroHit {
+                reason,
+                index_stale,
+                substring_scan,
+                total_hits: 0,
+            };
+            let result = zero_hit_result(&zero_hit);
             assert_eq!(result.is_error, Some(true));
             let structured = result.structured_content.expect("structured content");
             assert_eq!(structured["hits"], json!([]));
             assert_eq!(structured["totalHits"], 0);
-            if reason == SearchReason::NoResults {
-                assert_eq!(structured["indexStale"], false);
-                assert_eq!(structured["substringScan"], "scanned");
-            } else {
-                assert_ne!(structured["substringScan"], "scanned");
+            assert_eq!(
+                structured["indexStale"], index_stale,
+                "{reason:?}: indexStale must be the real state"
+            );
+            assert_eq!(
+                structured["substringScan"], expected_scan,
+                "{reason:?}: substringScan must be the real fallback outcome"
+            );
+            let text = result.content[0]
+                .as_text()
+                .expect("text content")
+                .text
+                .clone();
+            assert!(text.starts_with(&format!("错误 [E_NOT_FOUND]: {}", reason.message())));
+            if reason != SearchReason::NoResults {
+                assert!(
+                    !text.contains("知识库没有"),
+                    "{reason:?} must not claim the knowledge base is empty"
+                );
             }
         }
     }
@@ -909,7 +975,7 @@ mod tests {
     #[test]
     fn completion_helper_marks_tool_errors_as_is_error() {
         let error = GrainError::invalid_field("title", "title 不能为空");
-        let result = finish(Err(error), false);
+        let result = finish(Err(error));
         assert_eq!(result.is_error, Some(true));
         let text = result.content[0]
             .as_text()
