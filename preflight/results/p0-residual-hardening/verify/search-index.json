@@ -1,0 +1,97 @@
+{
+  "spec": "search-index",
+  "change": "p0-residual-hardening",
+  "iteration": 3,
+  "previousRound": {
+    "iteration": 2,
+    "verdict": "PASS_WITH_WARNINGS",
+    "critical": 0,
+    "warnings": 1,
+    "closed": [
+      {
+        "id": "W5",
+        "summary": "change 级文档/证据索引收尾同步（非 search-index delta 契约项）：(a) README §0 计数 27 files/24 parsed/115+ metrics 与重生成 summary totals 28/25/122 不一致；(b) docs verify 表仍标 iteration 1 / round-2 进行中。",
+        "fix": "preflight/results/p0-residual-hardening/README.md:5 头部已改为 \"28 个证据文件、25 个解析 + 3 个辅助断言/哈希文件、122 指标全部带来源路径\"；bench/summary.{json,md} 于 2026-12-06T00:48:58+08:00 重生成（含 3 份 iteration-2 verify），README 计数与 summary totals 完全一致。(b) 的 docs verify 表 iteration 标记由 docs owner 在最终 touch-up 中更新，本轮以 docTimingNote 记录（未编辑 docs）。",
+        "verified": "round-3 复核：README:5 明文 28 files / 25 parsed + 3 auxiliary / 122 metrics，与 summary.json totals {groups:7, groupsComplete:7, groupsPartial:0, groupsPending:0, evidenceFiles:28, parsedEvidence:25, metrics:122, baselineRegistryEntries:9} 完全一致；summary.md:173 同为 28/25/122；round-3 r2_checks 59/59 PASS（含 W4.readme_counts_match_summary=(28,25)==(28,25)）。W5(a) 关闭。"
+      }
+    ],
+    "remaining": []
+  },
+  "verdict": "PASS",
+  "critical": [],
+  "warnings": [],
+  "docTimingNote": {
+    "status": "open doc-timing only（不是 spec/delta 缺陷，不阻塞本 delta 归档；verifier 未编辑 docs）",
+    "summary": "docs 的 verify 结果表/迭代标记尚未由 docs owner 的最终 touch-up 更新：仍写 iteration 1 + \"round-2 re-verify 进行中\"，且 search-index warning 计数仍是 round-1 的 4（W1–W4），而最终 verdict 为 search-index iteration 3（0 warnings，本轮）、local-daemon iteration 2（3 warnings）、note-store iteration 2（1 warning）。p0-residual-hardening/README.md:5 现写 \"3 个 spec verify 全部 0 CRITICAL（PASS_WITH_WARNINGS，iteration 2）\"，对 search-index 而言最终为 iteration 3。另：summary.json/md 于 2026-12-06T00:48:58 重生成时仍基于 iteration-2 verdict，故其 verify 证据条目的 search-index status 仍为 PASS_WITH_WARNINGS；本轮 iteration-3 verdict（PASS）落盘后需再重生成 summary 并由 docs owner 同步 README:5 与两处 docs verify 表为最终 iteration/warning 计数。",
+    "evidence": "docs/p0-acceptance-report.md:8（\"spec verify（iteration 1）… round-2 re-verify 进行中\"）、:177（§7 标题 \"iteration 1；round-2 re-verify 进行中\"）、:183（search-index WARNING 4（W1–W4））、:188、:214（iteration 1 / round-2 进行中）；docs/dual-platform-report.md:272（\"3 个 spec verify（iteration 1…）；round-2 re-verify 进行中\"）；上述文件 mtime 2026-12-06T00:42:04/00:42:17+08:00，本轮 00:52:12 复查仍未更新。",
+    "why": "只影响文档对未来读者呈现的 iteration 数字/warning 计数，不影响 search-index delta 的任何需求实现、证据或判定；docs owner 正做最终 touch-up，故按 lead 指示记为 single doc-timing note 并关闭 W5。建议（归档提交前，由 docs owner/lead 执行，不手改生成证据）：把两处 verify 表/正文的 iteration 标记更新为最终 verdict 值（search-index iteration 3 / 0 warnings；local-daemon iteration 2 / 3 warnings；note-store iteration 2 / 1 warning），把 README:5 的 iteration 2 表述同步为最终值；随后可重生成 summary 使 verify 组呈现最终数字。"
+  },
+  "requirements": [
+    {
+      "name": "Public non-synthetic corpus provenance（delta ADDED requirement）",
+      "status": "PASS",
+      "evidence": "实现（本轮未变，round-1 已核，mtime 2026-12-05 13:29–13:30）：CorpusSource 只增 sourceKind/sourceLabel/licenseNote（#[serde(default)]，legacy kind 保留）、--corpus 默认 operator、public 必须 label+license、非法值 E_INVALID 不回显路径、报告记录 provenance+docs+bytes+metrics 并声明不写正文/绝对路径；CLI 三 flag 透传；bench wrapper 以 exit_code 返回 E_INVALID=2。round-3 复核证据：corpus/{windows,linux}-public-corpus.json 仍 docs=14、corpusBytes=477875、sourceKind=public、sourceLabel/licenseNote 非空、kind=real；corpus 证据文件 mtime 自 2026-12-05T16:24 不变。"
+    },
+    {
+      "name": "Scenario: Public corpus run（sourceKind=public、来源/许可说明、文档数/字节、指标、无正文/绝对路径）",
+      "status": "PASS",
+      "evidence": "round-3 复核：windows-public-corpus.json（insertMs=271、p50=0.0108、p95=0.0439、processBoundary=bench、samples=50）与 linux（791/0.0077/0.0334）字段完整；两报告零盘符/UNC//home//mnt 绝对路径、零 .buildtmp 泄漏；对 .buildtmp/public-corpus 14 篇正文的 ≥40 字符行逐条比对零命中；assertions.json 27/27、public-corpus-verify.json 14/14、0 absolutePathViolations、before/after sha256 14/14 一致。round-1 实机 smoke（public exit 0/零泄漏；缺 label+license exit 2 E_INVALID；跑后语料 sha256 不变）因二进制/代码未变继续有效。"
+    },
+    {
+      "name": "Scenario: Public corpus is not user data（不冒充用户私有/不代表所有用户；同 §9.1 expected/actual+REP 口径）",
+      "status": "PASS",
+      "evidence": "round-3 复核重生成 summary（2026-12-06T00:48:58+08:00）：两条 public-corpus evidence 的 indexTotalRatio 仍为 status=measured-no-budget、threshold.kind=informational、budgetComparable=false、note=\"non-synthetic (public) corpus run: §9.1 50k budgets are not directly comparable to this corpus; informational only\"，corpusKind=public；pending=[]；报告/manifest/docs 均无 representative/user-private 表述，manifest 含 \"Not representative of all users\"；docs/dual-platform-report.md:270、docs/p0-acceptance-report.md:146/173、bench/section91-before-after.md:67、README:120 均写明微语料 2.3445× 仅信息性、不可比 50k ≤2.0×；docs/architecture.md:1115/1456 保持同 §9.1/REP 口径。round-2 的 W1 已关闭并保持。"
+    },
+    {
+      "name": "Only-add schema + 向后兼容（design D5 / task 5.2）",
+      "status": "PASS",
+      "evidence": "round-1 结构对比（HEAD 475e3fa vs 工作树）：CorpusSource 仅增 3 字段、BenchReport removed=[]/added=[]、BenchOptions/BenchCmd 仅增 3 字段，新字段均 #[serde(default)]、legacy kind 保留；legacy 反序列化单测通过；实现文件 round-2/round-3 未改，round-1 `cargo test -p grain-core bench::` 10/10 继续有效。"
+    },
+    {
+      "name": "主 spec baseline：Real-corpus and daemon-process benchmark measurements / Design-schema benchmark 未被 delta 破坏",
+      "status": "PASS（delta 一致；主 spec 原文未改，daemon 测量场景沿用既有证据未重跑）",
+      "evidence": "openspec/specs/search-index/spec.md:61-87 的 MUST 未被 delta 触及；合成 50k 双平台各 3 次 bench 证据仍在（docs=50000、各 50 samples、processBoundary=bench；round-2 抽查 6 份一致，round-3 未变）；round-3 `openspec validate p0-residual-hardening --strict` → exit 0 \"Change 'p0-residual-hardening' is valid\"。"
+    }
+  ],
+  "tests_run": [
+    {
+      "command": "python .buildtmp/verify-search-index/r2_checks.py（round-3 独立只读复检，59 项；覆盖 W1/W2/W3/W4/delta 证据/docs 门禁/README 计数）",
+      "result": "59/59 PASS，0 failed（round-2 时唯一 FAIL 的 README 计数现已修复：README (28,25) == summary (28,25)）；覆盖项包括 W1 public ratio informational/budgetComparable=false/status=measured-no-budget + summary.md 无 ❌ 超门槛、W2 7/7 groups complete + corpus auxiliary=3/unparsed=[] + verify complete、W3 helpers 入库/未忽略/README 用法/assertions 27/27/hash 前后一致/重跑一致、delta 双平台 docs=14/bytes=477875/sourceKind=public/label+license/无泄漏/verify 14/14/6 份 50k rep、docs 旧门禁文本 0 命中、ci windows pass 10/10 + linux pass 12/12 + native-linux blocked、3 份 verdict 存在",
+      "log": ".buildtmp/verify-search-index/r3-r2checks.log、r2-checks-result.json"
+    },
+    {
+      "command": "python .buildtmp/verify-search-index/r3_summary_probe.py / r3_docs_probe.py（重生成 summary、README 头部、docs 迭代标记只读探针）",
+      "result": "summary generatedAt=2026-12-06T00:48:58+08:00；totals={groups:7, groupsComplete:7, groupsPartial:0, groupsPending:0, evidenceFiles:28, parsedEvidence:25, metrics:122, baselineRegistryEntries:9}；groups 全 complete；corpus group {status:complete, fileCount:5, parsedCount:2}、auxiliary=3、unparsed=[]；verify 证据 3 条（local-daemon/note-store/search-index 均 PASS_WITH_WARNINGS）；pending=[]；两条 public evidence 的 indexTotalRatio 仍 status=measured-no-budget / kind=informational / budgetComparable=false。README:5 头部句子为 \"28 个证据文件、25 个解析 + 3 个辅助断言/哈希文件、122 指标全部带来源路径\"，与 summary totals 一致（W5(a) 关闭）。docs/p0-acceptance-report.md:8/177/183/188/214 与 docs/dual-platform-report.md:272 仍写 iteration 1 / round-2 进行中（mtime 00:42，00:52 复查未更新）→ 记为 docTimingNote。",
+      "log": ".buildtmp/verify-search-index/r3-docs-probe.log、r3-docs-iter.log"
+    },
+    {
+      "command": "openspec validate p0-residual-hardening --strict",
+      "result": "exit 0；Change 'p0-residual-hardening' is valid（round-3 复跑）",
+      "log": "本次会话 stdout"
+    },
+    {
+      "command": "round-2 复跑（结论仍适用）：python .buildtmp/verify-search-index/repro_validate.py（runpy 执行入库 validate-corpus.py，输出重定向不改证据）；python preflight/corpus/hash-corpus.py .buildtmp/…/hash-rerun.json",
+      "result": "validate-corpus.py → checks=27 failures=0，生成内容与入库 assertions.json sha256 完全相同（64e215cbab9096ec…）；hash-corpus.py → count=14/totalBytes=477875，files 与 before/after 快照逐文件一致",
+      "log": ".buildtmp/verify-search-index/assertions-rerun.json、hash-rerun.json"
+    },
+    {
+      "command": "round-1 测试（实现文件未变，结果继续有效）：cargo test -p grain-core bench::；cargo test -p grain-cli；python preflight/corpus/fetch-public-corpus.py --help；实机 target/debug/grain.exe bench provenance smoke",
+      "result": "bench:: 10 passed/0 failed/278 filtered（4.73s）；grain-cli lib 38 passed、cli_contract 16 passed/4 ignored（daemon workstream）、doc-tests 0；fetch --help exit 0；实机 public exit 0（sourceKind=public/docs=14/bytes=477875、零泄漏）、缺 label/license exit 2 E_INVALID、operator/synthetic 默认正确、跑后语料 sha256 不变",
+      "log": ".buildtmp/verify-search-index/{grain-core-bench-tests,grain-cli-tests,smoke,smoke-check}.log"
+    }
+  ],
+  "evidence": [
+    "Delta：openspec/changes/p0-residual-hardening/specs/search-index/spec.md（ADDED Requirement \"Public non-synthetic corpus provenance\" + Scenario \"Public corpus run\" + Scenario \"Public corpus is not user data\"）；主 spec 基线 openspec/specs/search-index/spec.md:61-87（Design-schema benchmark、Real-corpus and daemon-process benchmark measurements）。round-3 openspec validate --strict → valid。",
+    "Design：openspec/changes/p0-residual-hardening/design.md:70-75（D5 公开语料 provenance/许可/只读/not representative/仅增字段；synthetic/public 分开）、D6 证据可复跑。",
+    "文档：docs/architecture.md:1109-1116（§7.1 三 provenance flag、只读/不写正文/绝对路径、只增字段、public 必须 label+license 否则退 2、不得描述为用户私有/代表所有用户、同 §9.1+REP 口径）、:1452-1463（§9.3 同契约 + 只增不删）；docs/dual-platform-report.md:263-272（§6.5 冻结树复测 + 公开语料 14 docs/477,875 B/sourceKind=public/label+license/只读 sha256 前后一致/assertions 27/27/无正文与绝对路径泄漏/2.3445× 仅信息性；:272 门禁 Win 10/10 + Linux/WSL2 12/12 pass、原生 Linux blocked、3 verify 0 CRITICAL）；docs/p0-acceptance-report.md:3/8/11/173/177-188/214（同一最终状态；verify 表 iteration 标记待 docs owner 最终 touch-up——见 docTimingNote）。",
+    "代码（round-2/3 未变）：crates/grain-core/src/bench.rs:62-138/224-335/344-378/533-730/1376-1936；crates/grain-cli/src/lib.rs:292-325/352-367/477-545；crates/grain-core/src/manual.rs:47-48；crates/grain-bench/src/lib.rs:10-24。",
+    "语料工具（round-2 起入库）：preflight/corpus/fetch-public-corpus.py（fetch/--verify）、public-corpus-manifest.json（14 docs/477,875 B、sourceKind=public、per-doc url/license/sha256、Not representative of all users、无绝对路径）、hash-corpus.py（入库，hash 快照）、validate-corpus.py（入库，27 checks）、README.md:1-42（来源/许可表 + 抓取/核验/hash/断言复跑命令 + 14 docs 快照）。",
+    "公开语料证据（mtime 2026-12-05T16:24，round-3 未变）：preflight/results/p0-residual-hardening/corpus/windows-public-corpus.json（docs=14/corpusBytes=477875/sourceKind=public/sourceLabel/licenseNote 非空/kind=real/insertMs=271/p50=0.0108/p95=0.0439/samples=50/processBoundary=bench）、linux-public-corpus.json（791/0.0077/0.0334）；content-sha256-{before,after}.json（generator=入库 hash-corpus.py；14 files/477,875 B；files 完全相同）；public-corpus-verify.json（manifestDocCount=14/okCount=14/failureCount=0/absolutePathViolations=[]）；assertions.json（generator=入库 validate-corpus.py；27 checks 全 ok/failures=0/result.ok=true/contentProbeCount=14）；verify-run.log（14 OK + RESULT docs=14 ok=14）。",
+    "汇总（round-3 重生成）：preflight/results/p0-residual-hardening/bench/summary.json（generatedAt 2026-12-06T00:48:58+08:00；7/7 groups complete；corpus complete/5 files/2 parsed/auxiliary=3/unparsed=[]；verify complete 3；pending=[]；totals 28/25/122）；summary.md（§8 ci windows/linux pass + 3 verify PASS_WITH_WARNINGS；§10 无 pending；§12 28/25/122；§5 公开语料 informational 说明）；生成器 preflight/p0-bench/summarize-residual.py:361-374/505/567-592/731-787。",
+    "合成语料 50k：preflight/results/p0-residual-hardening/bench/{windows,linux}-50000-rep{1,2,3}.json（docs=50000、各 50 samples、processBoundary=bench）；bench/section91-before-after.md:58-67（公开语料 §4 表与仅信息性说明）。",
+    "门禁：ci/windows.json（status=pass、10/10 stages ok、gitHead=475e3fa）、ci/linux.json（status=pass、12/12 stages ok，WSL2/ext4）、ci/native-linux.json（blocked，不冒充原生 Linux）、ci/windows-cross-session.json（blocked）；verify/{local-daemon,note-store,search-index}.json 3/3 存在（local-daemon iteration 2 PASS_WITH_WARNINGS 3 warnings；note-store iteration 2 PASS_WITH_WARNINGS 1 warning；search-index 本轮 iteration 3 PASS 0 warnings）。",
+    "证据索引：preflight/results/p0-residual-hardening/README.md:1-20/97-120/139（最终轮 7/7 complete、28/25+3/122 计数与 summary 一致、双平台门禁 pass、3 verify 0 CRITICAL、公开微语料 informational、native Linux/跨会话 blocked 边界如实记录）。"
+  ],
+  "notes": "结论（iteration 3，final confirmation）：round-2 的唯一 residual W5 已关闭——README:5 头部计数改为与重生成 summary totals 完全一致（28 evidence files / 25 parsed + 3 auxiliary / 122 metrics / 7 groups complete），summary 于 2026-12-06T00:48:58 重生成并纳入 3 份 iteration-2 verify；corpus 的 informational 标记（public indexTotalRatio status=measured-no-budget/threshold.kind=informational/budgetComparable=false/note \"§9.1 50k budgets not directly comparable…informational only\"）与 auxiliary 分类（corpus group complete/5 files/2 parsed/auxiliary=3/unparsed=[]）均保持。search-index delta（ADDED \"Public non-synthetic corpus provenance\" + 2 scenarios）0 CRITICAL、0 需求/场景缺口，判 PASS；唯一残留是 doc-timing note：docs/p0-acceptance-report.md:8/177/183/188/214 与 docs/dual-platform-report.md:272 仍写 iteration 1 / round-2 进行中、search-index warning 4（W1–W4），README:5 写 iteration 2，而最终 verdict 为 search-index iteration 3（0 warnings）/local-daemon iteration 2（3）/note-store iteration 2（1）；且 summary 于 00:48:58 重生成时基于 iteration-2 verdict，故其 verify 证据条目的 search-index status 仍为 PASS_WITH_WARNINGS——docs owner 的最终 touch-up（以及最终 summary 重生成）会更新这些数字，影响仅限文档/汇总呈现，不阻塞本 delta 归档（verifier 未编辑 docs 或生成证据）。round-3 快速复核：r2_checks 59/59 PASS；summary 探针与 README 头部一致；openspec validate --strict 通过；corpus 证据 mtime 自 2026-12-05T16:24 不变、delta 双平台报告/断言/哈希/verify 14/14 全部保持；实现文件 round-1 后未改，round-1 cargo test 结果继续有效。Scope/限制：本 verdict 只评 search-index delta；主 spec daemon-process 测量场景属既有证据、未重跑；Linux 公开语料为归档 JSON（Windows 会话未在 WSL 重跑）；公开语料内容在 gitignored .buildtmp/public-corpus（用于哈希/断言重算）。归档建议：search-index delta 已达到 0 CRITICAL 归档门槛；8.4 提交前由 docs owner 完成 verify-iteration touch-up（更新两处 docs 表/正文与 README:5 为最终 iteration/warning 计数）并重生成 summary 以反映 iteration-3 verdict；生成证据（corpus/bench 原始 JSON）无需改动。",
+  "verifiedAt": "2026-12-06T00:54:12+08:00"
+}

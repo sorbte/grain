@@ -1,17 +1,21 @@
 # Grain preflight workspace
 
-本目录是 P0 实现前的“平台/工具链/Go-No-Go”验证区，不包含 Grain 产品代码。
+本目录是 P0 实现前/实现中的“平台与性能验证”区，不包含 Grain 产品代码。
 
 | 目录 | 用途 | 入口 |
 |---|---|---|
-| `platform/` | Windows / WSL(Linux) 平台能力探针，输出 JSON 到 `results/` | `probe_windows.ps1`（pwsh 7）、`probe_linux.sh`（WSL） |
+| `platform/` | Windows / WSL(Linux) 平台能力与原生 Linux/跨会话探针，输出 JSON 到 `results/` | `probe_windows.ps1`（pwsh 7）、`probe_linux.sh`（WSL）、`native-linux-verify.sh`、`windows-cross-session-probe.ps1` |
 | `bench/` | 设计 schema 的 Tantivy 基准（Go/No-Go #1） | `cargo run --release -- --docs 2000` 等（见 `bench/README.md`） |
 | `mcp-e2e/` | rmcp 3.12.1 HTTP+stdio 端到端（Go/No-Go #2） | `cargo run --release`（见 `mcp-e2e/README.md`） |
-| `ci/` | 双平台 CI 骨架与矩阵（Windows 原生 / Ubuntu gnu / musl） | `preflight-matrix.md`、`windows-smoke.ps1`、`linux-smoke.sh` |
-| `results/` | 探针与基准的 JSON/Markdown 输出 | 由各入口生成 |
+| `ci/` | 双平台 CI 骨架与本地门禁矩阵（Windows 原生 / Ubuntu gnu / musl） | `preflight-matrix.md`、`run-local-matrix.ps1`、`run-local-matrix.sh`、`windows-smoke.ps1`、`linux-smoke.sh` |
+| `p0-bench/` | P0 测量 harness（真实 daemon / 大正文内存 / 基线登记 / REP / 汇总）与合成语料生成器；脚本清单见 `p0-bench/README.md` | `measure-daemon-windows.ps1`、`measure-daemon-linux.sh`、`measure-body-memory-*.{py,ps1}`、`compare-baseline.py`、`summarize-residual.py`、`collect-host-profile.{ps1,sh}` |
+| `corpus/` | 公开（非合成）语料抓取与 provenance manifest（内容不入库，放 `.buildtmp/`） | `fetch-public-corpus.py`、`public-corpus-manifest.json`（见 `corpus/README.md`） |
+| `results/` | 探针与基准的 JSON/Markdown 输出（**生成文件不得手改**） | 由各入口生成；`p0-closeout/` 为已归档历史证据，`p0-residual-hardening/` 为本轮证据根（见其 `README.md`） |
 
 注意：
 
 - 数据目录探针只在 `$TEMP` / `/tmp` / `/mnt/e/...probe` 下创建临时文件，运行后清理。
-- WSL 的 `/mnt/e` 是 drvfs，只用于跨 OS 传递源码/结果；不要把 Cargo target 或 Grain 数据目录放这里。
+- WSL 的 `/mnt/e` 是 drvfs，只用于跨 OS 传递源码/结果；**不要把 Cargo target 或 Grain 数据目录放这里**，Linux 测量数据目录必须在 ext4（`/root/...`）。
 - 这些验证不是 Grain 端到端验收；P0 里的崩溃矩阵、ACL 全链路、备份/分享等仍需在实现后补测。
+- 性能/内存证据必须记录进程边界（`grain bench` 进程 vs 真实 daemon 进程）、语料类别（synthetic/public/operator）与 REP id；跨 REP 数字只作信息性对照（见 `p0-bench/REP.md` 与 `results/p0-residual-hardening/README.md`）。
+- `preflight/bench-baselines.json` 是 REP × 平台 × commit 的历史基线登记表（由 `p0-bench/compare-baseline.py --register` 生成/维护）；**不要手改测量值**，测量证据只能由脚本重新生成。

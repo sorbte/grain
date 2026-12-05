@@ -1106,12 +1106,13 @@ CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT NOT NULL);
 | disk | `usage` | `--json` | 各类数据占用与配额 |
 | audit | `tail` / `summary` | `--limit` `--json` | 只读 |
 | 顶层 | `skill` | — | 输出内置使用手册（与 MCP `kb_man` 同源） |
-| 顶层 | `bench` | `--docs <n>` `--corpus <dir>` `--out <file>` `--baseline <file>` `--tolerance <x>` `--json` | 生成确定性语料（或只读 operator 提供的真实语料）并测量重建/查询/体积比；写文件并输出 JSON |
+| 顶层 | `bench` | `--docs <n>` `--corpus <dir>` `--corpus-source-kind <s>` `--corpus-source-label <s>` `--corpus-license-note <s>` `--out <file>` `--baseline <file>` `--tolerance <x>` `--json` | 生成确定性语料（或只读非合成语料：operator 语料 / AI 收集的公开文章文档）并测量重建/查询/体积比；写文件并输出 JSON |
 
 - `--json` 只注册在只读命令上（`bench --json` 例外：它只输出报告，不写用户数据）；写命令传入 `--json` 按未知选项退 2。
 - 未注册命令退 2 并列出可用命令。
 - `bench` 在临时目录生成语料、使用临时数据目录，不触碰用户数据；默认执行一次 2000 篇档位，`--docs` 可指定 10000/50000。
-- `bench --corpus <dir>`（P0 收尾新增的 CLI 契约）以**只读**方式使用 operator 提供的真实语料构建同一设计 schema 的测量；不复制语料、不提交仓库、不记录正文或绝对路径，报告记录语料来源/字节数/文档数。语料路径缺失/不可读/非目录在测量开始前返回 `E_INVALID`。真实语料结果与合成语料结果分别记录，不得互相替代。
+- `bench --corpus <dir>`（P0 收尾新增、当前 change 扩展的 CLI 契约）以**只读**方式使用**非合成语料**——operator 提供的语料，或 AI 收集的公开可访问文章/文档（公开语料 manifest 记录公开 URL/许可/抓取时间/sha256，内容不入库）——构建同一设计 schema 的测量；不复制语料、不提交仓库、不记录正文或绝对路径，报告记录语料来源类别/来源与许可说明/字节数/文档数。语料路径缺失/不可读/非目录在测量开始前返回 `E_INVALID`。非合成语料结果与合成语料结果分别记录，不得互相替代。
+- provenance **只增字段**：`corpusSource.sourceKind`（`synthetic|public|operator`）、`corpusSource.sourceLabel`、`corpusSource.licenseNote`；既有 bench JSON 字段不变。CLI 用 `--corpus-source-kind`、`--corpus-source-label`、`--corpus-license-note` 设置；使用 `--corpus` 时 `sourceKind` 默认 `operator`，`public` 必须同时提供来源标签与许可说明（`--corpus-source-label` + `--corpus-license-note`，缺失退 2），报告回显 provenance。公开语料只记录聚合元数据（来源类别、来源/许可说明、文档数、字节数），不得描述为用户私有语料或代表所有用户；判定同样按 §9.1 的 expected/actual 门槛与 REP 口径，不因来源放宽。
 - `grain bench` 的 `rssMb`/`cliHotP50Ms` 是 bench harness 进程内读数，**不是** daemon 稳态预算；真实 daemon 的 50k 稳态 RSS、CLI 热态、启动到 ready、commit p95 由独立 harness 在真实 daemon 进程上测量（§9.3），两者不得混用。
 
 ### 7.2 MCP 工具（16 个）
@@ -1394,11 +1395,14 @@ wrap = AES-256-GCM(KEK, 12 B nonce, DEK) + KDF 参数 + salt → secrets/.vault/
 | 查询 p95【目标】 | ≤5 ms | ≤8 ms | ≤20 ms | 原型 schema 50k 实测 0.027–0.243 ms；设计 schema 需复测 |
 | 索引重建【目标】 | ≤5 s | ≤12 s | ≤30 s | 原型 schema 50k 实测建库 2.31 s（其中预处理 1.51 s）+ 侧车/校验；侧车 +0.93 s 来自 SQLite 侧车实测、rusqlite 需复测；设计 schema 需复测 |
 | CLI 热态中位【目标】 | ≤50 ms | ≤50 ms | ≤50 ms | Rust 单二进制 + 本机 IPC（工程目标，待实测） |
-| 启动到 `/health.ready`【目标】 | ≤150 ms | ≤200 ms | ≤300 ms | 不含启动对账；正常启动场景（无 recovery 重建） |
+| 启动到 `/health.ready`【目标/expected threshold】 | ≤150 ms | ≤200 ms | ≤300 ms | 口径：daemon 进程内 `start`→`/health.ready`（不含启动对账，§9.3）；CLI 父进程观测时间仅辅助、不参与预算比较。**50k 期望门槛已在两个声明 REP 上达标**（冻结树二进制重测，2026-12-06，5 轮中位）：REP `win11-dev-01` **292.40 ms**（binary sha256 `993f30ff…`）、REP `wsl2-ubuntu2204-dev-01` **163.422 ms**（binary sha256 `c4f7cfe3…`），均 ≤300 ms；优化系列、原始离群样本与测量协议见 `startup/profile.md`、`preflight/results/p0-residual-hardening/rss/*-daemon*.json`。expected 仍为 expected，actual threshold 未改标（无需校准）；`p0-closeout` 的 Windows 1528.6 ms（CLI 外部口径，历史）与 Linux 522 ms 仅作跨 REP 信息性背景 |
+| 合法 8 MiB 正文写入峰值 RSS【目标】 | ≤256 MB | 同 | 同 | **写路径峰值**（worst-token 正文，expected/provisional）；写入成功后回落 settled ≤128 MB；**不并入** idle 稳态 RSS 预算，两者不得合并或互相替代。**实测未达暂定预算**（not passing，pending calibration review）：REP `wsl2-ubuntu2204-dev-01` 8 MiB multi 峰值 **414.05 MB** / settled **358.29 MB**（同机 pre-change 430.78/375.30；8 MiB single 132.10/31.67），REP `win11-dev-01` Windows WorkingSet64 近似峰值 **406.32 MB** / settled 20.67 MB（best effort，非 1:1 可比）；两项优化作为一组同协议 A/B（pre-change→final）已实测、actual threshold **未认定**，校准材料见 `bench/section91-before-after.md` §3 与 design D4；不放宽门槛、8 MiB 大小/控制字符/错误码契约不变 |
 | index/语料【目标】 | ≤2.0× | ≤2.0× | ≤2.0× | 原型 schema Tantivy 0.358× + scan 1.0× = 1.358×（**推算**）；设计 schema 的 8 个 STORED/display 字段保守估 +0.2–0.4×，故把目标定为可守的 2.0×；若超，优先优化 display 字段/notes_scan（R11）而不是静默放宽 |
-| 二进制【目标】 | Linux ≤14 MB / Windows ≤36 MB | 同 | 同 | 实测 Tantivy 最小程序 Linux 8.86 MB、Windows 18.05 MB（报告文字，无归档）；加 rusqlite/rmcp/axum/RustCrypto/zip/keyring 后仍需复测 |
+| 二进制【目标】 | Linux ≤14 MB / Windows ≤36 MB | 同 | 同 | 实测 Tantivy 最小程序 Linux 8.86 MB、Windows 18.05 MB（报告文字，无归档）；加 rusqlite/rmcp/axum/RustCrypto/zip/keyring 后仍需复测。**`p0-residual-hardening` 顺带实测（冻结树 release）**：Windows **16.87 MiB**（≤36 MB ✅）；Linux gnu **17.75 MiB > 14 MB expected ❌**（musl 静态产物另计）。Linux 行属**期望门槛未达**、非本 change 三项 delta 要求，如实记录为信息性/未修复（`bench/section91-before-after.md` §5） |
 
-> **证据等级**：表中 RSS、索引体积、重建耗时来自**原型 schema**（单 `content` 字段）或推算，不是 §5.6 设计 schema 的实测；`index/语料` 的 meta 部分是假定。P0 校准前，§9.1 是设计约束而不是已验证预算；不得把这里的数字当作设计 schema 已达成。
+**门槛口径（expected threshold / actual threshold / REP）**：上表数字默认是 **expected threshold（期望门槛）**——设计初期目标，不是对外承诺、也不是“已验证通过”；只有同时满足 §9.1.1 的四项证据条件才能改标为 **actual threshold（实际门槛）**。actual threshold 不是全局数字，而是绑定 **Reference Environment Profile（REP，参考环境档位）** 的五元组 `(指标, 平台/架构, REP, 测量协议, 值+容差)`；验收只在声明的参考 REP 上判定，跨 REP 的绝对数字仅作信息性报告。性能取舍优先级：正确性/数据安全 > 搜索 p50/p95 > 交互响应（CLI 热态、startup ready） > 稳态内存 > 合法大输入峰值内存 > 索引/存储体积 > 重建/后台吞吐；允许在门槛内显式做空间/时间交换，但任何优化不得把其它已达标指标推过门槛。评测方法、startup 内部口径与 A/B/历史基线复用规则见 §9.1.1 与 §9.3；**不得静默放宽门槛，未验证项不得归档为通过**。
+
+> **证据等级**：表中 RSS、索引体积、重建耗时来自**原型 schema**（单 `content` 字段）或推算，不是 §5.6 设计 schema 的实测；`index/语料` 的 meta 部分是假定。P0 校准前，§9.1 是设计约束而不是已验证预算；不得把这里的数字当作设计 schema 已达成。**`p0-residual-hardening`（2026-12-06，冻结树二进制）已在两个声明 REP 上完成 50k 设计 schema 实测**：startup/RSS/CLI/查询 p50/p95/insert/index 比均达 expected threshold；8 MiB 写路径峰值未达暂定预算；二进制 Linux 期望未达（17.75 MiB >14 MB，信息性、未修复）——分别见本表与 `bench/section91-before-after.md`。2k/10k 列仍未实测；证据根 `preflight/results/p0-residual-hardening/`（汇总 `bench/summary.{json,md}`：7/7 证据组 complete、122 指标、每个数字带源路径）。
 
 > 2k/10k 两列除 `substringAutoMaxDocs`（10k 有实测）外均按 50k 实测外推，标为【目标】；P0 后按校准政策实测校正。`index/语料 ≤2.0×` 是**上限**：按原型 0.358× Tantivy + 1.0× 侧车 + 8 个 STORED/display 保守估 0.2–0.4×，合计约 1.6–1.8×；超过 2.0× 时先做设计优化（display/notes_scan），不得静默放宽。
 
@@ -1408,8 +1412,28 @@ wrap = AES-256-GCM(KEK, 12 B nonce, DEK) + KDF 参数 + salt → secrets/.vault/
 1. 上表是**设计约束**，不是对外承诺；每行已注明实测或"待实测"。
 2. P0 完成后用 `grain bench` 在 Windows 与 WSL（ext4）各跑 3 次取中位，形成**基线**。
 3. **锁定规则（设计目标先行）**：§9.1 是设计目标；P0 基线只用于**证明目标可达**，不得因为基线偏高就自动抬高门槛。若基线中位超过设计目标，必须先做设计优化（例如 display 字段不重复存、notes_scan 仅 ASCII/压缩、索引段策略）或由评审显式批准调整（记录原因/数据），且新目标不得超过原目标的 1.5×。只有**连续 3 次**运行超过已锁定预算才触发设计优化；不得为了"跑通"临时放宽。
-4. 合成语料视为最坏情况（命中集大）；真实语料另按语料目录测一次并单独记录。
+4. 合成语料视为最坏情况（命中集大）；非合成语料（operator 或 AI 收集的公开语料）另按语料目录测一次并单独记录。
 5. **兜底查询单独约束**：单次子串兜底预算（默认 150 ms）不计入主路径 p95 目标；命中不足触发兜底时，端到端耗时可能高于 p95，结果必须带 `substringScan` 标记（`scanned`/`truncated`）。兜底不得无限阻塞，预算耗尽即截断。
+
+#### 9.1.1 门槛口径：expected threshold / actual threshold / REP
+
+- **Expected threshold（期望门槛）**：设计初期未经实机验证的数字；§9.1 表中未标注实际门槛的数字默认属于此类。它是开发目标，不是对外承诺，也不是“已验证通过”。上文第 3 条“1.5× + 连续 3 次”锁定规则仍按 expected threshold 执行；其中“评审显式批准调整”只调整 expected threshold 数值（≤原目标 1.5×），**不等同于 actual threshold 认定**，actual threshold 必须走下方四项条件。
+- **Actual threshold（实际门槛）**：期望门槛经完整证据评审后可改标的实际可达门槛。改标必须**同时**满足：
+  1. 至少两种独立、合理的优化方案在同一测量口径下实测；
+  2. 有 profile/根因证据说明剩余成本不可再降，或继续降低会越过其它更高优先级门槛；
+  3. 用同机 A/B（或等价历史基线）证明没有其它指标回退；
+  4. 在验收报告给出测量值、方案、回退项、影响与评审结论，并同步更新 §9.1。
+  - 未达实际门槛不得归档为通过；不得静默修改门槛（包括“临时放宽”）；未验证项不得标为通过。
+  - 环境/硬件变化后可重新评估 actual threshold，但重新评估同样需要上述证据与留痕，不得口头改标。
+- **Reference Environment Profile（REP，参考环境档位）**：actual threshold 不是全局数字，而是五元组 `(指标, 平台/架构, REP, 测量协议, 值+容差)`。REP 至少记录：OS 版本/构建、电源模式、Defender/索引器状态、CPU 型号/核数、RAM、磁盘类型与文件系统（NTFS/ext4、是否 WSL2 vhdx）、WSL2/原生 Linux、runner/主机身份、并发条件。
+  - 里程碑验收只在**声明的参考 REP** 上进行；所有结果必须写清 REP（报告与证据同时记录）。
+  - 换机器时先归类：属于已有 REP → 沿用该 REP 的 actual threshold；不属于 → 先建新 REP 的 baseline，旧 actual threshold 不适用于它。
+  - 跨 REP 的绝对数字只作信息性报告，不直接判 pass/fail；回归检测优先用同 REP 历史基线。
+  - REP 变化（OS 大版本、参考硬件替换、WSL 升级、AV/电源策略变化）会使旧 actual threshold 失效，需重测并留痕。
+- **性能优先级（取舍中心）**：正确性/数据安全 > 搜索 p50/p95 > 交互响应（CLI 热态、startup ready） > 稳态内存 > 合法大输入峰值内存 > 索引/存储体积 > 重建/后台吞吐。允许在门槛内显式做空间换时间/时间换空间；但任何优化不得把其它已达标指标推过门槛；优化导致其它门槛回退时必须回退该优化。
+- **A/B 与历史基线复用**：有可比历史基线（同 commit、同平台/主机类别、测量协议、数据 schema）时优先复用历史基线，只补缺失/条件变化的指标；只有无历史、条件变化或怀疑回归时才做同机 A/B；A/B 只补需要项，结果登记进基线登记表（REP × 平台 × commit，含 host fingerprint、协议、指标值与原始样本来源，§9.3）。比较脚本只读原始证据，不得手改生成 JSON。
+- **startup 预算口径**：预算按 daemon 进程内时间比较——从 daemon 初始化开始到 `/health.ready`（不含 startup reconciliation，`ready` 先于 indexReady）；CLI 父进程观测时间仅辅助记录，MUST NOT 与预算比较。Windows/Linux 使用同一采集方式：daemon 在 ready 时输出结构化 `startup.timing` INFO 日志事件（字段 `startupMs` + `phases[{name,ms}]`，单调累计毫秒，不含路径/token/正文），harness 从该事件取内部时间（§9.3）。**最终判定（冻结树二进制，2026-12-06，50k 合成语料，5 轮中位）**：REP `win11-dev-01` **292.40 ms**（binary sha256 `993f30ff…`）、REP `wsl2-ubuntu2204-dev-01` **163.422 ms**（binary sha256 `c4f7cfe3…`），均 ≤300 ms——**expected threshold 达标**；expected 仍保持 expected，**无需改标 actual threshold**（不启用 actual-threshold 评审）。原始样本保留离群轮（Windows 第 1 轮 1447.78 ms 为 drifted-dir/冷对账离群，Linux 第 2/3 轮 701.50/535.33 ms 为 WSL2 process-start jitter），取 5 轮中位；测量复用同一 prepared 数据目录（Windows rowCount 50420、Linux notes 50085，≤0.9% harness probe notes；非 `-Fresh`，协议说明见 §9.3）。`p0-closeout` 的 Windows 1528.6 ms（CLI 外部历史口径）与 Linux 522 ms 属跨 REP 数字，`bench/baseline-compare-*.txt` 全部归类为 `informational-cross-rep`（0 reusable-history、0 pass/fail），不参与判定。
+- **合法 8 MiB 正文峰值 RSS**：该行是**写路径峰值**（含 worst-token 正文）预算，成功后还需记录回落（settled）值；它**不是** §9.1 的 daemon 稳态 RSS 预算，两者不得合并、不得互相替代或推导。暂定 worst-token ≤256 MB、settled ≤128 MB，属 expected/provisional。**最终测量（2026-12-05）未达暂定预算**：REP `wsl2-ubuntu2204-dev-01` 8 MiB multi（worst-token）峰值 **414.05 MB** / settled **358.29 MB**（同机 pre-change 430.78/375.30；8 MiB single 132.10/31.67），REP `win11-dev-01` Windows WorkingSet64 近似峰值 **406.32 MB** / settled 20.67 MB（best effort、与 Linux 非 1:1 可比）⇒ 如实记录 **not passing pending calibration review**，不放宽门槛、不改变 8 MiB 契约。校准材料：两项优化作为**一组同协议 A/B 实测（pre-change→final）**（整串 NFKC 预处理 + 削减写路径 body 拷贝，含借用 scan 文本；不声称逐项曲线）；根因归属与残余候选（流式预处理、allocator trim）见 design D4 与 `bench/section91-before-after.md` §3（`memory/*.json` 只含原始样本与预算比较）。**actual threshold 未认定**，须按上文四项条件做显式评审后才能改标。
 
 ### 9.2 内存设计要点
 
@@ -1428,11 +1452,17 @@ wrap = AES-256-GCM(KEK, 12 B nonce, DEK) + KDF 参数 + salt → secrets/.vault/
 ### 9.3 测量方法
 
 - 内置 `grain bench`：语料生成（确定性 seed）、索引重建、查询 p50/p95、体积测量；输出 JSON 并可写文件，可作为基线。
-- `grain bench --corpus <dir>`：只读 operator 提供的真实语料，测量同一设计 schema 的建库/查询/体积；不复制/修改/提交语料，报告记录语料来源标签、文档数、字节数与测量条件（不写正文/绝对路径）；缺失/不可读/非目录 → `E_INVALID`。
+- `grain bench --corpus <dir>`：以只读方式使用**非合成语料**——operator 提供的语料，或 AI 收集的公开可访问文章/文档（公开语料 manifest 记录公开 URL/许可/抓取时间/sha256，内容不入库）；测量同一设计 schema 的建库/查询/体积。不复制/修改/提交语料，报告只记录语料来源类别（`sourceKind`）、来源/许可说明（`sourceLabel`/`licenseNote`）、文档数、字节数与测量条件，**不写正文/绝对路径**；缺失/不可读/非目录 → `E_INVALID`。公开语料只记录聚合元数据，不得描述为用户私有语料或代表所有用户；非合成语料结果与合成语料分别记录、不得互相替代，判定同样按 §9.1 的 expected/actual 门槛与 REP 口径。
+- **provenance 只增字段**：`corpusSource` 内新增 `sourceKind`（`synthetic|public|operator`）、`sourceLabel`、`licenseNote`；既有 bench JSON 字段（含 `corpusSource` 已有字段）不变。CLI 设置：`--corpus-source-kind`、`--corpus-source-label`、`--corpus-license-note`；使用 `--corpus` 时 `sourceKind` 默认 `operator`，`public` 必须同时给出 `--corpus-source-label` 与 `--corpus-license-note`，报告回显 provenance。
 - **真实 daemon 进程测量**（独立 harness，不由 bench 进程冒充）：50k 稳态 RSS、CLI 热态中位、启动到 `/health.ready`、索引 commit p95。报告 MUST 记录进程边界（daemon vs bench harness）、平台/核数/采样方法、3 次中位或全部原始样本；daemon RSS 对照 §9.1 目标，bench 的 `rssMb` 不参与该判定。
-- 基准 JSON schema v1：`{v:1,os,arch,rustVersion,tantivyVersion,docs,seed,corpusBytes,indexBytes,objectBytes,insertMs,queryP50Ms,queryP95Ms,cliHotP50Ms,rssMb,builtAt}`；字段只增不删。收尾新增只增字段：`corpusSource`（合成/真实语料标签、文档数、字节数，不含绝对路径）、`processBoundary`（`bench`/`daemon`）、`samples`/`medians`（原始样本与中位，按平台与测量轮）。
+- **startup 内部测量**：daemon 在 ready 时输出结构化 `startup.timing` INFO 日志事件（字段 `startupMs` + `phases[{name,ms}]`，单调累计毫秒，不含路径/token/正文）；Windows/Linux harness 都解析 `.grain/daemon.log` 中**最后一条** `startup.timing` 事件取 daemon 内部 `start`→`/health.ready` 时间，3–5 次中位并保留原始样本；CLI 父进程观测时间另记、仅作辅助，MUST NOT 参与 §9.1 判定。固定条件：每轮重启 daemon、清空 `daemon.log`，Linux 每轮重启前 `sync` + 2 s 冷却以避开 ext4 journal 抖动（长会话 I/O 退化轮单独归档、不作为最终口径）；Windows 冷启动/Defender 扫描与 Linux 宿主 I/O、WSL2 process-start 离群轮保留在原始样本中、按 5 轮中位判定（`startup/profile.md`）。**协议说明（诚实记录）**：本轮 50k warm-start 系列复用同一 prepared 数据目录（Windows rowCount 50420、Linux notes 50085，含 ≤0.9% harness probe notes；未用 `-Fresh`，以避免额外约 10 min Windows / 30 min WSL2 准备时间）；中间/受污染轮次保留在 `rss/` 供审计但不进入自动 summary（`windows-daemon-opt-a.json`、`windows-daemon-opt-ab.json`、`windows-daemon-opt-abc-prefreeze.json`、`linux-daemon-opt-abc-prefreeze.json`、`linux-daemon-io-contaminated.json`、`linux-daemon-frozen-busy.json`）；冻结树二进制 sha256 为 Windows `993f30ff…`、Linux `c4f7cfe3…`。
+- **REP 记录**：每份测量证据必须记录 §9.1.1 的 REP 字段（OS 版本/构建、电源模式、Defender/索引器状态、CPU 型号/核数、RAM、磁盘类型与文件系统、WSL2/原生 Linux、runner/主机身份、并发条件），以及平台、二进制 sha、数据目录类型（NTFS/ext4）；验收报告必须声明采用的 REP id；跨 REP 数字只作信息性展示，不作为 pass/fail 依据。本轮声明 REP：`win11-dev-01`、`wsl2-ubuntu2204-dev-01`（`preflight/results/p0-residual-hardening/rep/*-host-profile.json`）。
+- **基线复用与 A/B**：基线按 REP × 平台 × commit 登记（host fingerprint、数据 schema、测量协议、指标值与原始样本来源）；有可比历史基线时只比历史并补缺失/条件变化项，只有无历史、条件变化或怀疑回归才同机 A/B；A/B 只补需要项，结果登记进基线登记表。比较/汇总脚本只读原始证据，不得手改生成 JSON。本轮对照结论：`p0-closeout` 历史与本次为**跨 REP**（REP id 不同），`bench/baseline-compare-{windows,linux}-daemon.txt` 全部为 `informational-cross-rep`（Windows 10/10、Linux 5 cross-rep + 2 needs-measurement，0 reusable-history、0 pass/fail）；本次 50k after 数字作为新基线，commit 后登记进 `preflight/bench-baselines.json`。汇总 `bench/summary.{json,md}` 已重生成：7/7 证据组 complete、122 个指标、每个数字带源路径；public 微语料指标标为信息性，memory 的 measurementStatus 与 budgetStatus 分离，verify 组 complete。
+- **spec verify**：`preflight/results/p0-residual-hardening/verify/{local-daemon,note-store,search-index}.json`（iteration 3 最终，均 `PASS`、0 CRITICAL、0 warning；round-2 警告已全部关闭）；结论与 warning 摘要见验收报告 §7，不替代本轮测量证据。
+- **8 MiB 正文内存测量**：idle 稳态 RSS、写路径峰值、写后 +1s/+5s 回落、重启后 RSS 分开采样、分开报告；写路径峰值对照 §9.1 的 large-body 峰值预算，**不得**并入或替代 daemon 稳态 RSS 预算。口径：Linux 读 `/proc/<pid>/status` 的 VmHWM/VmRSS；Windows 为 WorkingSet64/PeakWorkingSet64 **近似**（页面缓存/mmap 影响，Windows 与 Linux 数字非 1:1 可比；VmHWM/PeakWorkingSet 是进程生命周期最大值，写后采样可能漏掉响应前已释放的瞬时峰值）。
+- 平台：Linux 读 `/proc/self/status`；Windows daemon/RSS 用 `WorkingSet64` 近似（当前 windows-sys feature 未暴露 `GetProcessMemoryInfo`），大正文测量另用 WorkingSet64 近似，均与 Linux VmRSS 非 1:1 可比。
+- 基准 JSON schema v1：`{v:1,os,arch,rustVersion,tantivyVersion,docs,seed,corpusBytes,indexBytes,objectBytes,insertMs,queryP50Ms,queryP95Ms,cliHotP50Ms,rssMb,builtAt}`；字段只增不删。收尾新增只增字段：`corpusSource`（合成/真实语料标签、文档数、字节数，不含绝对路径；**嵌套只增字段** `sourceKind`/`sourceLabel`/`licenseNote`，既有字段保留）、`processBoundary`（`bench`/`daemon`）、`samples`/`medians`（原始样本与中位，按平台与测量轮）。
 - `--baseline <file>`：读取同 schema 基线，逐指标比较；任一指标超过 `baseline × 1.20`（默认容差，可配 `--tolerance`）记为 `regression`；有 `regression` 时退出码 3，否则 0；结果 JSON 增加 `regression:{field,baseline,current,ratio}[]`。无基线时只输出本次报告。
-- 平台：Windows 用 `GetProcessMemoryInfo`，Linux 读 `/proc/self/status`。
 - CI/本地均可复跑；报告写到用户指定路径（默认临时文件），不进入用户数据目录。
 
 ### 9.4 检索性能模型（为什么不需要额外优化）

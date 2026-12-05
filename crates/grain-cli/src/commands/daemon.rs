@@ -76,7 +76,7 @@ pub(crate) fn run(data_dir: &DataDir, sub: &DaemonSub) -> Result<i32> {
 
 fn start(data_dir: &DataDir) -> Result<i32> {
     if ipc_client::is_running(data_dir) {
-        let _ = wait_ready(data_dir)?;
+        let _ = wait_ready(data_dir, None)?;
         output::print_line(&format!("daemon 已在运行（{}）", daemon_url(data_dir)));
         return Ok(0);
     }
@@ -88,7 +88,7 @@ fn start(data_dir: &DataDir) -> Result<i32> {
 
 fn ensure(data_dir: &DataDir) -> Result<i32> {
     if ipc_client::is_running(data_dir) {
-        let _ = wait_ready(data_dir)?;
+        let _ = wait_ready(data_dir, None)?;
         output::print_line(&format!(
             "daemon 已运行且已就绪（{}）",
             daemon_url(data_dir)
@@ -131,18 +131,48 @@ pub(crate) fn stage_daemon(data_dir: &DataDir) -> Result<()> {
 }
 
 fn start_and_wait(data_dir: &DataDir) -> Result<Health> {
-    spawn_background(data_dir)?;
-    wait_ready(data_dir)
+    let mut child = spawn_background(data_dir)?;
+    // Keep the child handle while polling: a startup that dies immediately (port
+    // in use, lock, permissions) must return an actionable error right away
+    // instead of waiting for the full `daemon.startTimeoutSeconds` budget
+    // (design D8 low-risk fix).
+    let result = wait_ready(data_dir, Some(&mut child));
+    // The daemon is detached: on success (or on timeout) the handle is simply
+    // dropped. On early exit the child has already been reaped by `try_wait`.
+    drop(child);
+    result
 }
 
-fn wait_ready(data_dir: &DataDir) -> Result<Health> {
-    ipc_client::wait_until_ready(data_dir).map_err(|error| {
-        let budget = start_timeout_secs(data_dir);
-        GrainError::io_reason(
-            "daemon_start_failed",
-            startup_failure_message(data_dir, budget, &error.message),
-        )
+fn wait_ready(data_dir: &DataDir, child: Option<&mut std::process::Child>) -> Result<Health> {
+    let result = match child {
+        Some(child) => ipc_client::wait_until_ready_abortable(data_dir, child),
+        None => ipc_client::wait_until_ready(data_dir),
+    };
+    result.map_err(|error| {
+        let detail = if error.reason() == Some(ipc_client::DAEMON_CHILD_EXITED_REASON) {
+            // The child exited before readiness: name the concrete cause/log tail
+            // instead of claiming a timeout.
+            startup_child_exit_message(data_dir, &error.message)
+        } else {
+            let budget = start_timeout_secs(data_dir);
+            startup_failure_message(data_dir, budget, &error.message)
+        };
+        GrainError::io_reason("daemon_start_failed", detail)
     })
+}
+
+/// Actionable message for a daemon child that exited before readiness.
+///
+/// The detached child reports the concrete startup error (bind/lock/permission)
+/// on its own stderr, which the CLI redirects to `daemon.stdio.log`; the log tail
+/// is appended so the failure is diagnosable without another command.
+fn startup_child_exit_message(data_dir: &DataDir, detail: &str) -> String {
+    let mut message = format!(
+        "daemon 在就绪前退出：{detail}；可运行 `grain daemon logs` 查看日志（{}）",
+        data_dir.daemon_log_path().display()
+    );
+    append_log_tail(&mut message, data_dir);
+    message
 }
 
 /// Actionable startup-failure message. The detached child cannot report its own
@@ -153,6 +183,11 @@ fn startup_failure_message(data_dir: &DataDir, budget: u64, detail: &str) -> Str
         "daemon 未能在 {budget} 秒内就绪：{detail}；可运行 `grain daemon logs` 查看日志（{}）",
         data_dir.daemon_log_path().display()
     );
+    append_log_tail(&mut message, data_dir);
+    message
+}
+
+fn append_log_tail(message: &mut String, data_dir: &DataDir) {
     let tail = tail_log_lines(data_dir, 5).unwrap_or_default();
     if !tail.is_empty() {
         message.push_str("\n最近 daemon 日志：");
@@ -161,7 +196,6 @@ fn startup_failure_message(data_dir: &DataDir, budget: u64, detail: &str) -> Str
             message.push_str(&line);
         }
     }
-    message
 }
 
 fn start_timeout_secs(data_dir: &DataDir) -> u64 {
@@ -171,7 +205,10 @@ fn start_timeout_secs(data_dir: &DataDir) -> u64 {
 }
 
 /// Spawn the detached background daemon process (§4.6).
-fn spawn_background(data_dir: &DataDir) -> Result<()> {
+///
+/// Returns the child handle so `daemon start/ensure` can detect an immediate
+/// startup failure (`try_wait`) instead of polling the full start budget.
+fn spawn_background(data_dir: &DataDir) -> Result<std::process::Child> {
     if !data_dir.root().is_dir() {
         // §4.6: `daemon start/ensure` creates the data directory root (and then
         // only `.grain/`, never the `notes/`/`secrets/` user skeleton).
@@ -250,9 +287,10 @@ fn spawn_background(data_dir: &DataDir) -> Result<()> {
             ),
         )
     })?;
-    // The child is detached: dropping the handle does not terminate it.
-    drop(child);
-    Ok(())
+    // The child is detached (new process group/session): dropping the handle
+    // does not terminate it; the caller keeps it briefly to detect an early
+    // startup failure and then drops it.
+    Ok(child)
 }
 
 /// The exact command line the CLI uses to start the daemon in the background.
@@ -828,5 +866,55 @@ mod tests {
         assert!(message.contains("等待 daemon 就绪超时"));
         assert!(message.contains("端口被占用"), "message={message}");
         assert!(message.contains("grain daemon logs"));
+    }
+
+    #[test]
+    fn wait_ready_aborts_immediately_when_child_exited_before_ready() {
+        // Design D8: a daemon child that dies during startup must not make
+        // `daemon start/ensure` poll the whole `startTimeoutSeconds` budget. A
+        // deliberately nonsensical start timeout proves the wait does not depend
+        // on it for this failure mode.
+        let dir = tempdir().unwrap();
+        let data = data_dir(dir.path());
+        fs::create_dir_all(data.grain_dir()).unwrap();
+        fs::write(
+            data.settings_path(),
+            br#"{"v":1,"values":{"daemon.startTimeoutSeconds":600}}"#,
+        )
+        .unwrap();
+        fs::write(
+            data.grain_dir().join(DAEMON_STDIO_LOG_NAME),
+            "错误 [E_IO]: 无法监听 HTTP 127.0.0.1:47821：端口被占用\n",
+        )
+        .unwrap();
+        // The cargo test binary exits immediately when asked for its help text,
+        // which is a deterministic "child died during startup" stand-in.
+        let mut child = Command::new(std::env::current_exe().unwrap())
+            .arg("--help")
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .expect("spawn immediate-exit child");
+
+        let started = Instant::now();
+        let error = wait_ready(&data, Some(&mut child)).expect_err("child exit must fail start");
+        let elapsed = started.elapsed();
+        assert!(
+            elapsed < Duration::from_secs(5),
+            "子进程退出后必须立即返回（实际 {elapsed:?}）"
+        );
+        assert_eq!(error.code, grain_core::error::ErrorCode::Io);
+        assert_eq!(error.reason(), Some("daemon_start_failed"));
+        assert!(
+            error.message.contains("在就绪前退出"),
+            "message={}",
+            error.message
+        );
+        assert!(
+            error.message.contains("端口被占用"),
+            "log tail must be appended: {}",
+            error.message
+        );
+        assert!(error.message.contains("grain daemon logs"));
     }
 }

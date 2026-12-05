@@ -42,6 +42,10 @@ set -uo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 OUT="${OUT_FILE:-$ROOT/preflight/results/p0-closeout/ci/linux.json}"
 CI_DIR="$(dirname "$OUT")"
+# Bench evidence stays next to the matrix JSON: the default resolves to the
+# historical p0-closeout path, while a change-specific OUT_FILE resolves under
+# that change's directory (no stale cross-change evidence is overwritten).
+BENCH_OUT="$(dirname "$CI_DIR")/ci/bench-linux-2000.json"
 LOG_DIR="$CI_DIR/logs"
 BUILD_TMP="$ROOT/.buildtmp"
 STARTED_ALL="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
@@ -209,10 +213,10 @@ else
 
   # --- 7. bench --------------------------------------------------------------
   if [[ "$SKIP_BENCH" == "1" ]]; then
-    invoke_stage "bench" "./target/release/grain bench --docs 2000 --out preflight/results/p0-closeout/ci/bench-linux-2000.json --json" 0 "SKIP_BENCH=1" run_cmd "true"
+    invoke_stage "bench" "./target/release/grain bench --docs 2000 --out $BENCH_OUT --json" 0 "SKIP_BENCH=1" run_cmd "true"
   else
-    invoke_stage "bench" "./target/release/grain bench --docs 2000 --out preflight/results/p0-closeout/ci/bench-linux-2000.json --json" 0 "" \
-      run_cmd "./target/release/grain bench --docs 2000 --out preflight/results/p0-closeout/ci/bench-linux-2000.json --json"
+    invoke_stage "bench" "./target/release/grain bench --docs 2000 --out $BENCH_OUT --json" 0 "" \
+      run_cmd "./target/release/grain bench --docs 2000 --out $BENCH_OUT --json"
   fi
 fi
 

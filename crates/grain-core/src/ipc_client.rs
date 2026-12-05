@@ -424,11 +424,57 @@ pub fn http_health(data_dir: &DataDir) -> Result<Option<Health>> {
 
 /// Poll `/health` until `ready` or the timeout expires (actionable `E_IO`).
 pub fn wait_until_ready(data_dir: &DataDir) -> Result<Health> {
+    wait_for_ready(data_dir, None)
+}
+
+/// Reason carried by the error when the spawned daemon child exits before it
+/// becomes ready (the CLI maps it to `daemon_start_failed`).
+pub const DAEMON_CHILD_EXITED_REASON: &str = "daemon_child_exited";
+
+/// Abortable variant of [`wait_until_ready`] for `daemon start/ensure`.
+///
+/// A detached daemon that fails during startup (port in use, lock, permission,
+/// invalid settings, ACL) exits its process without a way to report back. The
+/// CLI keeps the child handle and calls this variant so the failure is surfaced
+/// immediately as an actionable `E_IO` instead of polling for the whole
+/// `daemon.startTimeoutSeconds` budget (design D8).
+///
+/// Poll cadence (50 ms) and timeout semantics are identical to
+/// [`wait_until_ready`]; a healthy but slow start still waits for the full
+/// budget.
+pub fn wait_until_ready_abortable(
+    data_dir: &DataDir,
+    child: &mut std::process::Child,
+) -> Result<Health> {
+    wait_for_ready(data_dir, Some(child))
+}
+
+fn wait_for_ready(
+    data_dir: &DataDir,
+    mut child: Option<&mut std::process::Child>,
+) -> Result<Health> {
     let settings = Settings::load(&data_dir.settings_path())?;
     let timeout = Duration::from_secs(settings.daemon_start_timeout_secs().max(1));
     let deadline = Instant::now() + timeout;
     let mut last: Option<Health> = None;
+    let mut child_exit = move || -> Option<std::process::ExitStatus> {
+        child
+            .as_mut()
+            .and_then(|child| child.try_wait().ok().flatten())
+    };
     loop {
+        if let Some(status) = child_exit() {
+            let code = status
+                .code()
+                .map(|code| code.to_string())
+                .unwrap_or_else(|| "signal".to_string());
+            return Err(GrainError::io_reason(
+                DAEMON_CHILD_EXITED_REASON,
+                format!(
+                    "daemon 子进程在就绪前退出（退出码 {code}）；常见原因：端口被占用、数据目录锁/权限、设置非法"
+                ),
+            ));
+        }
         match http_health(data_dir) {
             Ok(Some(health)) => {
                 if health.ready {

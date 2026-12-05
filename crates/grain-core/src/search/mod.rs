@@ -78,27 +78,39 @@ fn is_separator(ch: char) -> bool {
 }
 
 /// NFKC (when enabled) + collapse consecutive whitespace to one space + trim.
+///
+/// The whole input is normalized in **one** NFKC pass (design D4): the old
+/// implementation called `ch.to_string().nfkc()` per character, allocating one
+/// `String`/`Vec<char>` per character of the input (a major 8 MiB-body memory
+/// amplifier). NFKC is the identity on ASCII, so ASCII input skips the extra
+/// full-string copy; non-ASCII input uses one whole-string pass.
+///
+/// Combing sequences therefore compose across character boundaries (`e` +
+/// U+0301 -> `é`); this is the intentional whole-string behavior required by
+/// design D4, not a regression.
 fn nfkc_collapse_ws(input: &str, nfkc: bool) -> String {
-    let mut out = String::with_capacity(input.len());
+    // `normalized` is only initialized for the non-ASCII NFKC path; the borrow
+    // keeps both branches allocation-free otherwise.
+    let normalized;
+    let text: &str = if nfkc && !input.is_ascii() {
+        normalized = input.nfkc().collect::<String>();
+        &normalized
+    } else {
+        input
+    };
+    let mut out = String::with_capacity(text.len());
     let mut pending_space = false;
-    for ch in input.chars() {
-        let normalized: Vec<char> = if nfkc {
-            ch.to_string().nfkc().collect()
-        } else {
-            vec![ch]
-        };
-        for ch in normalized {
-            if ch.is_whitespace() {
-                if !out.is_empty() {
-                    pending_space = true;
-                }
-            } else {
-                if pending_space {
-                    out.push(' ');
-                    pending_space = false;
-                }
-                out.push(ch);
+    for ch in text.chars() {
+        if ch.is_whitespace() {
+            if !out.is_empty() {
+                pending_space = true;
             }
+        } else {
+            if pending_space {
+                out.push(' ');
+                pending_space = false;
+            }
+            out.push(ch);
         }
     }
     out
@@ -293,6 +305,11 @@ pub fn normalize_literal(text: &str) -> String {
 ///
 /// Each field is normalized on its own and the fields are joined with `\n`; the
 /// separators are intentionally not collapsed so a match cannot span fields.
+///
+/// `title`/`body` are borrowed directly (only the joined keyword/tag lists need
+/// an owned string): the previous version copied every field into a `String`
+/// and then copied again through the join, which doubled the temporary memory
+/// of an 8 MiB body on the write path (design D4).
 pub fn normalize_scan_text(
     title: &str,
     keywords: &[String],
@@ -300,18 +317,22 @@ pub fn normalize_scan_text(
     body: &str,
 ) -> String {
     let mut parts: Vec<String> = Vec::with_capacity(4);
-    for value in [
-        title.to_string(),
-        keywords.join("\n"),
-        tags.join("\n"),
-        body.to_string(),
-    ] {
-        let normalized = normalize_literal(&value);
-        if !normalized.is_empty() {
-            parts.push(normalized);
-        }
+    push_normalized_scan_part(&mut parts, title);
+    if !keywords.is_empty() {
+        push_normalized_scan_part(&mut parts, &keywords.join("\n"));
     }
+    if !tags.is_empty() {
+        push_normalized_scan_part(&mut parts, &tags.join("\n"));
+    }
+    push_normalized_scan_part(&mut parts, body);
     parts.join("\n")
+}
+
+fn push_normalized_scan_part(parts: &mut Vec<String>, value: &str) {
+    let normalized = normalize_literal(value);
+    if !normalized.is_empty() {
+        parts.push(normalized);
+    }
 }
 
 /// True when the query contains characters that cannot become main-path tokens
@@ -1221,6 +1242,56 @@ mod tests {
             .set("search.nfkc", serde_json::json!(false))
             .unwrap();
         assert_eq!(preprocess("ＡＢＣ", &settings), vec!["ａｂｃ"]);
+    }
+
+    #[test]
+    fn nfkc_collapse_ws_uses_one_whole_string_nfkc_pass() {
+        // Compatibility/fullwidth characters are normalized (lowercasing is a
+        // separate step done by `normalize_literal`/the tokenizer).
+        assert_eq!(nfkc_collapse_ws("ＡＢＣ１２３", true), "ABC123");
+        assert_eq!(nfkc_collapse_ws("① ㎡", true), "1 m2");
+        // Ligature: one NFKC pass expands it.
+        assert_eq!(nfkc_collapse_ws("ﬀ", true), "ff");
+        // Combining sequence composes ACROSS character boundaries. The old
+        // per-character implementation normalized each char in isolation and
+        // kept "e" + U+0301 decomposed; design D4 requires the whole-string
+        // NFKC pass, so the composed "é" is the intended new behavior.
+        assert_eq!(nfkc_collapse_ws("e\u{0301}", true), "é");
+        assert_eq!(nfkc_collapse_ws("e\u{0301}", true).chars().count(), 1);
+        // NBSP / ideographic space are whitespace: trimmed + collapsed like ' '.
+        assert_eq!(
+            nfkc_collapse_ws("\u{00A0}a\u{00A0}\u{00A0}b\u{3000}", true),
+            "a b"
+        );
+        // Leading/trailing trim and consecutive whitespace collapse.
+        assert_eq!(nfkc_collapse_ws("  a \t\n b  ", true), "a b");
+        // CJK text is unaffected by NFKC.
+        assert_eq!(nfkc_collapse_ws("缓存  穿透", true), "缓存 穿透");
+        // `nfkc=false` keeps the text as-is (only whitespace is collapsed).
+        assert_eq!(nfkc_collapse_ws("ＡＢＣ１２３", false), "ＡＢＣ１２３");
+        assert_eq!(nfkc_collapse_ws(" a  b ", false), "a b");
+        // `normalize_literal` layers lowercasing on top.
+        assert_eq!(normalize_literal("ＡＢＣ"), "abc");
+        assert_eq!(normalize_literal("ﬀ"), "ff");
+        assert_eq!(normalize_literal(" e\u{0301} "), "é");
+    }
+
+    #[test]
+    fn normalize_scan_text_keeps_field_boundaries_after_borrow_rewrite() {
+        assert_eq!(
+            normalize_scan_text("缓存穿透", &[], &[], "连接池  数据库"),
+            "缓存穿透\n连接池 数据库"
+        );
+        assert_eq!(
+            normalize_scan_text("", &["GORM".to_string()], &[], ""),
+            "gorm"
+        );
+        // Empty fields are dropped; every field is normalized independently and
+        // joined with `\n` so a match cannot span fields.
+        assert_eq!(
+            normalize_scan_text("  ", &[], &["Rust".to_string()], "a  b"),
+            "rust\na b"
+        );
     }
 
     #[test]

@@ -54,6 +54,29 @@ fn trash(id: &str, path: &str, sha256: &str, deleted_at: &str) -> TrashRecord {
 }
 
 #[test]
+fn note_paths_returns_notes_domain_only_in_path_order() {
+    let (_dir, _data, authority) = open_authority();
+    authority
+        .upsert_file(&file("notes/grain/b.md", "b"))
+        .unwrap();
+    authority
+        .upsert_file(&file("notes/grain/a.md", "a"))
+        .unwrap();
+    let mut secret = file("secrets/vault.md", "c");
+    secret.domain = Domain::Secrets;
+    authority.upsert_file(&secret).unwrap();
+
+    assert_eq!(
+        authority.note_paths().unwrap(),
+        vec![
+            "notes/grain/a.md".to_string(),
+            "notes/grain/b.md".to_string()
+        ],
+        "note_paths is the notes-domain path list used by the startup repair check"
+    );
+}
+
+#[test]
 fn schema_is_initialized_and_reopens_cleanly() {
     let (dir, data, authority) = open_authority();
     assert_eq!(authority.file_count().unwrap(), 0);

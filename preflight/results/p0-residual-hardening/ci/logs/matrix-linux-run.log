@@ -1,0 +1,40 @@
+[23:53:45] repo: /root/grain
+[23:53:45] evidence: /mnt/e/M/Rust/grain/preflight/results/p0-residual-hardening/ci/linux.json
+[23:53:45] kernel: Linux 5.15.167.4-microsoft-standard-WSL2 x86_64 (wsl2=yes) fs=ext2/ext3 tmpfs=ext2/ext3
+[23:53:45] musl target installed: yes
+[23:53:45] === smoke ===
+[23:53:45] command: bash preflight/ci/linux-smoke.sh
+[23:53:46] smoke: exit=0 ok elapsed=394ms log=/mnt/e/M/Rust/grain/preflight/results/p0-residual-hardening/ci/logs/smoke-linux.log
+[23:53:46] === fmt ===
+[23:53:46] command: cargo fmt --all --check
+[23:53:46] fmt: exit=0 ok elapsed=359ms log=/mnt/e/M/Rust/grain/preflight/results/p0-residual-hardening/ci/logs/fmt-linux.log
+[23:53:46] === fmt-mcp-e2e ===
+[23:53:46] command: cargo fmt --manifest-path preflight/mcp-e2e/Cargo.toml -- --check
+[23:53:46] fmt-mcp-e2e: exit=0 ok elapsed=82ms log=/mnt/e/M/Rust/grain/preflight/results/p0-residual-hardening/ci/logs/fmt-mcp-e2e-linux.log
+[23:53:46] === clippy ===
+[23:53:46] command: cargo clippy --workspace --all-targets -- -D warnings
+[23:53:46] clippy: exit=0 ok elapsed=242ms log=/mnt/e/M/Rust/grain/preflight/results/p0-residual-hardening/ci/logs/clippy-linux.log
+[23:53:46] === clippy-mcp-e2e ===
+[23:53:46] command: cargo clippy --manifest-path preflight/mcp-e2e/Cargo.toml --all-targets -- -D warnings
+[23:53:46] clippy-mcp-e2e: exit=0 ok elapsed=111ms log=/mnt/e/M/Rust/grain/preflight/results/p0-residual-hardening/ci/logs/clippy-mcp-e2e-linux.log
+[23:53:46] === test ===
+[23:53:46] command: cargo test --workspace --all-targets
+[23:56:35] test: exit=0 ok elapsed=338843ms log=/mnt/e/M/Rust/grain/preflight/results/p0-residual-hardening/ci/logs/test-linux.log
+[23:56:35] === e2e ===
+[23:58:27] test: exit=0 ok elapsed=280201ms log=/mnt/e/M/Rust/grain/preflight/results/p0-residual-hardening/ci/logs/test-linux.log
+[23:58:27] === e2e ===
+[23:58:27] command: cargo test -p grain --test e2e_acceptance -- --test-threads=1 --nocapture
+[00:00:13] e2e: exit=0 ok elapsed=106453ms log=/mnt/e/M/Rust/grain/preflight/results/p0-residual-hardening/ci/logs/e2e-linux.log
+[00:00:13] === build-release ===
+[00:00:13] command: cargo build -p grain --release --locked
+[00:01:30] build-release: exit=0 ok elapsed=76451ms log=/mnt/e/M/Rust/grain/preflight/results/p0-residual-hardening/ci/logs/build-release-linux.log
+[00:01:30] === build-musl ===
+[00:01:30] command: cargo build --release --locked --target x86_64-unknown-linux-musl
+[00:04:12] build-musl: exit=0 ok elapsed=162397ms log=/mnt/e/M/Rust/grain/preflight/results/p0-residual-hardening/ci/logs/build-musl-linux.log
+[00:04:12] === musl-smoke ===
+[00:04:12] command: target/x86_64-unknown-linux-musl/release/grain --version
+[00:04:12] musl-smoke: exit=0 ok elapsed=19ms log=/mnt/e/M/Rust/grain/preflight/results/p0-residual-hardening/ci/logs/musl-smoke-linux.log
+[00:04:12] === bench ===
+[00:04:12] command: ./target/release/grain bench --docs 2000 --out /mnt/e/M/Rust/grain/preflight/results/p0-residual-hardening/ci/bench-linux-2000.json --json
+[00:04:13] bench: exit=0 ok elapsed=902ms log=/mnt/e/M/Rust/grain/preflight/results/p0-residual-hardening/ci/logs/bench-linux.log
+[00:04:13] wrote /mnt/e/M/Rust/grain/preflight/results/p0-residual-hardening/ci/linux.json

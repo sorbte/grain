@@ -1,0 +1,46 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.40s
+     Running tests\e2e_acceptance.rs (target\debug\build\grain/0d95c7b68b7ddee9\out\e2e_acceptance-0d95c7b68b7ddee9.exe)
+
+running 19 tests
+test bench_tolerance_multiplier_contract ... E2E_CASE	bench_tolerance_multiplier_contract	pass	1889	默认 1.20 运行成功 docs=4；--tolerance 1.20 接受；0.20/0.9/0/-0.2 均为 E_INVALID exit=2
+ok
+test cli_contract_exit_codes_and_json_stdout ... E2E_CASE	cli_contract_exit_codes_and_json_stdout	pass	8862	status=0、未知命令=2、notes get=3、零命中=1（reason=no_results）
+ok
+test crash_recovery_drift_restore_interrupted ... E2E_CASE	crash_recovery_drift_restore_interrupted	pass	14535	留证 E:\M\Rust\grain\.buildtmp\.tmpOEAYvM\.grain\drift\20261205T155647Z\notes\drift\漂移崩溃笔记.md 后 kill；重启 70.5µs 内还原权威 len=176 fnv1a=8cdc201818f38c35；外部字节仍在留证、无残留 intent
+ok
+test crash_recovery_index_rebuild_interrupted ... E2E_CASE	crash_recovery_index_rebuild_interrupted	pass	55003	100 篇语料；重建代际 000000000002 出现后 kill daemon（rebuild CLI 退 Some(3)）；重启 status state=ok indexReady=true 检索=100（非诚实 ok=false）；再次 rebuild 后 ok、检索=100
+ok
+test crash_recovery_mid_write_kill_has_unique_result ... E2E_CASE	crash_recovery_mid_write_kill_has_unique_result	pass	15027	小笔记 notes/crash/崩溃前小笔记.md 完整；in-flight 请求 1049971B（kill 时连接被中断（无完整成功响应））；崩溃后 intent=1 个 ["write:authority_committed"]；重启 recovery：2026-12-05T15:58:02.072Z INFO pid=60992 recovery 完成 intents=1 converged=1 indexRepaired=0 degraded=false；大笔记 len=1048576 fnv1a=449b98b627a2048f 结果=完整存在且字节一致
+ok
+test crash_recovery_restart_and_second_instance_lock ... E2E_CASE	crash_recovery_restart_and_second_instance_lock	pass	14379	kill pid=97832 → restart pid=22724，2 篇笔记一致；第二实例 E_LOCKED=22724
+ok
+test crash_recovery_sqlite_wal_and_shm_residue ... E2E_CASE	crash_recovery_sqlite_wal_and_shm_residue	pass	14690	硬杀后残留 wal=234872B shm=32768B；重启 recovery：2026-12-05T15:58:31.074Z INFO pid=68596 recovery 完成 intents=0 converged=0 indexRepaired=0 degraded=false；3 篇正文一致、权威行数一致
+ok
+test crash_recovery_trash_restore_after_kill ... E2E_CASE	crash_recovery_trash_restore_after_kill	pass	14537	kb_delete → kill → 重启 trash 行 5e4fe617788e369ca79857863a9fdd41 可列；restore 后 len=176 fnv1a=abb454150e903bff 字节一致
+ok
+test daemon_lifecycle_start_health_record_stop ... E2E_CASE	daemon_lifecycle_start_health_record_stop	pass	21608	pid=20372 port=56813 默认设置；stop 后 pid=null、进程退出、可再次启动
+ok
+test daemon_start_fails_fast_when_child_exits_before_ready ... E2E_CASE	daemon_start_fails_fast_when_child_exits_before_ready	pass	859	elapsed=798.8834ms、exit=3、无残留 daemon
+ok
+test degraded_startup_reconcile_timeout_write_busy_read_old_and_restart ... E2E_CASE	degraded_startup_reconcile_timeout_write_busy_read_old_and_restart	pass	41323	对账超预算→state=degraded ready=false indexReady=false、写 E_BUSY（无新文件）、读旧代际 notes/grain/降级对账笔记.md 与检索可用、doctor 修复命令、daemon.log 记录一次；重启后 ready/indexReady 恢复
+ok
+test doctor_fix_acl_bootstrap_replaces_explicit_everyone_ace_without_daemon ... E2E_CASE	doctor_fix_acl_bootstrap_replaces_explicit_everyone_ace_without_daemon	pass	5282	bootstrap fix exit=Some(0)；显式 Everyone ACE 已清除
+ok
+test index_rebuild_conflict_and_accept_external ... E2E_CASE	index_rebuild_conflict_and_accept_external	pass	9595	E_CONFLICT 含路径 notes/grain/重建冲突笔记.md（exit 3）；--accept-external 后正文含外部标记并重建 rows=
+ok
+test mcp_http_8mib_round_trip_and_limits ... E2E_CASE	mcp_http_8mib_round_trip_and_limits	pass	17456	len=8388608 fnv1a=c124480f73cbba0d 经 MCP kb_get 与 IPC notes.get 完整往返；8MiB+1/U+0007 被 E_INVALID 拒绝；全换行最坏转义 notes/grainescape/八兆全换行最坏转义.md: HTTP 请求 16777601B → kb_get 响应 33554777B，len=8388608 fnv1a=48d06fbb20222325 字节一致
+ok
+test mcp_http_tools_auth_version_and_crud ... E2E_CASE	mcp_http_tools_auth_version_and_crud	pass	9781	8 tools; CJK note notes/知识库/缓存穿透与连接池.md; 401/400 gates; CRUD 一致
+ok
+test non_ascii_data_dir_and_long_paths ... E2E_CASE	non_ascii_data_dir_and_long_paths	pass	9922	数据目录 E:\M\Rust\grain\.buildtmp\.tmp92HgTG\Grain 数据 目录\知识库 space 层；非 ASCII 笔记 notes/知识库/非ASCII数据目录笔记.md（len=45）；长标题路径 139
+ok
+test stdio_proxy_mirrors_http_and_exits_zero ... E2E_CASE	stdio_proxy_mirrors_http_and_exits_zero	pass	8966	8 个工具、kb_list 1 条与 HTTP 一致；EOF 退出 0，stdout 无日志污染
+ok
+test watch_drift_restore_and_evidence ... E2E_CASE	watch_drift_restore_and_evidence	pass	10246	外部字节已留证 E:\M\Rust\grain\.buildtmp\.tmpUPdmUz\.grain\drift\20261205T160101Z\notes\grain\漂移还原笔记.md（len=212 fnv1a=7fe87a46cda4ddb8）并还原权威 len=178 fnv1a=4c06ee6d8f7d9a93
+ok
+test windows_non_ascii_notes_and_doctor ... E2E_CASE	windows_non_ascii_notes_and_doctor	pass	10016	非 ASCII 路径 notes/知识库/非ASCII笔记：缓存穿透与连接池.md；长标题路径 139；doctor 健康=0、发现=3、fix-acl=Some(0)
+ok
+
+test result: ok. 19 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 283.99s
+
+

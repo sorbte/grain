@@ -59,6 +59,17 @@ pub fn normalize_body(body: &str) -> String {
     body.replace("\r\n", "\n").replace('\r', "\n")
 }
 
+/// Move-normalizing variant of [`normalize_body`] for owned write-path input.
+///
+/// Avoids copying a body that already uses `\n` (the documented/common case and
+/// the 8 MiB large-body path) while applying exactly the same normalization.
+pub fn normalize_body_owned(body: String) -> String {
+    if !body.contains('\r') {
+        return body;
+    }
+    body.replace("\r\n", "\n").replace('\r', "\n")
+}
+
 /// Validate title: non-empty after trim, <=200 characters, no control chars.
 ///
 /// Titles are stored trimmed but otherwise verbatim (the path slug preserves

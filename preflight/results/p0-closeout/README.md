@@ -38,6 +38,12 @@ cd /root/closeout-wsl2 && bash preflight/ci/run-local-matrix.sh
 # 真实 daemon：见本会话 lead 脚本（50k 数据目录 + /proc 采样）；证据已在 rss/linux-daemon.json
 ```
 
+## 历史口径说明（p0-residual-hardening 任务 7.4）
+
+- `prevalidation/rss-feasibility.json` 中 `cap=2`（`M_ARENA_MAX=2`）是**历史中间值**：它只是预验证阶段的一个中间尝试，已被 `p0-residual-hardening` design D2 的最终 `M_ARENA_MAX=1`（cap=1，已实现）与后续 A/B 证据（`ab/ab-idle.json`、`ab/ab-addendum.json` 中 arena=1 为 Pareto 改进）取代。
+- 该文件是**生成证据，保持原样、不得手改**；本节只是口径澄清，不构成新证据，也不改变历史记录的结论。
+- 引用该文件时，应同时引用 design D2/后续 A/B 证据，不要把 cap=2 当作当前实现值。
+
 ## 已知未闭环（不得当作通过）
 
 - 真实用户语料 `--corpus`（任务 2.5）：未提供语料，**未验证**。

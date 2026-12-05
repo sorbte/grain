@@ -1,0 +1,203 @@
+{
+  "spec": "openspec/changes/p0-residual-hardening/specs/note-store/spec.md",
+  "change": "p0-residual-hardening",
+  "iteration": 3,
+  "verdict": "PASS",
+  "critical": [],
+  "warnings": [],
+  "previousRound": {
+    "iteration": 2,
+    "verdict": "PASS_WITH_WARNINGS",
+    "critical": 0,
+    "warnings": 1,
+    "closed": [
+      {
+        "id": "W2",
+        "title": "summary 的 measurementStatus 与 budgetStatus 未在真实嵌套 budgetComparison 上生效",
+        "status": "closed",
+        "evidence": "round-3 修复已落地并复核：`preflight/p0-bench/summarize-residual.py:415-447` 现同时支持扁平与**真实嵌套** `budgetComparison`（`{metric:{measured,status,target,...}}`）——`:421` 平坦 status、`:429` 任一指标 fail → 整体 fail、`:431` 全 pass → 整体 pass，并新增 `budgetStatusByMetric`（:446）；`summary.md:792-797` 对每条 memory 证据打印 measurementStatus/budgetStatus/逐指标状态与“测量执行成功 ≠ 预算达标；超预算如实记为 not passing”。重生成 `bench/summary.{json,md}`（generatedAt 2026-12-06T00:48:58+08:00）后程序化复核：3 条 memory 证据均 `measurementStatus=\"pass\"`、`budgetStatus=\"fail\"`；`budgetStatusByMetric`：linux-baseline 与 linux-final 为 `{writePeakVmHwmMb:fail, writeSettledVmRssMb:fail}`，windows 为 `{writePeakWorkingSetMb:fail, writeSettledWorkingSetMb:pass}`；`summary.md:53-55` 三条状态行均已生成。自检改为真实嵌套 fixture（`:936`、`:1023-1025` 断言 fail + 逐指标）后 `--self-test` → **28 checks PASS / 0 failures**（round-2 为 27 checks，且旧 fixture 掩盖了该 bug）。",
+        "check": "python preflight/p0-bench/summarize-residual.py --self-test → RESULT ... PASS checks=28 failures=0; exit 0（runAt 2026-12-06T00:50+08:00）"
+      }
+    ],
+    "notes": "round-2 同时关闭了 round-1 的 W1（summarizer 解析 Windows body-memory，summary 7/7 组 complete）与 W3（docs 改为“两项优化作为一组同协议 A/B 实测（pre-change→final），不声称逐项曲线”，根因指向 design D4/section91 §3）；其明细记录在 iteration-2 本文件的 previousRound.closed 中。round-2 的 W2（budgetStatus）在 round-3 关闭。"
+  },
+  "requirements": [
+    {
+      "name": "Large-body write resource budget（delta ADDED Requirement）",
+      "status": "implemented",
+      "evidence": "round-3 代码仍未变（关键源文件 sha256 与 iteration 1/2 完全一致：search/mod.rs=b7263f16…、notes/mod.rs=a7aaf025…、engine/write.rs=0cbbeeeb…、mcp.rs=2d4df12d…、constants.rs=e73f4f78…），两项内存加固保持：① `nfkc_collapse_ws` 整串 NFKC 一次（crates/grain-core/src/search/mod.rs:80-117，ASCII 借用快路径，旧逐字符 `to_string().nfkc()` 已删）；② 减少写路径 body 拷贝：`normalize_body_owned`（crates/grain-core/src/notes/mod.rs:62-71）在 store/update move 调用（crates/grain-core/src/engine/write.rs:41-43、139-143）、`normalize_scan_text` 借用 title/body（search/mod.rs:304-336）、MCP take-string helpers（crates/grain-server/src/mcp.rs:228-251、265-292、647-714）。预算行/口径：docs/architecture.md §9.1:1399、§9.1.1:1436、§9.3:1460-1461（“两项优化作为一组同协议 A/B 实测（pre-change→final）”，not passing pending calibration review，不并入 idle，8 MiB 契约不变）。契约未变：constants.rs:38-39（8 MiB）、:67-72（MCP 20 MiB/16-64 MiB），`git diff 475e3fa` 对 constants/error/config/types 为空。"
+    },
+    {
+      "name": "Scenario: Legal 8 MiB body is accepted with bounded peak memory",
+      "status": "verified",
+      "evidence": "round-1 独立复跑 `cargo test -p grain --test e2e_acceptance mcp_http_8mib_round_trip_and_limits`（Windows，18.20s，1 passed/0 failed）：合法 8 MiB 正文经 MCP HTTP kb_store 写入成功、kb_get 与 IPC notes.get 字节一致（len=8388608、fnv1a=c124480f73cbba0d），最坏 2× 转义请求 16,777,601B 成功、响应 33,554,777B；双平台最终门禁 e2e 19 passed/0 failed 含同一用例（ci/logs/e2e-{windows,linux}.log:31/44）。round-2/3 源码哈希未变，测试结果继续有效。内存证据未改（sha256 linux-final=c4bcd562…、baseline=2bb3fbe9…、windows=3ceed6dd…）：`memory/linux-body-memory.json` 8 MiB multi（worst-token）write.ok=true、bodyVerified=true、writePeakVmHwmMb=414.05，已按 §9.1 large-body 预算比较；8/8 用例 idle(3×1s)/write-after/+1s/+5s/restart-after(3×1s) 样本齐全。round-3 重生成的 `bench/summary.json` memory 组 complete（3/3 parsed）、`summary.md` §4 六行含 Linux 414.05/358.29 与 Windows 406.32/20.67。"
+    },
+    {
+      "name": "Scenario: Large-body budget exceeded",
+      "status": "verified",
+      "evidence": "内存证据（round-3 未改）：Linux budgetComparison writePeakVmHwmMb=414.05 vs ≤256 MB（expected-provisional）status=fail、writeSettledVmRssMb=358.29 vs ≤128 MB status=fail；Windows 406.32 peak fail / 20.67 settled pass（WorkingSet64 近似）；同机 pre-change A/B 430.78/375.30 → 414.05/358.29（两项优化作为一组）。round-3 生成证据现在把这套判定显式化：`bench/summary.json` groups.memory 三条证据 `measurementStatus=\"pass\"`、`budgetStatus=\"fail\"`、`budgetStatusByMetric` 与 metric 级 status 均为 fail（windows settled=pass）；`bench/summary.md:53-55` 打印“measurementStatus=pass，budgetStatus=fail（…；测量执行成功 ≠ 预算达标；超预算如实记为 not passing）”。文档如实 not passing：docs/architecture.md:1399,1436、docs/dual-platform-report.md:269、docs/p0-acceptance-report.md:150,163,173,215、README §5:114-116。8 MiB 契约未降：MAX_BODY_BYTES 仍 8 MiB、8MiB+1/U+0007 → E_INVALID（e2e 复跑）、最坏转义 16,777,601B < 20MiB MCP 上限。"
+    },
+    {
+      "name": "Scenario: Idle steady-state budget is not conflated with write peak",
+      "status": "verified",
+      "evidence": "round-3 生成证据继续分离：docs/architecture.md §9.1:1399“写路径峰值、不并入 idle 稳态 RSS 预算、不得合并/替代”，§9.1.1:1436、§9.3:1460-1461 分开采样/报告；`bench/summary.md` §4 注（:57）“大正文数字是写入路径峰值，不是 §9.1 idle 稳态预算；8 MiB 契约未改；Windows 为 WorkingSet64 近似”；summary.json `processBoundaries` 区分 bench/daemon，memory 指标 processBoundary=daemon、corpusKind=synthetic-large-body；README §5:114-116 与验收报告 §5.3:151/§6:163 同口径；`memory/*.json` contractNote/limitations 仍写“NOT the §9.1 idle steady-state budget”。idle 样本与写路径样本在 JSON 中分开存放，未被互相替换。"
+    },
+    {
+      "name": "Main spec regression: Input limits and normalization; Linux directory fsync failure is observable",
+      "status": "verified_with_note",
+      "evidence": "round-3 无代码改动：constants/error/config/types 相对 475e3fa 无 diff；MAX_BODY_BYTES=8 MiB、MCP_BODY_MAX_BYTES=20 MiB（16-64 MiB 区间）不变；round-1 复跑 notes:: 29 passed（body 控制字符/8MiB+1）、mcp:: 9 passed（body_validation 控制字符/超限）、engine::write 25 passed（body_crlf 语义、oversized 无副作用）仍有效（源文件哈希未变）。Linux dir-fsync：production 代码未变（platform diff 仅 Windows private-perms + test-only 注入计数器）；WSL2/ext4 最终门禁 test-linux.log 通过 engine::write 4 个 fsync 测试（:265-285）与 platform::atomic_write_dir_fsync_is_e_io_and_recoverable（:370）。note：本会话 Windows-only，未重跑 Linux 专测，依赖该 Linux ext4 门禁日志。"
+    }
+  ],
+  "tests_run": [
+    {
+      "command": "cargo test -p grain-core search::",
+      "platform": "Windows 11 (x86_64-pc-windows-gnu, rustc 1.100.1); TEMP/TMP=.buildtmp\\tmp",
+      "result": "18 passed; 0 failed; 270 filtered out; exit 0（round-1；round-2/3 源码 sha 未变，结果保留）",
+      "runAt": "2026-12-06T00:10+08:00"
+    },
+    {
+      "command": "cargo test -p grain-core notes::",
+      "platform": "Windows 11 (x86_64-pc-windows-gnu, rustc 1.100.1)",
+      "result": "29 passed; 0 failed; 259 filtered out; exit 0（round-1；round-2/3 源码 sha 未变）",
+      "runAt": "2026-12-06T00:10+08:00"
+    },
+    {
+      "command": "cargo test -p grain-core engine::write",
+      "platform": "Windows 11 (x86_64-pc-windows-gnu, rustc 1.100.1)",
+      "result": "25 passed; 0 failed; 263 filtered out; exit 0（round-1；round-2/3 源码 sha 未变）",
+      "runAt": "2026-12-06T00:11+08:00"
+    },
+    {
+      "command": "cargo test -p grain-server mcp::",
+      "platform": "Windows 11 (x86_64-pc-windows-gnu, rustc 1.100.1)",
+      "result": "9 passed; 0 failed; 51 filtered out; exit 0（round-1；round-2/3 源码 sha 未变）",
+      "runAt": "2026-12-06T00:13+08:00"
+    },
+    {
+      "command": "cargo test -p grain --test e2e_acceptance mcp_http_8mib_round_trip_and_limits -- --test-threads=1 --nocapture",
+      "platform": "Windows 11 (x86_64-pc-windows-gnu, rustc 1.100.1)",
+      "result": "1 passed; 0 failed; 18 filtered out; exit 0；E2E_CASE pass 18202ms：len=8388608、fnv1a=c124480f73cbba0d 经 MCP kb_get 与 IPC notes.get 完整往返；8MiB+1/U+0007 被 E_INVALID 拒绝；全换行最坏转义请求 16777601B → 响应 33554777B 字节一致（round-1；round-2/3 源码 sha 未变）",
+      "runAt": "2026-12-06T00:15+08:00"
+    },
+    {
+      "command": "python preflight/p0-bench/summarize-residual.py --self-test",
+      "platform": "Windows 11（bundled Python 3.14）",
+      "result": "RESULT summarize-residual self-test: PASS checks=28 failures=0; exit 0（round-3；fixture 已改为真实嵌套 budgetComparison shape，:936 与 :1023-1025 断言 budgetStatus=fail + budgetStatusByMetric，覆盖了 round-2 的 null 缺陷）",
+      "runAt": "2026-12-06T00:50+08:00"
+    },
+    {
+      "command": "openspec validate p0-residual-hardening --strict",
+      "platform": "Windows 11 (openspec CLI)",
+      "result": "Change 'p0-residual-hardening' is valid; exit 0（round-3 复跑）",
+      "runAt": "2026-12-06T00:50+08:00"
+    }
+  ],
+  "evidence": [
+    {
+      "path": "openspec/changes/p0-residual-hardening/specs/note-store/spec.md",
+      "what": "delta（round-1..3 未变，mtime 2026-12-05 20:16:52、sha256 bf809cdb…）：ADDED Requirement『Large-body write resource budget』+ 3 scenarios"
+    },
+    {
+      "path": "openspec/specs/note-store/spec.md",
+      "what": "主 spec 基线：『Input limits and normalization』与『Linux directory fsync failure is observable』（:63-83）；本 change 未修改主 spec"
+    },
+    {
+      "path": "openspec/changes/p0-residual-hardening/design.md",
+      "what": "D4：归因测量（1/2/4/8 MiB × 单/多 token；idle/write peak/+1s/+5s/重启）、整串 NFKC 与削减 body 拷贝两项修复、§9.1 large-body 峰值行、8 MiB 契约/错误码不变、验收不并入 idle"
+    },
+    {
+      "path": "docs/architecture.md",
+      "what": "§9.1:1399 large-body 行（414.05/358.29、Windows 406.32/20.67、not passing pending calibration review、“两项优化作为一组同协议 A/B（pre-change→final）已实测”、不放宽门槛/契约不变/不并入 idle）；§9.1.1:1436（同口径 + 不声称逐项曲线 + 根因见 design D4 与 section91 §3 + actual threshold 四项条件）；§9.3:1460-1461 测量方法与 idle/写峰值分离"
+    },
+    {
+      "path": "docs/p0-acceptance-report.md",
+      "what": "§5.3:150“两项优化作为一组同协议 A/B 实测（pre-change→final）……不声称逐项优化曲线（逐项预验证 JSON/曲线不在归档证据中）”；表 :143-147；§6:163/:215 未达暂定预算 not passing；§7:187“summarizer……区分 measurementStatus 与 budgetStatus”——round-3 生成证据已使其成立（见 summary 条目）"
+    },
+    {
+      "path": "docs/dual-platform-report.md",
+      "what": ":269“两项优化作为一组同协议 A/B 实测（pre-change→final）……不声称逐项曲线；根因/残余候选见 design D4 与 section91 §3（memory/*.json 只含原始样本与预算比较）”；:255 历史 RSS 根因引用"
+    },
+    {
+      "path": "crates/grain-core/src/search/mod.rs",
+      "what": "整串 NFKC（:80-117；非 ASCII 一次 `input.nfkc().collect::<String>()`、ASCII 借用；旧逐字符实现已删）与借用 scan 文本（:304-336）；NFKC/组合字符测试 :1248-1277；sha256 b7263f16…（round-1..3 未变）"
+    },
+    {
+      "path": "crates/grain-core/src/notes/mod.rs",
+      "what": "`normalize_body_owned`（:62-71，无 CR 时 move 返回、语义同 normalize_body）；max body 校验仍用 MAX_BODY_BYTES（:314-317）；sha256 a7aaf025…（未变）"
+    },
+    {
+      "path": "crates/grain-core/src/engine/write.rs",
+      "what": "store/update 按 move 归一 body（:41-43/:139-143）；body_crlf_is_normalized 测试（:1512-1530）、oversized body 无副作用（:1040）；sha256 0cbbeeeb…（未变）"
+    },
+    {
+      "path": "crates/grain-server/src/mcp.rs",
+      "what": "MCP 大 body take-string/array/path（:228-251、265-292、647-714）；validate_body 仍 MAX_BODY_BYTES（:869-886）与超限/控制字符测试（:947-952）；sha256 2d4df12d…（未变）"
+    },
+    {
+      "path": "crates/grain-core/src/constants.rs",
+      "what": "契约未变：MAX_BODY_BYTES=8 MiB（:38-39）、MCP_BODY_MAX_BYTES=20 MiB、允许区间 16-64 MiB（:67-72）、测试断言 :185-190；sha256 e73f4f78…（未变），`git diff 475e3fa` 对 constants/error/config/types 为空"
+    },
+    {
+      "path": "preflight/results/p0-residual-hardening/memory/linux-body-memory.json",
+      "what": "final Linux 证据（round-1..3 未改，sha256 c4bcd562…）：8 用例全 pass/bodyVerified，idle/writeAfter/+1s/+5s/restart 齐全；max peak VmHWM 414.05 MB、settled 358.29 MB；budgetComparison 256/128 expected-provisional 均 fail；contractNote/limitations 非 idle 预算、8 MiB 契约未改；provenance binarySha256 c4f7cfe3…（round-1 已与 WSL2 实测二进制核对一致）"
+    },
+    {
+      "path": "preflight/results/p0-residual-hardening/memory/linux-body-memory-baseline.json",
+      "what": "同机 pre-change 证据（未改，sha256 2bb3fbe9…）：max peak 430.78 / settled 375.30 MB；binary=/root/grain-prechange sha256=faeabf77…（round-1 已复核）"
+    },
+    {
+      "path": "preflight/results/p0-residual-hardening/memory/windows-body-memory.json",
+      "what": "Windows best-effort 证据（未改，sha256 3ceed6dd…）：8 用例全 pass/bodyVerified，max PeakWorkingSet64 406.32 MB / settled 20.67 MB；budgetComparison peak fail / settled pass；limitations 注明近似、非 1:1、不是 idle 预算"
+    },
+    {
+      "path": "preflight/p0-bench/summarize-residual.py",
+      "what": "round-3 修复：`parse_body_memory` 同时支持扁平与真实嵌套 `budgetComparison`（:415-447）——整体 budgetStatus（任一 fail→fail、全 pass→pass）与 budgetStatusByMetric（:444-447）；`summary.md` 逐条打印 measurementStatus/budgetStatus/逐指标与“测量执行成功 ≠ 预算达标；超预算如实记为 not passing”（:792-797）；self-test fixture 改为真实嵌套 shape（:936）并断言 budgetStatus/budgetStatusByMetric（:1023-1025），self-test → 28 checks PASS/0 failures"
+    },
+    {
+      "path": "preflight/results/p0-residual-hardening/bench/summary.json",
+      "what": "round-3 重生成（generatedAt 2026-12-06T00:48:58+08:00）：totals groups=7/groupsComplete=7/partial=0/pending=0、evidenceFiles=28、parsedEvidence=25、metrics=122；memory 组 complete（3/3 parsed、unparsed=[]），三条证据均 `measurementStatus=\"pass\"`、`budgetStatus=\"fail\"`、`budgetStatusByMetric`：linux-baseline/linux-final={writePeakVmHwmMb:fail,writeSettledVmRssMb:fail}、windows={writePeakWorkingSetMb:fail,writeSettledWorkingSetMb:pass}；verify 组 3/3（含本文件 iteration-2 版本）"
+    },
+    {
+      "path": "preflight/results/p0-residual-hardening/bench/summary.md",
+      "what": "round-3 重生成：§1 组状态 7/7 complete（memory complete 3/3）；§4 memory 表 6 行含 Linux 414.05/358.29 ❌ 与 Windows 406.32 ❌/20.67 ✅；:53-55 三条状态行“measurementStatus=pass，budgetStatus=fail（…；测量执行成功 ≠ 预算达标；超预算如实记为 not passing）”；:57 写路径峰值≠idle、8 MiB 契约未改、Windows 近似"
+    },
+    {
+      "path": "preflight/results/p0-residual-hardening/README.md",
+      "what": "round-3 更新（mtime 2026-12-06T00:49:07+08:00）：line 5“7/7 证据组 complete（summary：28 个证据文件、25 个解析 + 3 个辅助断言/哈希文件、122 指标全部带来源路径）……3 个 spec verify 全部 0 CRITICAL”；§5:114-116 超预算 not passing/写路径峰值≠idle/Windows 数字分开；line 18 verify 三份 PASS_WITH_WARNINGS"
+    },
+    {
+      "path": "preflight/results/p0-residual-hardening/ci/windows.json",
+      "what": "最终 Windows 门禁（round-3 复核）：status=pass、10/10 stage、rustc 1.100.1；test/e2e 日志齐全（grain-core 288 passed、e2e 19 passed）"
+    },
+    {
+      "path": "preflight/results/p0-residual-hardening/ci/linux.json",
+      "what": "最终 Linux/WSL2 ext4 门禁（round-3 复核）：status=pass、12/12 stage（含 test×2、e2e、release/musl build）；limitations 声明 WSL2/ext4 非 native Linux；grain-core 280 passed、e2e 19 passed"
+    },
+    {
+      "path": "preflight/results/p0-residual-hardening/ci/logs/e2e-windows.log",
+      "what": "Windows 产品级 e2e 19 passed/0 failed（:44），mcp_http_8mib_round_trip_and_limits pass（:31）；e2e-linux.log 同（:31/:44），双平台记录 len=8388608 字节一致与最坏转义 16,777,601B"
+    },
+    {
+      "path": "preflight/results/p0-residual-hardening/ci/logs/test-linux.log",
+      "what": "Linux 全量测试：grain-core 280 passed/0 failed（:448），含 engine::write 4 个 dir-fsync 测试（:265-285）、platform::atomic_write_dir_fsync_failure_is_e_io_and_recoverable（:370）、body_limits/NFKC/body_crlf/mcp body 测试（:252/:344/:406/:487）"
+    },
+    {
+      "path": "preflight/p0-bench/measure-body-memory-linux.py",
+      "what": "Linux 大正文 harness（未改）：真实 daemon + stateless HTTP /mcp kb_store；idle(3×1s)/write-after/+1s/+5s/restart-after 采样 /proc；拒绝 /mnt/*、overlayfs、tmpfs、非 ext4；provenance/schema/budgetComparison（256/128 expected-provisional）；budget miss 不把原始测量变 pass"
+    },
+    {
+      "path": "preflight/p0-bench/measure-body-memory-windows.ps1",
+      "what": "Windows 大正文 harness（未改）：WorkingSet64/PeakWorkingSet64 近似、budgetComparison 256/128；README §6 记录单位换算/循环变量缺陷已修复后重生成证据"
+    },
+    {
+      "path": "preflight/results/p0-closeout/rss/body-memory-linux.json",
+      "what": "历史对照（冻结未改）：8 MiB single post1s VmRSS≈142.5MB、multi 1/2/4/8 MiB ≈184.9/320.6/618.2/1044.4MB、multi-8 MiB post1s VmHWM≈1301.91MB，与验收报告/section91 历史数字一致（跨 REP 仅信息性）"
+    },
+    {
+      "path": "preflight/results/p0-residual-hardening/verify/note-store.json",
+      "what": "本文件（iteration 3，最终）：note-store delta 独立 verify verdict=PASS、0 CRITICAL、0 open warnings；previousRound 记录 round-2 W2 关闭（round-2 已关闭 round-1 W1/W3）"
+    }
+  ],
+  "notes": "round-3 最终结论：note-store delta 唯一新增 Requirement『Large-body write resource budget』及其 3 个场景均实现/验证，**verdict=PASS、0 CRITICAL、0 open warnings**，满足归档门禁。三轮闭环：round-1 发现 3 个 warning（W1 Windows memory 未进 summary、W2 测量状态 vs 预算判定歧义、W3 逐项优化措辞强于证据）→ round-2 关闭 W1/W3、W2 部分（budgetStatus=null bug + markdown 状态行缺失）→ round-3 关闭 W2（真实嵌套 budgetComparison 聚合 + budgetStatusByMetric + self-test 真实 shape 28 checks PASS；summary 重生成后三条 memory 证据均 measurementStatus=pass/budgetStatus=fail、summary.md:53-55 打印两状态与“测量执行成功 ≠ 预算达标”；acceptance §7:187“已区分”表述现由生成证据支撑）。\n1) 本轮快速复核（未重复跑 cargo）：源码/契约哈希与 round-1 完全一致（search b7263f16…、notes a7aaf025…、write 0cbbeeeb…、mcp 2d4df12d…、constants e73f4f78…；`git diff 475e3fa` 对 constants/error/config/types 为空），round-1 的 18+29+25+9+1 测试继续有效；内存证据未改（sha256 linux-final c4bcd562…、baseline 2bb3fbe9…、windows 3ceed6dd…），数值 414.05/358.29、406.32/20.67 不变；`summarize-residual.py --self-test` 28/28 PASS；`openspec validate --strict` valid；双平台门禁复核 status=pass（Windows 10/10、WSL2/ext4 12/12）。\n2) 诚实性：生成证据与文档一致地记录超预算为 not passing pending calibration review（Linux 峰值 414.05/settled 358.29 vs 暂定 256/128；Windows 406.32/20.67，WorkingSet64 近似）；summary 现在把 measurementStatus（测量执行）与 budgetStatus（预算判定）显式分开，且 budgetStatusByMetric 保留逐指标 fail/pass；未发现任何把超预算写成通过或把写路径峰值并入 idle 稳态预算的表述；8 MiB 契约/控制字符/错误码/transport 均未改。\n3) 非阻塞观察（归档时统一处理，不影响本 delta 判定）：`docs/p0-acceptance-report.md` §7 标题/:185 仍写“iteration 1；round-2 re-verify 进行中”、README line 5 写“3 个 spec verify …… iteration 2”（PASS_WITH_WARNINGS），在 round-3 verdict 落盘后属“最终 verify 迭代标签待更新”，建议 archive 时按最终 verdict 统一（本 delta 内容/结论不受影响；docs 内容“已区分/一组 A/B 实测/not passing”均已与生成证据对齐）。\n4) 限制：Windows 峰值为 PeakWorkingSet64 近似（文档已注明、非 1:1）；逐项优化预验证曲线不在归档证据中（round-2 文档已如实声明）；本会话 Windows-only，未重跑 Linux 专测，依赖 WSL2/ext4 最终门禁日志与未变的 production 代码；change 任务 28/30 完成，8.3（本文件为 note-store 部分）与 8.4 archive 由 lead 收尾。未修改 crates/docs/生成证据，唯一写输出为 `preflight/results/p0-residual-hardening/verify/note-store.json`。",
+  "verifiedAt": "2026-12-06T00:52:30+08:00"
+}

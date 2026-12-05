@@ -75,6 +75,17 @@ pub struct BenchOptions {
     /// Baseline comparison multiplier (`§9.3`, default 1.20). Must be finite
     /// and strictly greater than 1.0; invalid values yield `E_INVALID`.
     pub tolerance: f64,
+    /// `--corpus-source-kind`: `synthetic`|`public`|`operator` provenance class
+    /// (design D5, only-add JSON fields). Requires `--corpus` except for an
+    /// explicit `synthetic`; `public` also requires a source label and a license
+    /// note.
+    pub source_kind: Option<String>,
+    /// `--corpus-source-label`: human-readable corpus source label (<=200
+    /// characters, no control characters).
+    pub source_label: Option<String>,
+    /// `--corpus-license-note`: license/usage note for the corpus (<=200
+    /// characters, no control characters).
+    pub license_note: Option<String>,
 }
 
 impl Default for BenchOptions {
@@ -88,20 +99,39 @@ impl Default for BenchOptions {
             baseline: None,
             corpus: None,
             tolerance: DEFAULT_TOLERANCE,
+            source_kind: None,
+            source_label: None,
+            license_note: None,
         }
     }
 }
 
-/// Corpus provenance (`§7.1`/§9.3): synthetic vs operator-supplied real corpus.
+/// Allowed provenance source classes (`§7.1`/§9.3, design D5).
+pub const CORPUS_SOURCE_KINDS: [&str; 3] = ["synthetic", "public", "operator"];
+/// Max characters for a provenance label/license note (paths/content excluded).
+const MAX_CORPUS_PROVENANCE_CHARS: usize = 200;
+
+/// Corpus provenance (`§7.1`/§9.3): synthetic vs real (public/operator) corpus.
 ///
 /// Only aggregated metadata is recorded. In particular this never contains note
 /// content or an absolute corpus path — `conditions` is a fixed description of
-/// how the corpus was consumed, and `docs`/`bytes` are measured totals.
+/// how the corpus was consumed, and `docs`/`bytes` are measured totals. The
+/// `source_kind`/`source_label`/`license_note` fields are only-add provenance
+/// (design D5); older reports without them still deserialize with defaults.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CorpusSource {
     /// `synthetic` (deterministic LCG corpus) or `real` (operator `--corpus`).
     pub kind: String,
+    /// Provenance class: `synthetic`|`public`|`operator` (design D5).
+    #[serde(default)]
+    pub source_kind: String,
+    /// Human-readable source label; never an absolute path or note content.
+    #[serde(default)]
+    pub source_label: String,
+    /// License/usage note ("not recorded" when unknown).
+    #[serde(default)]
+    pub license_note: String,
     pub docs: usize,
     pub bytes: u64,
     pub conditions: String,
@@ -179,6 +209,131 @@ pub struct Regression {
     pub ratio: f64,
 }
 
+/// Validated corpus provenance after applying the documented defaults
+/// (design D5). Resolution happens before measurement so invalid provenance
+/// flags fail with `E_INVALID` without doing any benchmark work.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct CorpusProvenance {
+    /// Legacy `CorpusSource.kind`: `synthetic` or `real`.
+    kind: String,
+    source_kind: String,
+    source_label: String,
+    license_note: String,
+}
+
+/// Resolve/validate `--corpus-source-kind`/`--corpus-source-label`/
+/// `--corpus-license-note` (design D5).
+///
+/// Rules:
+/// - the only accepted kinds are `synthetic|public|operator`;
+/// - real-corpus kinds (`public`/`operator`) require `--corpus`, and an explicit
+///   `synthetic` kind is rejected together with `--corpus` (the synthetic run
+///   has no operator corpus);
+/// - `public` requires both a non-empty source label and license note;
+/// - labels/license notes are trimmed, non-empty, <=200 characters and free of
+///   control characters, and are never derived from paths or content.
+fn resolve_corpus_provenance(options: &BenchOptions, has_corpus: bool) -> Result<CorpusProvenance> {
+    if let Some(kind) = options.source_kind.as_deref() {
+        if !CORPUS_SOURCE_KINDS.contains(&kind) {
+            return Err(GrainError::invalid_field(
+                "corpus-source-kind",
+                "corpus-source-kind 必须是 synthetic|public|operator 之一",
+            ));
+        }
+    }
+    let source_kind = match options.source_kind.as_deref() {
+        Some(kind) => kind.to_string(),
+        None if has_corpus => "operator".to_string(),
+        None => "synthetic".to_string(),
+    };
+    if !has_corpus {
+        if source_kind != "synthetic" {
+            return Err(GrainError::invalid_field(
+                "corpus-source-kind",
+                "corpus-source-kind=public|operator 需要 --corpus 只读语料",
+            ));
+        }
+        if options.source_label.is_some() || options.license_note.is_some() {
+            return Err(GrainError::invalid_field(
+                "corpus-source-label",
+                "corpus-source-label/corpus-license-note 仅在 --corpus 模式下有效",
+            ));
+        }
+    } else if source_kind == "synthetic" {
+        return Err(GrainError::invalid_field(
+            "corpus-source-kind",
+            "--corpus 模式的语料不是合成语料（synthetic）；请使用 public 或 operator",
+        ));
+    }
+
+    let source_label = match options.source_label.as_deref() {
+        Some(label) => Some(validate_corpus_provenance_text(
+            "corpus-source-label",
+            label,
+        )?),
+        None => None,
+    };
+    let license_note = match options.license_note.as_deref() {
+        Some(note) => Some(validate_corpus_provenance_text(
+            "corpus-license-note",
+            note,
+        )?),
+        None => None,
+    };
+    if source_kind == "public" && (source_label.is_none() || license_note.is_none()) {
+        return Err(GrainError::invalid_field(
+            "corpus-source-kind",
+            "corpus-source-kind=public 必须同时提供非空的 --corpus-source-label 与 --corpus-license-note",
+        ));
+    }
+
+    let source_label = source_label.unwrap_or_else(|| {
+        if source_kind == "synthetic" {
+            "deterministic synthetic corpus".to_string()
+        } else {
+            "operator-supplied corpus".to_string()
+        }
+    });
+    let license_note = license_note.unwrap_or_else(|| {
+        if source_kind == "synthetic" {
+            "synthetic".to_string()
+        } else {
+            "not recorded".to_string()
+        }
+    });
+    Ok(CorpusProvenance {
+        kind: if has_corpus { "real" } else { "synthetic" }.to_string(),
+        source_kind,
+        source_label,
+        license_note,
+    })
+}
+
+/// Validate one provenance text value: trimmed non-empty, <=200 characters and
+/// no control characters. The error never echoes an absolute path.
+fn validate_corpus_provenance_text(field: &str, value: &str) -> Result<String> {
+    let text = value.trim();
+    if text.is_empty() {
+        return Err(GrainError::invalid_field(
+            field,
+            format!("{field} 不能为空"),
+        ));
+    }
+    if text.chars().count() > MAX_CORPUS_PROVENANCE_CHARS {
+        return Err(GrainError::invalid_field(
+            field,
+            format!("{field} 最多 {MAX_CORPUS_PROVENANCE_CHARS} 个字符"),
+        ));
+    }
+    if let Some(control) = text.chars().find(|ch| ch.is_control()) {
+        return Err(GrainError::invalid_field(
+            field,
+            format!("{field} 不能包含控制字符 U+{:04X}", control as u32),
+        ));
+    }
+    Ok(text.to_string())
+}
+
 /// Run the benchmark, write the report when `out` is set, compare a baseline
 /// when provided, and return the report.
 ///
@@ -188,6 +343,9 @@ pub struct Regression {
 /// replacing such values with 1.20 hid user mistakes (`§9.3`).
 pub fn run(options: BenchOptions) -> Result<BenchReport> {
     let tolerance = validate_tolerance(options.tolerance)?;
+    // Provenance flags are validated before any measurement work (design D5):
+    // an invalid kind / missing public label+license is an actionable E_INVALID.
+    let provenance = resolve_corpus_provenance(&options, options.corpus.is_some())?;
     // `--corpus` validation happens before any measurement work (`§7.1`): a
     // missing, unreadable or non-directory corpus is an actionable `E_INVALID`.
     let corpus = match &options.corpus {
@@ -205,7 +363,15 @@ pub fn run(options: BenchOptions) -> Result<BenchReport> {
         options.seed
     };
     let temp = create_temp_dir()?;
-    let outcome = run_inner(&temp, corpus.as_ref(), docs, seed, &options, tolerance);
+    let outcome = run_inner(
+        &temp,
+        corpus.as_ref(),
+        docs,
+        seed,
+        &options,
+        tolerance,
+        &provenance,
+    );
     // Temporary data never outlives the benchmark (best effort on Windows where
     // mmap handles can delay deletion).
     let _ = fs::remove_dir_all(&temp);
@@ -367,6 +533,7 @@ fn run_inner(
     seed: u64,
     options: &BenchOptions,
     tolerance: f64,
+    provenance: &CorpusProvenance,
 ) -> Result<BenchReport> {
     let data_root = temp.join("data");
     fs::create_dir_all(&data_root)?;
@@ -490,19 +657,35 @@ fn run_inner(
     let rss_mb = (rss_kb as f64 / 1024.0 * 100.0).round() / 100.0;
     drop(index);
 
-    let (corpus_source, notes_text) = match corpus {
+    let (conditions, notes_text) = match corpus {
+        Some(_) if provenance.source_kind == "public" => (
+            "publicly-available real Markdown corpus (source/license recorded in \
+             sourceLabel/licenseNote), read-only: files are parsed with the production \
+             frontmatter/index-doc path and never copied or modified; no note content or \
+             absolute corpus path is recorded; objectBytes=0 because the corpus is not \
+             copied into a temporary object store"
+                .to_string(),
+            "real public corpus, read-only; design schema v1 (11 fields); \
+             queryP50/P95 = main path only (Count+TopDocs(limit=20)+stored reads, \
+             10 fixed queries x 5 samples, snippet/object reads excluded; a corpus that \
+             lacks a benchmark term simply returns no hits); cliHotP50Ms not measured \
+             in-process (reported as 0 until a daemon-based measurement exists); \
+             objectBytes=0 (real corpus is not copied into a temporary object store); \
+             indexBytes = Tantivy directory only; sidecarBytes = measured \
+             index/<gen>/meta.db bytes (notes_scan + meta); indexTotalBytes = \
+             Tantivy directory + meta.db; indexTotalRatio = indexTotalBytes/corpusBytes \
+             (all read from the generation directory this run built); \
+             Windows RSS is approximated via Get-Process WorkingSet64 because \
+             GetProcessMemoryInfo is not exposed by the enabled windows-sys features"
+                .to_string(),
+        ),
         Some(_) => (
-            CorpusSource {
-                kind: "real".to_string(),
-                docs: corpus_docs,
-                bytes: corpus_bytes,
-                conditions: "operator-supplied real Markdown corpus, read-only: files are \
-                             parsed with the production frontmatter/index-doc path and never \
-                             copied or modified; no note content or absolute corpus path is \
-                             recorded; objectBytes=0 because the corpus is not copied into a \
-                             temporary object store"
-                    .to_string(),
-            },
+            "operator-supplied real Markdown corpus, read-only: files are \
+             parsed with the production frontmatter/index-doc path and never \
+             copied or modified; no note content or absolute corpus path is \
+             recorded; objectBytes=0 because the corpus is not copied into a \
+             temporary object store"
+                .to_string(),
             "real operator corpus, read-only; design schema v1 (11 fields); \
              queryP50/P95 = main path only (Count+TopDocs(limit=20)+stored reads, \
              10 fixed queries x 5 samples, snippet/object reads excluded; a corpus that \
@@ -518,14 +701,9 @@ fn run_inner(
                 .to_string(),
         ),
         None => (
-            CorpusSource {
-                kind: "synthetic".to_string(),
-                docs: corpus_docs,
-                bytes: corpus_bytes,
-                conditions: "deterministic synthetic corpus (64-bit LCG seeded by `seed`); \
-                             no user data is read"
-                    .to_string(),
-            },
+            "deterministic synthetic corpus (64-bit LCG seeded by `seed`); \
+             no user data is read"
+                .to_string(),
             "synthetic deterministic corpus; design schema v1 (11 fields); \
              queryP50/P95 = main path only (Count+TopDocs(limit=20)+stored reads, \
              10 fixed queries x 5 samples, snippet/object reads excluded); \
@@ -540,6 +718,15 @@ fn run_inner(
              GetProcessMemoryInfo is not exposed by the enabled windows-sys features"
                 .to_string(),
         ),
+    };
+    let corpus_source = CorpusSource {
+        kind: provenance.kind.clone(),
+        source_kind: provenance.source_kind.clone(),
+        source_label: provenance.source_label.clone(),
+        license_note: provenance.license_note.clone(),
+        docs: corpus_docs,
+        bytes: corpus_bytes,
+        conditions,
     };
     let mut medians = BTreeMap::new();
     medians.insert("queryP50Ms".to_string(), round4(query_p50_ms));
@@ -1304,9 +1491,7 @@ mod tests {
             docs: 24,
             seed: DEFAULT_SEED,
             out: Some(out.clone()),
-            baseline: None,
-            corpus: None,
-            tolerance: DEFAULT_TOLERANCE,
+            ..Default::default()
         })
         .unwrap();
         assert_eq!(report.v, 1);
@@ -1323,11 +1508,30 @@ mod tests {
         assert_eq!(report.cli_hot_p50_ms, 0.0);
         // §9.3 process boundary / provenance / raw samples (only-add fields).
         assert_eq!(report.process_boundary, "bench");
+        let json = serde_json::to_value(&report).unwrap();
         let source = report.corpus_source.as_ref().expect("corpusSource present");
         assert_eq!(source.kind, "synthetic");
+        // Only-add provenance fields (design D5): synthetic defaults.
+        assert_eq!(source.source_kind, "synthetic");
+        assert_eq!(source.source_label, "deterministic synthetic corpus");
+        assert_eq!(source.license_note, "synthetic");
         assert_eq!(source.docs, 24);
         assert_eq!(source.bytes, report.corpus_bytes);
         assert!(!source.conditions.is_empty());
+        // camelCase names are the JSON contract.
+        assert_eq!(
+            json["corpusSource"]["sourceKind"],
+            serde_json::json!("synthetic")
+        );
+        assert_eq!(
+            json["corpusSource"]["sourceLabel"],
+            serde_json::json!("deterministic synthetic corpus")
+        );
+        assert_eq!(
+            json["corpusSource"]["licenseNote"],
+            serde_json::json!("synthetic")
+        );
+        assert!(json["corpusSource"].get("kind").is_some());
         assert_eq!(
             report.samples.len(),
             QUERY_SAMPLES * SAMPLE_QUERIES.len(),
@@ -1366,7 +1570,6 @@ mod tests {
         assert_eq!(written.sidecar_bytes, report.sidecar_bytes);
         assert_eq!(written.index_total_bytes, report.index_total_bytes);
         assert_eq!(written.index_total_ratio, report.index_total_ratio);
-        let json = serde_json::to_value(&report).unwrap();
         for key in [
             "v",
             "os",
@@ -1452,9 +1655,8 @@ mod tests {
             docs: 50_000, // ignored in corpus mode
             seed: DEFAULT_SEED,
             out: Some(out.clone()),
-            baseline: None,
             corpus: Some(corpus.clone()),
-            tolerance: DEFAULT_TOLERANCE,
+            ..Default::default()
         })
         .expect("corpus bench must run");
 
@@ -1518,6 +1720,219 @@ mod tests {
         .expect("plain Markdown tree must be accepted");
         assert_eq!(report.docs, 2);
         assert_eq!(report.corpus_source.as_ref().unwrap().kind, "real");
+    }
+
+    #[test]
+    fn corpus_provenance_defaults_and_overrides_are_recorded() {
+        let temp = tempfile::tempdir().unwrap();
+        let corpus = temp.path().join("corpus");
+        write_corpus_note(&corpus, "notes/a/one.md", "正文 body");
+
+        // `--corpus` default: legacy `kind=real` stays unchanged; provenance is
+        // operator (design D5).
+        let report = run(BenchOptions {
+            corpus: Some(corpus.clone()),
+            ..Default::default()
+        })
+        .expect("operator default provenance");
+        let source = report.corpus_source.as_ref().expect("corpusSource");
+        assert_eq!(source.kind, "real");
+        assert_eq!(source.source_kind, "operator");
+        assert_eq!(source.source_label, "operator-supplied corpus");
+        assert_eq!(source.license_note, "not recorded");
+        assert!(!source.conditions.is_empty());
+
+        // Public corpus with explicit (trimmed) label + license.
+        let report = run(BenchOptions {
+            corpus: Some(corpus.clone()),
+            source_kind: Some("public".to_string()),
+            source_label: Some("  public docs set A  ".to_string()),
+            license_note: Some("CC-BY-4.0".to_string()),
+            ..Default::default()
+        })
+        .expect("public provenance with label+license");
+        let source = report.corpus_source.as_ref().expect("corpusSource");
+        assert_eq!(source.kind, "real");
+        assert_eq!(source.source_kind, "public");
+        assert_eq!(source.source_label, "public docs set A");
+        assert_eq!(source.license_note, "CC-BY-4.0");
+        assert!(
+            source.conditions.contains("publicly-available"),
+            "public conditions must describe the source class: {}",
+            source.conditions
+        );
+
+        // Operator override keeps the operator default license when omitted.
+        let report = run(BenchOptions {
+            corpus: Some(corpus.clone()),
+            source_label: Some("team wiki export".to_string()),
+            ..Default::default()
+        })
+        .expect("operator provenance override");
+        let source = report.corpus_source.as_ref().expect("corpusSource");
+        assert_eq!(source.source_kind, "operator");
+        assert_eq!(source.source_label, "team wiki export");
+        assert_eq!(source.license_note, "not recorded");
+        assert!(
+            source.conditions.contains("operator-supplied"),
+            "operator conditions kept: {}",
+            source.conditions
+        );
+
+        // The serialized camelCase provenance never contains corpus paths or
+        // content.
+        let written = serde_json::to_string(&report).unwrap();
+        assert!(written.contains("\"sourceKind\":\"operator\""));
+        assert!(written.contains("\"sourceLabel\":\"team wiki export\""));
+        assert!(written.contains("\"licenseNote\":\"not recorded\""));
+        let absolute = corpus.to_string_lossy().replace('\\', "/");
+        assert!(
+            !written.contains(&absolute),
+            "provenance must not leak the absolute corpus path"
+        );
+        assert!(!written.contains("正文 body"));
+    }
+
+    #[test]
+    fn corpus_provenance_rejects_invalid_or_incomplete_flags() {
+        let temp = tempfile::tempdir().unwrap();
+        let corpus = temp.path().join("corpus");
+        write_corpus_note(&corpus, "notes/a/one.md", "body");
+        let corpus_text = corpus.to_string_lossy().into_owned();
+
+        let assert_invalid = |error: crate::error::GrainError, field: &str, case: &str| {
+            assert_eq!(
+                error.code,
+                crate::error::ErrorCode::Invalid,
+                "{case} 应为 E_INVALID：{error}"
+            );
+            assert_eq!(
+                error.context().and_then(|context| context.field.as_deref()),
+                Some(field),
+                "{case} 的 context.field：{error}"
+            );
+            // Provenance errors never echo the corpus location.
+            assert!(
+                !error.message.contains(&corpus_text),
+                "{case} 错误信息不得包含语料绝对路径：{error}"
+            );
+        };
+
+        // Unknown source kind.
+        let error = run(BenchOptions {
+            corpus: Some(corpus.clone()),
+            source_kind: Some("private".to_string()),
+            ..Default::default()
+        })
+        .unwrap_err();
+        assert_invalid(error, "corpus-source-kind", "unknown kind");
+
+        // public requires BOTH a non-empty label and a license note.
+        for (case, label, license) in [
+            ("missing label", None, Some("CC0-1.0".to_string())),
+            ("missing license", Some("docs".to_string()), None),
+        ] {
+            let error = run(BenchOptions {
+                corpus: Some(corpus.clone()),
+                source_kind: Some("public".to_string()),
+                source_label: label,
+                license_note: license,
+                ..Default::default()
+            })
+            .unwrap_err();
+            assert_invalid(error, "corpus-source-kind", case);
+        }
+
+        // Blank / too long / control-character labels are rejected.
+        for (case, label) in [
+            ("blank label", "   ".to_string()),
+            (
+                "oversize label",
+                "x".repeat(MAX_CORPUS_PROVENANCE_CHARS + 1),
+            ),
+            ("control label", "bad\u{0007}label".to_string()),
+        ] {
+            let error = run(BenchOptions {
+                corpus: Some(corpus.clone()),
+                source_label: Some(label),
+                license_note: Some("CC0-1.0".to_string()),
+                ..Default::default()
+            })
+            .unwrap_err();
+            assert_invalid(error, "corpus-source-label", case);
+        }
+
+        // Real-corpus provenance flags require `--corpus`; only synthetic is
+        // accepted without one.
+        let error = run(BenchOptions {
+            source_kind: Some("public".to_string()),
+            ..Default::default()
+        })
+        .unwrap_err();
+        assert_invalid(error, "corpus-source-kind", "public without --corpus");
+        let error = run(BenchOptions {
+            source_label: Some("docs".to_string()),
+            ..Default::default()
+        })
+        .unwrap_err();
+        assert_invalid(error, "corpus-source-label", "label without --corpus");
+        assert!(
+            run(BenchOptions {
+                source_kind: Some("synthetic".to_string()),
+                ..Default::default()
+            })
+            .is_ok(),
+            "explicit synthetic without --corpus is allowed (documented default)"
+        );
+        // An explicit synthetic kind contradicts a real `--corpus`.
+        let error = run(BenchOptions {
+            corpus: Some(corpus),
+            source_kind: Some("synthetic".to_string()),
+            ..Default::default()
+        })
+        .unwrap_err();
+        assert_invalid(error, "corpus-source-kind", "synthetic with --corpus");
+    }
+
+    #[test]
+    fn legacy_reports_without_provenance_fields_deserialize() {
+        // Only-add contract (design D5): older schema-v1 `corpusSource` objects
+        // have no sourceKind/sourceLabel/licenseNote and must still deserialize.
+        let legacy = r#"{"kind":"real","docs":3,"bytes":99,"conditions":"operator-supplied"}"#;
+        let source: CorpusSource = serde_json::from_str(legacy).expect("legacy corpusSource");
+        assert_eq!(source.kind, "real");
+        assert_eq!(source.docs, 3);
+        assert_eq!(source.bytes, 99);
+        assert_eq!(source.source_kind, "");
+        assert_eq!(source.source_label, "");
+        assert_eq!(source.license_note, "");
+
+        // A full old report (new provenance keys stripped) still round-trips.
+        let report = run(BenchOptions {
+            docs: 4,
+            ..Default::default()
+        })
+        .expect("small synthetic bench");
+        let mut value = serde_json::to_value(&report).unwrap();
+        let source = value
+            .get_mut("corpusSource")
+            .and_then(|source| source.as_object_mut())
+            .expect("corpusSource object");
+        source.remove("sourceKind");
+        source.remove("sourceLabel");
+        source.remove("licenseNote");
+        let legacy_report: BenchReport =
+            serde_json::from_value(value).expect("legacy report without provenance fields");
+        let source = legacy_report.corpus_source.expect("corpusSource");
+        assert_eq!(source.kind, "synthetic");
+        assert_eq!(source.source_kind, "");
+        assert_eq!(source.source_label, "");
+        assert_eq!(source.license_note, "");
+        // Missing `corpusSource` entirely also stays valid (existing contract).
+        let mut value = serde_json::to_value(&report).unwrap();
+        value.as_object_mut().unwrap().remove("corpusSource");
+        let without_source: BenchReport = serde_json::from_value(value).unwrap();
+        assert!(without_source.corpus_source.is_none());
     }
 
     #[test]

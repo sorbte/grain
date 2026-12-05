@@ -1,0 +1,192 @@
+{
+  "v": 1,
+  "schema": "grain-public-corpus-bench-assertions-v1",
+  "kind": "public-corpus-bench-report-assertions",
+  "generator": "preflight/corpus/validate-corpus.py",
+  "checks": [
+    {
+      "name": "snapshot.before.count",
+      "ok": true,
+      "detail": "14"
+    },
+    {
+      "name": "snapshot.before.totalBytes",
+      "ok": true,
+      "detail": "477875"
+    },
+    {
+      "name": "snapshot.after.count",
+      "ok": true,
+      "detail": "14"
+    },
+    {
+      "name": "snapshot.after.totalBytes",
+      "ok": true,
+      "detail": "477875"
+    },
+    {
+      "name": "snapshot.before_equals_after",
+      "ok": true,
+      "detail": "sha256 content unchanged"
+    },
+    {
+      "name": "windows.file_exists",
+      "ok": true,
+      "detail": "preflight/results/p0-residual-hardening/corpus/windows-public-corpus.json"
+    },
+    {
+      "name": "windows.docs",
+      "ok": true,
+      "detail": "14"
+    },
+    {
+      "name": "windows.corpusBytes",
+      "ok": true,
+      "detail": "477875"
+    },
+    {
+      "name": "windows.processBoundary",
+      "ok": true,
+      "detail": "bench"
+    },
+    {
+      "name": "windows.sourceKind_public",
+      "ok": true,
+      "detail": "public"
+    },
+    {
+      "name": "windows.sourceLabel_nonempty",
+      "ok": true,
+      "detail": "public mixed CJK/EN articles (technical/literature/news)"
+    },
+    {
+      "name": "windows.licenseNote_nonempty",
+      "ok": true,
+      "detail": "per-document licenses in preflight/corpus/public-corpus-manifest.json"
+    },
+    {
+      "name": "windows.samples_present",
+      "ok": true,
+      "detail": "50"
+    },
+    {
+      "name": "windows.medians_present",
+      "ok": true,
+      "detail": "['queryP50Ms', 'queryP95Ms']"
+    },
+    {
+      "name": "windows.no_absolute_path",
+      "ok": true,
+      "detail": "{'regex_hits': [], 'literal_hits': []}"
+    },
+    {
+      "name": "windows.no_content_leak",
+      "ok": true,
+      "detail": "[]"
+    },
+    {
+      "name": "linux.file_exists",
+      "ok": true,
+      "detail": "preflight/results/p0-residual-hardening/corpus/linux-public-corpus.json"
+    },
+    {
+      "name": "linux.docs",
+      "ok": true,
+      "detail": "14"
+    },
+    {
+      "name": "linux.corpusBytes",
+      "ok": true,
+      "detail": "477875"
+    },
+    {
+      "name": "linux.processBoundary",
+      "ok": true,
+      "detail": "bench"
+    },
+    {
+      "name": "linux.sourceKind_public",
+      "ok": true,
+      "detail": "public"
+    },
+    {
+      "name": "linux.sourceLabel_nonempty",
+      "ok": true,
+      "detail": "public mixed CJK/EN articles (technical/literature/news)"
+    },
+    {
+      "name": "linux.licenseNote_nonempty",
+      "ok": true,
+      "detail": "per-document licenses in preflight/corpus/public-corpus-manifest.json"
+    },
+    {
+      "name": "linux.samples_present",
+      "ok": true,
+      "detail": "50"
+    },
+    {
+      "name": "linux.medians_present",
+      "ok": true,
+      "detail": "['queryP50Ms', 'queryP95Ms']"
+    },
+    {
+      "name": "linux.no_absolute_path",
+      "ok": true,
+      "detail": "{'regex_hits': [], 'literal_hits': []}"
+    },
+    {
+      "name": "linux.no_content_leak",
+      "ok": true,
+      "detail": "[]"
+    }
+  ],
+  "reports": {
+    "windows": {
+      "path": "preflight/results/p0-residual-hardening/corpus/windows-public-corpus.json",
+      "os": "windows",
+      "docs": 14,
+      "corpusBytes": 477875,
+      "processBoundary": "bench",
+      "corpusSource": {
+        "kind": "real",
+        "sourceKind": "public",
+        "sourceLabel": "public mixed CJK/EN articles (technical/literature/news)",
+        "licenseNote": "per-document licenses in preflight/corpus/public-corpus-manifest.json"
+      },
+      "insertMs": 271,
+      "queryP50Ms": 0.0108,
+      "queryP95Ms": 0.0439,
+      "indexTotalBytes": 1120362,
+      "indexTotalRatio": 2.3445,
+      "rssMb": 13.37,
+      "sampleCount": 50
+    },
+    "linux": {
+      "path": "preflight/results/p0-residual-hardening/corpus/linux-public-corpus.json",
+      "os": "linux",
+      "docs": 14,
+      "corpusBytes": 477875,
+      "processBoundary": "bench",
+      "corpusSource": {
+        "kind": "real",
+        "sourceKind": "public",
+        "sourceLabel": "public mixed CJK/EN articles (technical/literature/news)",
+        "licenseNote": "per-document licenses in preflight/corpus/public-corpus-manifest.json"
+      },
+      "insertMs": 791,
+      "queryP50Ms": 0.0077,
+      "queryP95Ms": 0.0334,
+      "indexTotalBytes": 1120362,
+      "indexTotalRatio": 2.3445,
+      "rssMb": 16.98,
+      "sampleCount": 50
+    }
+  },
+  "contentProbeCount": 14,
+  "result": {
+    "totalChecks": 27,
+    "failures": 0,
+    "ok": true,
+    "failedChecks": []
+  }
+}

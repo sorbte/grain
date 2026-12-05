@@ -257,6 +257,14 @@ pub fn ensure_private_dir(path: &Path) -> Result<()> {
 }
 
 /// Enforce private permissions on an existing path.
+///
+/// Windows: an existing path that already verifies as private is left untouched
+/// (verification only). Re-applying the DACL on every startup used to spawn
+/// `icacls` for the lock file on each daemon start — a measurable startup cost
+/// (design D3 candidate) — and was the source of the inherit-only child ACE bug.
+/// Missing paths, widened DACLs and any unverifiable state still take the strict
+/// apply path (fail-closed: a path that cannot be *confirmed* private is fixed
+/// by the explicit DACL replacement, never silently accepted).
 pub fn set_private_perms(path: &Path, is_dir: bool) -> Result<()> {
     #[cfg(unix)]
     {
@@ -269,6 +277,9 @@ pub fn set_private_perms(path: &Path, is_dir: bool) -> Result<()> {
     }
     #[cfg(windows)]
     {
+        if path.exists() && verify_private(path, is_dir).is_ok() {
+            return Ok(());
+        }
         apply_windows_dacl(path, is_dir)
     }
     #[cfg(not(any(unix, windows)))]
@@ -1111,7 +1122,7 @@ fn fsync_parent_after_rename(parent: &Path) -> Result<()> {
 
 #[cfg(all(test, target_os = "linux"))]
 thread_local! {
-    static FAIL_DIR_FSYNC: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    static FAIL_DIR_FSYNC: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
 }
 
 /// Test-only fault injection (never compiled in production): the next
@@ -1121,12 +1132,30 @@ thread_local! {
 /// success.
 #[cfg(all(test, target_os = "linux"))]
 pub fn fail_next_dir_fsync() {
-    FAIL_DIR_FSYNC.with(|flag| flag.set(true));
+    FAIL_DIR_FSYNC.with(|flag| flag.set(1));
+}
+
+/// Test-only fault injection: the next `count` [`atomic_write`] directory
+/// fsyncs on this thread fail with `E_IO`/`dir_fsync_failed`.
+///
+/// Used to simulate BOTH the directory-fsync failure and the rollback failure
+/// (the rollback itself is another `atomic_write`), exercising the documented
+/// "keep the intent + degrade" branch (design D8, `§6.1`/§6.13).
+#[cfg(all(test, target_os = "linux"))]
+pub fn fail_next_dir_fsync_n(count: u32) {
+    FAIL_DIR_FSYNC.with(|flag| flag.set(count));
 }
 
 #[cfg(all(test, target_os = "linux"))]
 fn take_injected_dir_fsync_failure() -> bool {
-    FAIL_DIR_FSYNC.with(|flag| flag.replace(false))
+    FAIL_DIR_FSYNC.with(|flag| {
+        let remaining = flag.get();
+        if remaining == 0 {
+            return false;
+        }
+        flag.set(remaining - 1);
+        true
+    })
 }
 
 #[cfg(all(not(test), target_os = "linux"))]

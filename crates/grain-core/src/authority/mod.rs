@@ -250,6 +250,46 @@ impl Authority {
         })
     }
 
+    /// Paths of the notes-domain files, ordered by path.
+    ///
+    /// Startup index-repair only needs the note paths for its completeness check;
+    /// reading full [`FileRecord`] rows (and the scan sidecar's `norm_text`) for
+    /// 50k notes is measurable startup work that the check never uses (design D3).
+    pub fn note_paths(&self) -> Result<Vec<String>> {
+        self.with_read(|connection| {
+            let mut statement = connection
+                .prepare("SELECT path FROM files WHERE domain = 'notes' ORDER BY path")?;
+            let rows = statement.query_map([], |row| row.get::<_, String>(0))?;
+            let mut paths = Vec::new();
+            for row in rows {
+                paths.push(row?);
+            }
+            Ok(paths)
+        })
+    }
+
+    /// `(path, sha256)` for the given row offsets in `ORDER BY path` order.
+    ///
+    /// Recovery samples a fixed number of objects; loading every `FileRecord`
+    /// row just to pick 32 of them is avoidable startup work (design D3). Each
+    /// offset is one indexed lookup; a missing offset yields `None`.
+    pub fn file_samples(&self, offsets: &[usize]) -> Result<Vec<Option<(String, String)>>> {
+        self.with_read(|connection| {
+            let mut statement = connection
+                .prepare("SELECT path, sha256 FROM files ORDER BY path LIMIT 1 OFFSET ?1")?;
+            let mut out = Vec::with_capacity(offsets.len());
+            for offset in offsets {
+                let row = statement
+                    .query_row(params![*offset as i64], |row| {
+                        Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+                    })
+                    .optional()?;
+                out.push(row);
+            }
+            Ok(out)
+        })
+    }
+
     /// Number of rows in `files`.
     pub fn file_count(&self) -> Result<usize> {
         self.with_read(|connection| {

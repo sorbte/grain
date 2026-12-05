@@ -1,0 +1,58 @@
+[22:31:20] binary: target\release\grain.exe (17676800 bytes, 2026-12-05T22:31:10.2327155+08:00, sha256=50e0288a0a682704...)
+[22:31:26] provenance: rep=win11-dev-01 os=10.0.26100 build=26100 arch=x86_64 vmOrPhysical=physical cpu='11th Gen Intel(R) Core(TM) i7-11700 @ 2.50GHz' physicalCores=8 logicalCores=16 ramMb=32637 dataDirFs=NTFS diskType=SSD
+[22:32:14] binary: target\release\grain.exe (17676800 bytes, 2026-12-05T22:31:10.2327155+08:00, sha256=50e0288a0a682704...)
+[22:32:20] provenance: rep=win11-dev-01 os=10.0.26100 build=26100 arch=x86_64 vmOrPhysical=physical cpu='11th Gen Intel(R) Core(TM) i7-11700 @ 2.50GHz' physicalCores=8 logicalCores=16 ramMb=32637 dataDirFs=NTFS diskType=SSD
+[22:32:21] round 1/5: preparing foreground daemon
+[22:32:24] round 1: internal startup 417.425 ms (event source .grain\daemon.log:12, phases=resolve>settings>lock>token>engine>recovery>listen>daemon_json>ready); external CLI start 552.72 ms (auxiliary, NOT the §9.1 budget basis)
+[22:32:24] round 1: /health.ready in 552.72 ms (external, indexReady in 552.72 ms), daemon pid=99324
+[22:32:24] measurement failed: round 1: index is not ready after /health.indexReady: {"initialized":true,"schemaVersion":1,"rowCount":50105,"secretCount":0,"indexReady":true,"state":"ok","pendingCount":0,"unindexedCount":0,"driftCount":0,"trashCount":0,"lastRebuildAt":"2026-12-05T13:32:35.912Z","lastRebuildResult":"ok","suggestedAction":"none","segments":8}
+[22:32:38] wrote E:\M\Rust\grain\preflight\results\p0-residual-hardening\rss\windows-daemon-opt-a.json
+[22:32:54] binary: target\release\grain.exe (17676800 bytes, 2026-12-05T22:31:10.2327155+08:00, sha256=50e0288a0a682704...)
+[22:32:59] provenance: rep=win11-dev-01 os=10.0.26100 build=26100 arch=x86_64 vmOrPhysical=physical cpu='11th Gen Intel(R) Core(TM) i7-11700 @ 2.50GHz' physicalCores=8 logicalCores=16 ramMb=32637 dataDirFs=NTFS diskType=SSD
+[22:33:00] round 1/5: preparing foreground daemon
+[22:33:03] round 1: internal startup 253.651 ms (event source .grain\daemon.log:12, phases=resolve>settings>lock>token>engine>recovery>listen>daemon_json>ready); external CLI start 566.72 ms (auxiliary, NOT the §9.1 budget basis)
+[22:33:03] round 1: /health.ready in 566.72 ms (external, indexReady in 566.72 ms), daemon pid=97200
+[22:33:03] round 1: index ready rows=50105 segments=8 unindexed=0 state=ok
+[22:33:08] round 1: write-ready after 5203 ms / 25 attempt(s) (startup maintenance gate released)
+[22:33:12] round 1: steady RSS workingSetMedian=42.2 MB privateMedian=33.95 MB
+[22:33:13] round 1: CLI hot median=35.73 ms p95=40.04 ms (min=32.41 max=44.61, allExitZero=True)
+[22:33:16] round 1: commit-p95 proxy median=127.36 ms p95=170.7 ms storeOk=20/20 readYourWrites=True (hits=20)
+[22:33:20] round 1: RSS after CLI+writes workingSetMedian=27.88 MB (auxiliary, not the §9.1 idle budget)
+[22:33:25] round 1: daemon stopped (exit=0 forced=False)
+[22:33:25] round 2/5: preparing foreground daemon
+[22:33:27] round 2: internal startup 435.503 ms (event source .grain\daemon.log:12, phases=resolve>settings>lock>token>engine>recovery>listen>daemon_json>ready); external CLI start 507.52 ms (auxiliary, NOT the §9.1 budget basis)
+[22:33:27] round 2: /health.ready in 507.52 ms (external, indexReady in 507.52 ms), daemon pid=74608
+[22:33:33] round 2: write-ready after 5942 ms / 29 attempt(s) (startup maintenance gate released)
+[22:33:37] round 2: steady RSS workingSetMedian=42.13 MB privateMedian=33.9 MB
+[22:33:38] round 2: CLI hot median=36.01 ms p95=43.36 ms (min=32.86 max=45.38, allExitZero=True)
+[22:33:41] round 2: commit-p95 proxy median=125.88 ms p95=201.87 ms storeOk=20/20 readYourWrites=True (hits=20)
+[22:33:45] round 2: RSS after CLI+writes workingSetMedian=27.8 MB (auxiliary, not the §9.1 idle budget)
+[22:33:50] round 2: daemon stopped (exit=0 forced=False)
+[22:33:50] round 3/5: preparing foreground daemon
+[22:33:53] round 3: internal startup 398.006 ms (event source .grain\daemon.log:12, phases=resolve>settings>lock>token>engine>recovery>listen>daemon_json>ready); external CLI start 509.85 ms (auxiliary, NOT the §9.1 budget basis)
+[22:33:53] round 3: /health.ready in 509.85 ms (external, indexReady in 509.85 ms), daemon pid=22724
+[22:33:58] round 3: write-ready after 5298 ms / 26 attempt(s) (startup maintenance gate released)
+[22:34:02] round 3: steady RSS workingSetMedian=42.62 MB privateMedian=34.75 MB
+[22:34:03] round 3: CLI hot median=34.28 ms p95=42.3 ms (min=32.05 max=46.23, allExitZero=True)
+[22:34:06] round 3: commit-p95 proxy median=125.42 ms p95=172.84 ms storeOk=20/20 readYourWrites=True (hits=20)
+[22:34:10] round 3: RSS after CLI+writes workingSetMedian=28.45 MB (auxiliary, not the §9.1 idle budget)
+[22:34:14] round 3: daemon stopped (exit=0 forced=False)
+[22:34:14] round 4/5: preparing foreground daemon
+[22:34:17] round 4: internal startup 386.882 ms (event source .grain\daemon.log:12, phases=resolve>settings>lock>token>engine>recovery>listen>daemon_json>ready); external CLI start 508.96 ms (auxiliary, NOT the §9.1 budget basis)
+[22:34:17] round 4: /health.ready in 508.96 ms (external, indexReady in 508.96 ms), daemon pid=82124
+[22:34:23] round 4: write-ready after 5290 ms / 26 attempt(s) (startup maintenance gate released)
+[22:34:27] round 4: steady RSS workingSetMedian=41.93 MB privateMedian=33.4 MB
+[22:34:27] round 4: CLI hot median=33.55 ms p95=39.19 ms (min=30.85 max=56.61, allExitZero=True)
+[22:34:30] round 4: commit-p95 proxy median=125.91 ms p95=171.96 ms storeOk=20/20 readYourWrites=True (hits=20)
+[22:34:34] round 4: RSS after CLI+writes workingSetMedian=27.54 MB (auxiliary, not the §9.1 idle budget)
+[22:34:39] round 4: daemon stopped (exit=0 forced=False)
+[22:34:39] round 5/5: preparing foreground daemon
+[22:34:42] round 5: internal startup 400.17 ms (event source .grain\daemon.log:12, phases=resolve>settings>lock>token>engine>recovery>listen>daemon_json>ready); external CLI start 509.57 ms (auxiliary, NOT the §9.1 budget basis)
+[22:34:42] round 5: /health.ready in 509.57 ms (external, indexReady in 509.57 ms), daemon pid=65376
+[22:34:47] round 5: write-ready after 5294 ms / 26 attempt(s) (startup maintenance gate released)
+[22:34:51] round 5: steady RSS workingSetMedian=44.27 MB privateMedian=35.78 MB
+[22:34:52] round 5: CLI hot median=34.3 ms p95=39.8 ms (min=31.27 max=52.5, allExitZero=True)
+[22:34:54] round 5: commit-p95 proxy median=126.73 ms p95=168.11 ms storeOk=20/20 readYourWrites=True (hits=20)
+[22:34:59] round 5: RSS after CLI+writes workingSetMedian=27.54 MB (auxiliary, not the §9.1 idle budget)
+[22:35:03] round 5: daemon stopped (exit=0 forced=False)
+[22:35:06] wrote E:\M\Rust\grain\preflight\results\p0-residual-hardening\rss\windows-daemon-opt-a.json

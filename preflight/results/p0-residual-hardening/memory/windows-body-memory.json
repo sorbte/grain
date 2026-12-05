@@ -1,0 +1,1580 @@
+{
+  "v": 1,
+  "schema": "grain/residual-body-memory-windows/1",
+  "kind": "daemon-body-memory",
+  "platform": "windows",
+  "status": "pass",
+  "statusSemantics": "pass = every case completed on a real daemon through the real HTTP /mcp kb_store path, each write succeeded, the stored note body contained the requested content, and every daemon stopped cleanly. The provisional design-D4 memory budget is reported separately; a budget miss does not turn the raw measurement into a pass. Windows WorkingSet64 is an approximation (best effort).",
+  "processBoundary": {
+    "kind": "daemon",
+    "description": "Real grain daemon process + real stateless HTTP /mcp JSON-RPC write path; grain bench is NOT used."
+  },
+  "contractNote": "Write-path peak memory for legal bodies up to 8 MiB. This is NOT the §9.1 idle steady-state RSS budget and must not be merged with it; the 8 MiB body limit, error codes and storage format are unchanged.",
+  "measurementMethod": {
+    "writePath": "stateless HTTP /mcp JSON-RPC tools/call kb_store (protocol 2026-07-28, Bearer token from .grain/token); daemon started/stopped by this harness",
+    "sampling": "Windows Get-Process WorkingSet64/PrivateMemorySize64/PeakWorkingSet64/PeakPagedMemorySize64 at idle (ready+2s, 3x1s), write-after, +1s, +5s, restart-after",
+    "contentLengthAssertion": "after each write the stored note file is read and checked to contain the requested body text; storedFileBytes is recorded",
+    "bodyGeneration": "single-token = one long ASCII token; multi-token = repeated mixed CJK+ASCII chunks padded to the exact UTF-8 byte size (best effort)",
+    "reps": 1,
+    "note": "Windows method is a documented WorkingSet64 approximation; not 1:1 comparable with Linux VmRSS."
+  },
+  "provenance": {
+    "schema": "grain/residual-body-memory-windows/1",
+    "repId": "win11-dev-01",
+    "platform": "windows",
+    "osVersion": "10.0.26100",
+    "osBuild": "26100",
+    "osCaption": "Microsoft Windows 11 专业版",
+    "arch": "x86_64",
+    "vmOrPhysical": "physical",
+    "vmOrPhysicalBasis": "Win32_ComputerSystem Manufacturer='Gigabyte Technology Co., Ltd.' Model='B560 HD3'",
+    "wsl2": false,
+    "native": true,
+    "cpuModel": "11th Gen Intel(R) Core(TM) i7-11700 @ 2.50GHz",
+    "physicalCores": 8,
+    "logicalCores": 16,
+    "ramMb": 32637,
+    "dataDirFs": "NTFS",
+    "dataDirFsSource": "Get-Volume",
+    "diskType": "SSD",
+    "diskTypeSource": "Get-PhysicalDisk MediaType",
+    "powerPlan": "平衡",
+    "powerPlanSource": "powercfg /getactivescheme",
+    "defender": {
+      "available": true,
+      "runningMode": "Normal",
+      "realTimeProtection": true,
+      "note": null
+    },
+    "indexer": {
+      "available": true,
+      "service": "WSearch",
+      "status": "Running",
+      "note": null
+    },
+    "runner": {
+      "kind": "developer-workstation",
+      "isCi": false,
+      "ciProvider": null,
+      "runnerName": null
+    },
+    "hostIdentity": {
+      "hostName": "root",
+      "hostIdentityNote": "Windows measurement host identified by hostname/REP only; no user name, user path or token is recorded."
+    },
+    "concurrency": {
+      "processCounts": {
+        "grain": 0,
+        "cargo": 0,
+        "rustc": 0
+      },
+      "note": "Other builds/tests/daemons may run on this host while the harness runs; process counts are captured at collection time. Per-process memory is unaffected, write latency can be noisier on a busy host."
+    },
+    "concurrencyNote": "Other builds/tests/daemons may run on this host while the harness runs; process counts are captured at collection time. Per-process memory is unaffected, write latency can be noisier on a busy host.",
+    "binary": "target\\release\\grain.exe",
+    "binaryBytes": 17689600,
+    "binaryTimestamp": "2026-12-05T22:42:43.6830581+08:00",
+    "binarySha256": "d0350703f003174f85d6ed29e6fd6208d1d91ba56f8e75e8e20178034babeeac",
+    "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+    "collectedAt": "2026-12-05T23:27:41.0194568+08:00",
+    "harnessCommandLine": "pwsh -File preflight/p0-bench/measure-body-memory-windows.ps1 -Exe target\\release\\grain.exe -DataDir <windows-temp-data-dir> -OutFile <json> -Reps 1 -Sizes 1048576,2097152,4194304,8388608 -Cases single,multi",
+    "samplingMethod": "Windows Get-Process WorkingSet64 / PrivateMemorySize64 / PeakWorkingSet64 / PeakPagedMemorySize64 approximation (§9.3 caveat); write-path peak, NOT the §9.1 idle steady-state budget",
+    "notes": [
+      "Windows best-effort measurement; WorkingSet64/PeakWorkingSet64 are approximations and are not 1:1 comparable with Linux VmRSS.",
+      "The 8 MiB body contract and error codes are unchanged; this harness measures resource usage only.",
+      "Failures are recorded as failed cases; memory numbers are never invented."
+    ]
+  },
+  "settings": {
+    "path": ".buildtmp\\body-memory-windows\\.grain\\settings.json",
+    "daemonStartTimeoutSeconds": 600,
+    "daemonPort": "ephemeral port per daemon start"
+  },
+  "cases": [
+    {
+      "caseId": "1048576B-single-rep1",
+      "bodyBytes": 1048576,
+      "tokenMode": "single",
+      "rep": 1,
+      "status": "pass",
+      "error": null,
+      "daemonStart": {
+        "exitCode": 0,
+        "externalStartupMs": 562.01,
+        "port": 55944,
+        "daemonPid": 96140,
+        "healthy": true,
+        "health": {
+          "version": "0.1.0",
+          "protocolVersion": "2026-07-28",
+          "ready": true,
+          "indexReady": true,
+          "state": "ready",
+          "host": "ROOT"
+        },
+        "logFiles": [
+          "E:\\M\\Rust\\grain\\preflight\\results\\p0-residual-hardening\\memory\\logs\\daemon-out-232741090.log",
+          "E:\\M\\Rust\\grain\\preflight\\results\\p0-residual-hardening\\memory\\logs\\daemon-err-232741090.log"
+        ]
+      },
+      "writeReadiness": {
+        "ok": true,
+        "attempts": 1,
+        "waitMs": 885,
+        "lastError": null
+      },
+      "idle": {
+        "phase": "case-1048576-single-rep1/idle",
+        "samples": [
+          {
+            "phase": "case-1048576-single-rep1/idle/sample1",
+            "at": "2026-12-05T23:27:44.5651412+08:00",
+            "workingSetKb": 16192,
+            "workingSetMb": 15.81,
+            "privateKb": 5328,
+            "privateMb": 5.2,
+            "peakWorkingSetKb": 23320,
+            "peakWorkingSetMb": 22.77,
+            "peakPagedKb": 22324,
+            "peakPagedMb": 21.8
+          },
+          {
+            "phase": "case-1048576-single-rep1/idle/sample2",
+            "at": "2026-12-05T23:27:45.5941691+08:00",
+            "workingSetKb": 16192,
+            "workingSetMb": 15.81,
+            "privateKb": 5328,
+            "privateMb": 5.2,
+            "peakWorkingSetKb": 23320,
+            "peakWorkingSetMb": 22.77,
+            "peakPagedKb": 22324,
+            "peakPagedMb": 21.8
+          },
+          {
+            "phase": "case-1048576-single-rep1/idle/sample3",
+            "at": "2026-12-05T23:27:46.6134580+08:00",
+            "workingSetKb": 16396,
+            "workingSetMb": 16.01,
+            "privateKb": 5528,
+            "privateMb": 5.4,
+            "peakWorkingSetKb": 23320,
+            "peakWorkingSetMb": 22.77,
+            "peakPagedKb": 22324,
+            "peakPagedMb": 21.8
+          }
+        ],
+        "workingSetMedianMb": 15.81,
+        "peakWorkingSetMaxMb": 22.77
+      },
+      "writeAfter": {
+        "phase": "case-1048576-single-rep1/write-after",
+        "at": "2026-12-05T23:27:46.8750983+08:00",
+        "workingSetKb": 18284,
+        "workingSetMb": 17.86,
+        "privateKb": 7464,
+        "privateMb": 7.29,
+        "peakWorkingSetKb": 32024,
+        "peakWorkingSetMb": 31.27,
+        "peakPagedKb": 27432,
+        "peakPagedMb": 26.79
+      },
+      "plus1s": {
+        "phase": "case-1048576-single-rep1/plus1s",
+        "at": "2026-12-05T23:27:47.8986376+08:00",
+        "workingSetKb": 18328,
+        "workingSetMb": 17.9,
+        "privateKb": 7464,
+        "privateMb": 7.29,
+        "peakWorkingSetKb": 32024,
+        "peakWorkingSetMb": 31.27,
+        "peakPagedKb": 27432,
+        "peakPagedMb": 26.79
+      },
+      "plus5s": {
+        "phase": "case-1048576-single-rep1/plus5s",
+        "at": "2026-12-05T23:27:51.9354620+08:00",
+        "workingSetKb": 18320,
+        "workingSetMb": 17.89,
+        "privateKb": 7416,
+        "privateMb": 7.24,
+        "peakWorkingSetKb": 32024,
+        "peakWorkingSetMb": 31.27,
+        "peakPagedKb": 27432,
+        "peakPagedMb": 26.79
+      },
+      "write": {
+        "ok": true,
+        "wallMs": 202.87,
+        "httpStatus": 200,
+        "path": "notes/body-memory-probe/body memory body-memory-1048576-single-1-232746646.md",
+        "error": null
+      },
+      "bodyBytesUtf8": 1048576,
+      "storedFileBytes": 1048765,
+      "bodyVerified": true,
+      "writePeakWorkingSetMb": 31.27,
+      "settledWorkingSetMb": 17.89,
+      "restartAfter": {
+        "phase": "case-1048576-single-rep1/restart-after",
+        "samples": [
+          {
+            "phase": "case-1048576-single-rep1/restart-after/sample1",
+            "at": "2026-12-05T23:27:58.6032721+08:00",
+            "workingSetKb": 14356,
+            "workingSetMb": 14.02,
+            "privateKb": 5300,
+            "privateMb": 5.18,
+            "peakWorkingSetKb": 14900,
+            "peakWorkingSetMb": 14.55,
+            "peakPagedKb": 6676,
+            "peakPagedMb": 6.52
+          },
+          {
+            "phase": "case-1048576-single-rep1/restart-after/sample2",
+            "at": "2026-12-05T23:27:59.6220190+08:00",
+            "workingSetKb": 14356,
+            "workingSetMb": 14.02,
+            "privateKb": 5300,
+            "privateMb": 5.18,
+            "peakWorkingSetKb": 14900,
+            "peakWorkingSetMb": 14.55,
+            "peakPagedKb": 6676,
+            "peakPagedMb": 6.52
+          },
+          {
+            "phase": "case-1048576-single-rep1/restart-after/sample3",
+            "at": "2026-12-05T23:28:00.6528613+08:00",
+            "workingSetKb": 14356,
+            "workingSetMb": 14.02,
+            "privateKb": 5300,
+            "privateMb": 5.18,
+            "peakWorkingSetKb": 14900,
+            "peakWorkingSetMb": 14.55,
+            "peakPagedKb": 6676,
+            "peakPagedMb": 6.52
+          }
+        ],
+        "workingSetMedianMb": 14.02,
+        "peakWorkingSetMaxMb": 14.55
+      },
+      "finalStop": {
+        "daemonPid": 30384,
+        "exitCode": 0,
+        "wallMs": 4120.3,
+        "processExited": true,
+        "forced": false
+      },
+      "preRestartStop": {
+        "daemonPid": 96140,
+        "exitCode": 0,
+        "wallMs": 4089.21,
+        "processExited": true,
+        "forced": false
+      }
+    },
+    {
+      "caseId": "1048576B-multi-rep1",
+      "bodyBytes": 1048576,
+      "tokenMode": "multi",
+      "rep": 1,
+      "status": "pass",
+      "error": null,
+      "daemonStart": {
+        "exitCode": 0,
+        "externalStartupMs": 556.98,
+        "port": 57902,
+        "daemonPid": 17736,
+        "healthy": true,
+        "health": {
+          "version": "0.1.0",
+          "protocolVersion": "2026-07-28",
+          "ready": true,
+          "indexReady": true,
+          "state": "ready",
+          "host": "ROOT"
+        },
+        "logFiles": [
+          "E:\\M\\Rust\\grain\\preflight\\results\\p0-residual-hardening\\memory\\logs\\daemon-out-232804914.log",
+          "E:\\M\\Rust\\grain\\preflight\\results\\p0-residual-hardening\\memory\\logs\\daemon-err-232804914.log"
+        ]
+      },
+      "writeReadiness": {
+        "ok": true,
+        "attempts": 1,
+        "waitMs": 874,
+        "lastError": null
+      },
+      "idle": {
+        "phase": "case-1048576-multi-rep1/idle",
+        "samples": [
+          {
+            "phase": "case-1048576-multi-rep1/idle/sample1",
+            "at": "2026-12-05T23:28:08.3534452+08:00",
+            "workingSetKb": 16768,
+            "workingSetMb": 16.38,
+            "privateKb": 5724,
+            "privateMb": 5.59,
+            "peakWorkingSetKb": 23808,
+            "peakWorkingSetMb": 23.25,
+            "peakPagedKb": 22660,
+            "peakPagedMb": 22.13
+          },
+          {
+            "phase": "case-1048576-multi-rep1/idle/sample2",
+            "at": "2026-12-05T23:28:09.3727430+08:00",
+            "workingSetKb": 16776,
+            "workingSetMb": 16.38,
+            "privateKb": 5724,
+            "privateMb": 5.59,
+            "peakWorkingSetKb": 23808,
+            "peakWorkingSetMb": 23.25,
+            "peakPagedKb": 22660,
+            "peakPagedMb": 22.13
+          },
+          {
+            "phase": "case-1048576-multi-rep1/idle/sample3",
+            "at": "2026-12-05T23:28:10.3936675+08:00",
+            "workingSetKb": 16776,
+            "workingSetMb": 16.38,
+            "privateKb": 5724,
+            "privateMb": 5.59,
+            "peakWorkingSetKb": 23808,
+            "peakWorkingSetMb": 23.25,
+            "peakPagedKb": 22660,
+            "peakPagedMb": 22.13
+          }
+        ],
+        "workingSetMedianMb": 16.38,
+        "peakWorkingSetMaxMb": 23.25
+      },
+      "writeAfter": {
+        "phase": "case-1048576-multi-rep1/write-after",
+        "at": "2026-12-05T23:28:11.4496338+08:00",
+        "workingSetKb": 19024,
+        "workingSetMb": 18.58,
+        "privateKb": 8064,
+        "privateMb": 7.88,
+        "peakWorkingSetKb": 67544,
+        "peakWorkingSetMb": 65.96,
+        "peakPagedKb": 60804,
+        "peakPagedMb": 59.38
+      },
+      "plus1s": {
+        "phase": "case-1048576-multi-rep1/plus1s",
+        "at": "2026-12-05T23:28:12.4744964+08:00",
+        "workingSetKb": 20088,
+        "workingSetMb": 19.62,
+        "privateKb": 9144,
+        "privateMb": 8.93,
+        "peakWorkingSetKb": 67544,
+        "peakWorkingSetMb": 65.96,
+        "peakPagedKb": 60804,
+        "peakPagedMb": 59.38
+      },
+      "plus5s": {
+        "phase": "case-1048576-multi-rep1/plus5s",
+        "at": "2026-12-05T23:28:16.4924407+08:00",
+        "workingSetKb": 19040,
+        "workingSetMb": 18.59,
+        "privateKb": 8068,
+        "privateMb": 7.88,
+        "peakWorkingSetKb": 67544,
+        "peakWorkingSetMb": 65.96,
+        "peakPagedKb": 60804,
+        "peakPagedMb": 59.38
+      },
+      "write": {
+        "ok": true,
+        "wallMs": 1007.48,
+        "httpStatus": 200,
+        "path": "notes/body-memory-probe/body memory body-memory-1048576-multi-1-232810428.md",
+        "error": null
+      },
+      "bodyBytesUtf8": 1048576,
+      "storedFileBytes": 1048764,
+      "bodyVerified": true,
+      "writePeakWorkingSetMb": 65.96,
+      "settledWorkingSetMb": 18.59,
+      "restartAfter": {
+        "phase": "case-1048576-multi-rep1/restart-after",
+        "samples": [
+          {
+            "phase": "case-1048576-multi-rep1/restart-after/sample1",
+            "at": "2026-12-05T23:28:23.1575949+08:00",
+            "workingSetKb": 14448,
+            "workingSetMb": 14.11,
+            "privateKb": 5344,
+            "privateMb": 5.22,
+            "peakWorkingSetKb": 14992,
+            "peakWorkingSetMb": 14.64,
+            "peakPagedKb": 6716,
+            "peakPagedMb": 6.56
+          },
+          {
+            "phase": "case-1048576-multi-rep1/restart-after/sample2",
+            "at": "2026-12-05T23:28:24.1784194+08:00",
+            "workingSetKb": 14448,
+            "workingSetMb": 14.11,
+            "privateKb": 5344,
+            "privateMb": 5.22,
+            "peakWorkingSetKb": 14992,
+            "peakWorkingSetMb": 14.64,
+            "peakPagedKb": 6716,
+            "peakPagedMb": 6.56
+          },
+          {
+            "phase": "case-1048576-multi-rep1/restart-after/sample3",
+            "at": "2026-12-05T23:28:25.1974502+08:00",
+            "workingSetKb": 14448,
+            "workingSetMb": 14.11,
+            "privateKb": 5344,
+            "privateMb": 5.22,
+            "peakWorkingSetKb": 14992,
+            "peakWorkingSetMb": 14.64,
+            "peakPagedKb": 6716,
+            "peakPagedMb": 6.56
+          }
+        ],
+        "workingSetMedianMb": 14.11,
+        "peakWorkingSetMaxMb": 14.64
+      },
+      "finalStop": {
+        "daemonPid": 28772,
+        "exitCode": 0,
+        "wallMs": 4107.17,
+        "processExited": true,
+        "forced": false
+      },
+      "preRestartStop": {
+        "daemonPid": 17736,
+        "exitCode": 0,
+        "wallMs": 4106.85,
+        "processExited": true,
+        "forced": false
+      }
+    },
+    {
+      "caseId": "2097152B-single-rep1",
+      "bodyBytes": 2097152,
+      "tokenMode": "single",
+      "rep": 1,
+      "status": "pass",
+      "error": null,
+      "daemonStart": {
+        "exitCode": 0,
+        "externalStartupMs": 521.52,
+        "port": 51616,
+        "daemonPid": 52180,
+        "healthy": true,
+        "health": {
+          "version": "0.1.0",
+          "protocolVersion": "2026-07-28",
+          "ready": true,
+          "indexReady": true,
+          "state": "ready",
+          "host": "ROOT"
+        },
+        "logFiles": [
+          "E:\\M\\Rust\\grain\\preflight\\results\\p0-residual-hardening\\memory\\logs\\daemon-out-232829336.log",
+          "E:\\M\\Rust\\grain\\preflight\\results\\p0-residual-hardening\\memory\\logs\\daemon-err-232829336.log"
+        ]
+      },
+      "writeReadiness": {
+        "ok": true,
+        "attempts": 1,
+        "waitMs": 113,
+        "lastError": null
+      },
+      "idle": {
+        "phase": "case-2097152-single-rep1/idle",
+        "samples": [
+          {
+            "phase": "case-2097152-single-rep1/idle/sample1",
+            "at": "2026-12-05T23:28:31.9830428+08:00",
+            "workingSetKb": 16776,
+            "workingSetMb": 16.38,
+            "privateKb": 5620,
+            "privateMb": 5.49,
+            "peakWorkingSetKb": 23836,
+            "peakWorkingSetMb": 23.28,
+            "peakPagedKb": 22568,
+            "peakPagedMb": 22.04
+          },
+          {
+            "phase": "case-2097152-single-rep1/idle/sample2",
+            "at": "2026-12-05T23:28:33.0138768+08:00",
+            "workingSetKb": 16776,
+            "workingSetMb": 16.38,
+            "privateKb": 5620,
+            "privateMb": 5.49,
+            "peakWorkingSetKb": 23836,
+            "peakWorkingSetMb": 23.28,
+            "peakPagedKb": 22568,
+            "peakPagedMb": 22.04
+          },
+          {
+            "phase": "case-2097152-single-rep1/idle/sample3",
+            "at": "2026-12-05T23:28:34.0298938+08:00",
+            "workingSetKb": 16776,
+            "workingSetMb": 16.38,
+            "privateKb": 5620,
+            "privateMb": 5.49,
+            "peakWorkingSetKb": 23836,
+            "peakWorkingSetMb": 23.28,
+            "peakPagedKb": 22568,
+            "peakPagedMb": 22.04
+          }
+        ],
+        "workingSetMedianMb": 16.38,
+        "peakWorkingSetMaxMb": 23.28
+      },
+      "writeAfter": {
+        "phase": "case-2097152-single-rep1/write-after",
+        "at": "2026-12-05T23:28:34.2726930+08:00",
+        "workingSetKb": 19684,
+        "workingSetMb": 19.22,
+        "privateKb": 8692,
+        "privateMb": 8.49,
+        "peakWorkingSetKb": 46700,
+        "peakWorkingSetMb": 45.61,
+        "peakPagedKb": 38508,
+        "peakPagedMb": 37.61
+      },
+      "plus1s": {
+        "phase": "case-2097152-single-rep1/plus1s",
+        "at": "2026-12-05T23:28:35.2865080+08:00",
+        "workingSetKb": 19720,
+        "workingSetMb": 19.26,
+        "privateKb": 8740,
+        "privateMb": 8.54,
+        "peakWorkingSetKb": 46700,
+        "peakWorkingSetMb": 45.61,
+        "peakPagedKb": 38508,
+        "peakPagedMb": 37.61
+      },
+      "plus5s": {
+        "phase": "case-2097152-single-rep1/plus5s",
+        "at": "2026-12-05T23:28:39.3082498+08:00",
+        "workingSetKb": 19720,
+        "workingSetMb": 19.26,
+        "privateKb": 8740,
+        "privateMb": 8.54,
+        "peakWorkingSetKb": 46700,
+        "peakWorkingSetMb": 45.61,
+        "peakPagedKb": 38508,
+        "peakPagedMb": 37.61
+      },
+      "write": {
+        "ok": true,
+        "wallMs": 177.15,
+        "httpStatus": 200,
+        "path": "notes/body-memory-probe/body memory body-memory-2097152-single-1-232834044.md",
+        "error": null
+      },
+      "bodyBytesUtf8": 2097152,
+      "storedFileBytes": 2097341,
+      "bodyVerified": true,
+      "writePeakWorkingSetMb": 45.61,
+      "settledWorkingSetMb": 19.26,
+      "restartAfter": {
+        "phase": "case-2097152-single-rep1/restart-after",
+        "samples": [
+          {
+            "phase": "case-2097152-single-rep1/restart-after/sample1",
+            "at": "2026-12-05T23:28:45.9906002+08:00",
+            "workingSetKb": 14512,
+            "workingSetMb": 14.17,
+            "privateKb": 5368,
+            "privateMb": 5.24,
+            "peakWorkingSetKb": 16572,
+            "peakWorkingSetMb": 16.18,
+            "peakPagedKb": 8844,
+            "peakPagedMb": 8.64
+          },
+          {
+            "phase": "case-2097152-single-rep1/restart-after/sample2",
+            "at": "2026-12-05T23:28:47.0102214+08:00",
+            "workingSetKb": 14512,
+            "workingSetMb": 14.17,
+            "privateKb": 5368,
+            "privateMb": 5.24,
+            "peakWorkingSetKb": 16572,
+            "peakWorkingSetMb": 16.18,
+            "peakPagedKb": 8844,
+            "peakPagedMb": 8.64
+          },
+          {
+            "phase": "case-2097152-single-rep1/restart-after/sample3",
+            "at": "2026-12-05T23:28:48.0400408+08:00",
+            "workingSetKb": 14512,
+            "workingSetMb": 14.17,
+            "privateKb": 5368,
+            "privateMb": 5.24,
+            "peakWorkingSetKb": 16572,
+            "peakWorkingSetMb": 16.18,
+            "peakPagedKb": 8844,
+            "peakPagedMb": 8.64
+          }
+        ],
+        "workingSetMedianMb": 14.17,
+        "peakWorkingSetMaxMb": 16.18
+      },
+      "finalStop": {
+        "daemonPid": 1512,
+        "exitCode": 0,
+        "wallMs": 4119.99,
+        "processExited": true,
+        "forced": false
+      },
+      "preRestartStop": {
+        "daemonPid": 52180,
+        "exitCode": 0,
+        "wallMs": 4115.2,
+        "processExited": true,
+        "forced": false
+      }
+    },
+    {
+      "caseId": "2097152B-multi-rep1",
+      "bodyBytes": 2097152,
+      "tokenMode": "multi",
+      "rep": 1,
+      "status": "pass",
+      "error": null,
+      "daemonStart": {
+        "exitCode": 0,
+        "externalStartupMs": 523.63,
+        "port": 61966,
+        "daemonPid": 85408,
+        "healthy": true,
+        "health": {
+          "version": "0.1.0",
+          "protocolVersion": "2026-07-28",
+          "ready": true,
+          "indexReady": true,
+          "state": "ready",
+          "host": "ROOT"
+        },
+        "logFiles": [
+          "E:\\M\\Rust\\grain\\preflight\\results\\p0-residual-hardening\\memory\\logs\\daemon-out-232852194.log",
+          "E:\\M\\Rust\\grain\\preflight\\results\\p0-residual-hardening\\memory\\logs\\daemon-err-232852194.log"
+        ]
+      },
+      "writeReadiness": {
+        "ok": true,
+        "attempts": 1,
+        "waitMs": 128,
+        "lastError": null
+      },
+      "idle": {
+        "phase": "case-2097152-multi-rep1/idle",
+        "samples": [
+          {
+            "phase": "case-2097152-multi-rep1/idle/sample1",
+            "at": "2026-12-05T23:28:54.8603554+08:00",
+            "workingSetKb": 16956,
+            "workingSetMb": 16.56,
+            "privateKb": 5760,
+            "privateMb": 5.62,
+            "peakWorkingSetKb": 23988,
+            "peakWorkingSetMb": 23.43,
+            "peakPagedKb": 22656,
+            "peakPagedMb": 22.12
+          },
+          {
+            "phase": "case-2097152-multi-rep1/idle/sample2",
+            "at": "2026-12-05T23:28:55.8899557+08:00",
+            "workingSetKb": 16956,
+            "workingSetMb": 16.56,
+            "privateKb": 5760,
+            "privateMb": 5.62,
+            "peakWorkingSetKb": 23988,
+            "peakWorkingSetMb": 23.43,
+            "peakPagedKb": 22656,
+            "peakPagedMb": 22.12
+          },
+          {
+            "phase": "case-2097152-multi-rep1/idle/sample3",
+            "at": "2026-12-05T23:28:56.9082144+08:00",
+            "workingSetKb": 16956,
+            "workingSetMb": 16.56,
+            "privateKb": 5760,
+            "privateMb": 5.62,
+            "peakWorkingSetKb": 23988,
+            "peakWorkingSetMb": 23.43,
+            "peakPagedKb": 22656,
+            "peakPagedMb": 22.12
+          }
+        ],
+        "workingSetMedianMb": 16.56,
+        "peakWorkingSetMaxMb": 23.43
+      },
+      "writeAfter": {
+        "phase": "case-2097152-multi-rep1/write-after",
+        "at": "2026-12-05T23:28:57.3726613+08:00",
+        "workingSetKb": 20324,
+        "workingSetMb": 19.85,
+        "privateKb": 9820,
+        "privateMb": 9.59,
+        "peakWorkingSetKb": 117488,
+        "peakWorkingSetMb": 114.73,
+        "peakPagedKb": 114876,
+        "peakPagedMb": 112.18
+      },
+      "plus1s": {
+        "phase": "case-2097152-multi-rep1/plus1s",
+        "at": "2026-12-05T23:28:58.3810594+08:00",
+        "workingSetKb": 20408,
+        "workingSetMb": 19.93,
+        "privateKb": 9496,
+        "privateMb": 9.27,
+        "peakWorkingSetKb": 117488,
+        "peakWorkingSetMb": 114.73,
+        "peakPagedKb": 114876,
+        "peakPagedMb": 112.18
+      },
+      "plus5s": {
+        "phase": "case-2097152-multi-rep1/plus5s",
+        "at": "2026-12-05T23:29:02.4087299+08:00",
+        "workingSetKb": 20416,
+        "workingSetMb": 19.94,
+        "privateKb": 9496,
+        "privateMb": 9.27,
+        "peakWorkingSetKb": 117488,
+        "peakWorkingSetMb": 114.73,
+        "peakPagedKb": 114876,
+        "peakPagedMb": 112.18
+      },
+      "write": {
+        "ok": true,
+        "wallMs": 374.91,
+        "httpStatus": 200,
+        "path": "notes/body-memory-probe/body memory body-memory-2097152-multi-1-232856963.md",
+        "error": null
+      },
+      "bodyBytesUtf8": 2097152,
+      "storedFileBytes": 2097340,
+      "bodyVerified": true,
+      "writePeakWorkingSetMb": 114.73,
+      "settledWorkingSetMb": 19.94,
+      "restartAfter": {
+        "phase": "case-2097152-multi-rep1/restart-after",
+        "samples": [
+          {
+            "phase": "case-2097152-multi-rep1/restart-after/sample1",
+            "at": "2026-12-05T23:29:09.1204894+08:00",
+            "workingSetKb": 14316,
+            "workingSetMb": 13.98,
+            "privateKb": 5284,
+            "privateMb": 5.16,
+            "peakWorkingSetKb": 16332,
+            "peakWorkingSetMb": 15.95,
+            "peakPagedKb": 8732,
+            "peakPagedMb": 8.53
+          },
+          {
+            "phase": "case-2097152-multi-rep1/restart-after/sample2",
+            "at": "2026-12-05T23:29:10.1378238+08:00",
+            "workingSetKb": 14316,
+            "workingSetMb": 13.98,
+            "privateKb": 5284,
+            "privateMb": 5.16,
+            "peakWorkingSetKb": 16332,
+            "peakWorkingSetMb": 15.95,
+            "peakPagedKb": 8732,
+            "peakPagedMb": 8.53
+          },
+          {
+            "phase": "case-2097152-multi-rep1/restart-after/sample3",
+            "at": "2026-12-05T23:29:11.1673655+08:00",
+            "workingSetKb": 14316,
+            "workingSetMb": 13.98,
+            "privateKb": 5284,
+            "privateMb": 5.16,
+            "peakWorkingSetKb": 16332,
+            "peakWorkingSetMb": 15.95,
+            "peakPagedKb": 8732,
+            "peakPagedMb": 8.53
+          }
+        ],
+        "workingSetMedianMb": 13.98,
+        "peakWorkingSetMaxMb": 15.95
+      },
+      "finalStop": {
+        "daemonPid": 95880,
+        "exitCode": 0,
+        "wallMs": 4132.47,
+        "processExited": true,
+        "forced": false
+      },
+      "preRestartStop": {
+        "daemonPid": 85408,
+        "exitCode": 0,
+        "wallMs": 4141.1,
+        "processExited": true,
+        "forced": false
+      }
+    },
+    {
+      "caseId": "4194304B-single-rep1",
+      "bodyBytes": 4194304,
+      "tokenMode": "single",
+      "rep": 1,
+      "status": "pass",
+      "error": null,
+      "daemonStart": {
+        "exitCode": 0,
+        "externalStartupMs": 520.32,
+        "port": 60394,
+        "daemonPid": 68468,
+        "healthy": true,
+        "health": {
+          "version": "0.1.0",
+          "protocolVersion": "2026-07-28",
+          "ready": true,
+          "indexReady": true,
+          "state": "ready",
+          "host": "ROOT"
+        },
+        "logFiles": [
+          "E:\\M\\Rust\\grain\\preflight\\results\\p0-residual-hardening\\memory\\logs\\daemon-out-232915335.log",
+          "E:\\M\\Rust\\grain\\preflight\\results\\p0-residual-hardening\\memory\\logs\\daemon-err-232915335.log"
+        ]
+      },
+      "writeReadiness": {
+        "ok": true,
+        "attempts": 1,
+        "waitMs": 130,
+        "lastError": null
+      },
+      "idle": {
+        "phase": "case-4194304-single-rep1/idle",
+        "samples": [
+          {
+            "phase": "case-4194304-single-rep1/idle/sample1",
+            "at": "2026-12-05T23:29:17.9951114+08:00",
+            "workingSetKb": 16700,
+            "workingSetMb": 16.31,
+            "privateKb": 5848,
+            "privateMb": 5.71,
+            "peakWorkingSetKb": 23728,
+            "peakWorkingSetMb": 23.17,
+            "peakPagedKb": 22608,
+            "peakPagedMb": 22.08
+          },
+          {
+            "phase": "case-4194304-single-rep1/idle/sample2",
+            "at": "2026-12-05T23:29:19.0118128+08:00",
+            "workingSetKb": 16700,
+            "workingSetMb": 16.31,
+            "privateKb": 5848,
+            "privateMb": 5.71,
+            "peakWorkingSetKb": 23728,
+            "peakWorkingSetMb": 23.17,
+            "peakPagedKb": 22608,
+            "peakPagedMb": 22.08
+          },
+          {
+            "phase": "case-4194304-single-rep1/idle/sample3",
+            "at": "2026-12-05T23:29:20.0299470+08:00",
+            "workingSetKb": 16700,
+            "workingSetMb": 16.31,
+            "privateKb": 5848,
+            "privateMb": 5.71,
+            "peakWorkingSetKb": 23728,
+            "peakWorkingSetMb": 23.17,
+            "peakPagedKb": 22608,
+            "peakPagedMb": 22.08
+          }
+        ],
+        "workingSetMedianMb": 16.31,
+        "peakWorkingSetMaxMb": 23.17
+      },
+      "writeAfter": {
+        "phase": "case-4194304-single-rep1/write-after",
+        "at": "2026-12-05T23:29:20.4760386+08:00",
+        "workingSetKb": 19020,
+        "workingSetMb": 18.57,
+        "privateKb": 9556,
+        "privateMb": 9.33,
+        "peakWorkingSetKb": 74164,
+        "peakWorkingSetMb": 72.43,
+        "peakPagedKb": 67740,
+        "peakPagedMb": 66.15
+      },
+      "plus1s": {
+        "phase": "case-4194304-single-rep1/plus1s",
+        "at": "2026-12-05T23:29:21.4939531+08:00",
+        "workingSetKb": 19028,
+        "workingSetMb": 18.58,
+        "privateKb": 9556,
+        "privateMb": 9.33,
+        "peakWorkingSetKb": 74164,
+        "peakWorkingSetMb": 72.43,
+        "peakPagedKb": 67740,
+        "peakPagedMb": 66.15
+      },
+      "plus5s": {
+        "phase": "case-4194304-single-rep1/plus5s",
+        "at": "2026-12-05T23:29:25.5255961+08:00",
+        "workingSetKb": 19028,
+        "workingSetMb": 18.58,
+        "privateKb": 9556,
+        "privateMb": 9.33,
+        "peakWorkingSetKb": 74164,
+        "peakWorkingSetMb": 72.43,
+        "peakPagedKb": 67740,
+        "peakPagedMb": 66.15
+      },
+      "write": {
+        "ok": true,
+        "wallMs": 254.66,
+        "httpStatus": 200,
+        "path": "notes/body-memory-probe/body memory body-memory-4194304-single-1-232920047.md",
+        "error": null
+      },
+      "bodyBytesUtf8": 4194304,
+      "storedFileBytes": 4194493,
+      "bodyVerified": true,
+      "writePeakWorkingSetMb": 72.43,
+      "settledWorkingSetMb": 18.58,
+      "restartAfter": {
+        "phase": "case-4194304-single-rep1/restart-after",
+        "samples": [
+          {
+            "phase": "case-4194304-single-rep1/restart-after/sample1",
+            "at": "2026-12-05T23:29:32.2152080+08:00",
+            "workingSetKb": 14412,
+            "workingSetMb": 14.07,
+            "privateKb": 5336,
+            "privateMb": 5.21,
+            "peakWorkingSetKb": 20528,
+            "peakWorkingSetMb": 20.05,
+            "peakPagedKb": 12832,
+            "peakPagedMb": 12.53
+          },
+          {
+            "phase": "case-4194304-single-rep1/restart-after/sample2",
+            "at": "2026-12-05T23:29:33.2342780+08:00",
+            "workingSetKb": 14412,
+            "workingSetMb": 14.07,
+            "privateKb": 5336,
+            "privateMb": 5.21,
+            "peakWorkingSetKb": 20528,
+            "peakWorkingSetMb": 20.05,
+            "peakPagedKb": 12832,
+            "peakPagedMb": 12.53
+          },
+          {
+            "phase": "case-4194304-single-rep1/restart-after/sample3",
+            "at": "2026-12-05T23:29:34.2557937+08:00",
+            "workingSetKb": 14412,
+            "workingSetMb": 14.07,
+            "privateKb": 5336,
+            "privateMb": 5.21,
+            "peakWorkingSetKb": 20528,
+            "peakWorkingSetMb": 20.05,
+            "peakPagedKb": 12832,
+            "peakPagedMb": 12.53
+          }
+        ],
+        "workingSetMedianMb": 14.07,
+        "peakWorkingSetMaxMb": 20.05
+      },
+      "finalStop": {
+        "daemonPid": 91588,
+        "exitCode": 0,
+        "wallMs": 4104.62,
+        "processExited": true,
+        "forced": false
+      },
+      "preRestartStop": {
+        "daemonPid": 68468,
+        "exitCode": 0,
+        "wallMs": 4106.28,
+        "processExited": true,
+        "forced": false
+      }
+    },
+    {
+      "caseId": "4194304B-multi-rep1",
+      "bodyBytes": 4194304,
+      "tokenMode": "multi",
+      "rep": 1,
+      "status": "pass",
+      "error": null,
+      "daemonStart": {
+        "exitCode": 0,
+        "externalStartupMs": 520.41,
+        "port": 50973,
+        "daemonPid": 6316,
+        "healthy": true,
+        "health": {
+          "version": "0.1.0",
+          "protocolVersion": "2026-07-28",
+          "ready": true,
+          "indexReady": true,
+          "state": "ready",
+          "host": "ROOT"
+        },
+        "logFiles": [
+          "E:\\M\\Rust\\grain\\preflight\\results\\p0-residual-hardening\\memory\\logs\\daemon-out-232938395.log",
+          "E:\\M\\Rust\\grain\\preflight\\results\\p0-residual-hardening\\memory\\logs\\daemon-err-232938395.log"
+        ]
+      },
+      "writeReadiness": {
+        "ok": true,
+        "attempts": 1,
+        "waitMs": 119,
+        "lastError": null
+      },
+      "idle": {
+        "phase": "case-4194304-multi-rep1/idle",
+        "samples": [
+          {
+            "phase": "case-4194304-multi-rep1/idle/sample1",
+            "at": "2026-12-05T23:29:41.0400084+08:00",
+            "workingSetKb": 16828,
+            "workingSetMb": 16.43,
+            "privateKb": 6708,
+            "privateMb": 6.55,
+            "peakWorkingSetKb": 23860,
+            "peakWorkingSetMb": 23.3,
+            "peakPagedKb": 22704,
+            "peakPagedMb": 22.17
+          },
+          {
+            "phase": "case-4194304-multi-rep1/idle/sample2",
+            "at": "2026-12-05T23:29:42.0563378+08:00",
+            "workingSetKb": 16828,
+            "workingSetMb": 16.43,
+            "privateKb": 6708,
+            "privateMb": 6.55,
+            "peakWorkingSetKb": 23860,
+            "peakWorkingSetMb": 23.3,
+            "peakPagedKb": 22704,
+            "peakPagedMb": 22.17
+          },
+          {
+            "phase": "case-4194304-multi-rep1/idle/sample3",
+            "at": "2026-12-05T23:29:43.0729622+08:00",
+            "workingSetKb": 16828,
+            "workingSetMb": 16.43,
+            "privateKb": 6708,
+            "privateMb": 6.55,
+            "peakWorkingSetKb": 23860,
+            "peakWorkingSetMb": 23.3,
+            "peakPagedKb": 22704,
+            "peakPagedMb": 22.17
+          }
+        ],
+        "workingSetMedianMb": 16.43,
+        "peakWorkingSetMaxMb": 23.3
+      },
+      "writeAfter": {
+        "phase": "case-4194304-multi-rep1/write-after",
+        "at": "2026-12-05T23:29:43.8290787+08:00",
+        "workingSetKb": 20228,
+        "workingSetMb": 19.75,
+        "privateKb": 10536,
+        "privateMb": 10.29,
+        "peakWorkingSetKb": 216636,
+        "peakWorkingSetMb": 211.56,
+        "peakPagedKb": 222752,
+        "peakPagedMb": 217.53
+      },
+      "plus1s": {
+        "phase": "case-4194304-multi-rep1/plus1s",
+        "at": "2026-12-05T23:29:44.8521147+08:00",
+        "workingSetKb": 20236,
+        "workingSetMb": 19.76,
+        "privateKb": 10536,
+        "privateMb": 10.29,
+        "peakWorkingSetKb": 216636,
+        "peakWorkingSetMb": 211.56,
+        "peakPagedKb": 222752,
+        "peakPagedMb": 217.53
+      },
+      "plus5s": {
+        "phase": "case-4194304-multi-rep1/plus5s",
+        "at": "2026-12-05T23:29:48.8852820+08:00",
+        "workingSetKb": 20240,
+        "workingSetMb": 19.77,
+        "privateKb": 10536,
+        "privateMb": 10.29,
+        "peakWorkingSetKb": 216636,
+        "peakWorkingSetMb": 211.56,
+        "peakPagedKb": 222752,
+        "peakPagedMb": 217.53
+      },
+      "write": {
+        "ok": true,
+        "wallMs": 627.68,
+        "httpStatus": 200,
+        "path": "notes/body-memory-probe/body memory body-memory-4194304-multi-1-232943146.md",
+        "error": null
+      },
+      "bodyBytesUtf8": 4194304,
+      "storedFileBytes": 4194492,
+      "bodyVerified": true,
+      "writePeakWorkingSetMb": 211.56,
+      "settledWorkingSetMb": 19.77,
+      "restartAfter": {
+        "phase": "case-4194304-multi-rep1/restart-after",
+        "samples": [
+          {
+            "phase": "case-4194304-multi-rep1/restart-after/sample1",
+            "at": "2026-12-05T23:29:55.6655032+08:00",
+            "workingSetKb": 14588,
+            "workingSetMb": 14.25,
+            "privateKb": 5472,
+            "privateMb": 5.34,
+            "peakWorkingSetKb": 20732,
+            "peakWorkingSetMb": 20.25,
+            "peakPagedKb": 13004,
+            "peakPagedMb": 12.7
+          },
+          {
+            "phase": "case-4194304-multi-rep1/restart-after/sample2",
+            "at": "2026-12-05T23:29:56.6991384+08:00",
+            "workingSetKb": 14588,
+            "workingSetMb": 14.25,
+            "privateKb": 5472,
+            "privateMb": 5.34,
+            "peakWorkingSetKb": 20732,
+            "peakWorkingSetMb": 20.25,
+            "peakPagedKb": 13004,
+            "peakPagedMb": 12.7
+          },
+          {
+            "phase": "case-4194304-multi-rep1/restart-after/sample3",
+            "at": "2026-12-05T23:29:57.7190885+08:00",
+            "workingSetKb": 14588,
+            "workingSetMb": 14.25,
+            "privateKb": 5472,
+            "privateMb": 5.34,
+            "peakWorkingSetKb": 20732,
+            "peakWorkingSetMb": 20.25,
+            "peakPagedKb": 13004,
+            "peakPagedMb": 12.7
+          }
+        ],
+        "workingSetMedianMb": 14.25,
+        "peakWorkingSetMaxMb": 20.25
+      },
+      "finalStop": {
+        "daemonPid": 71300,
+        "exitCode": 0,
+        "wallMs": 4120.38,
+        "processExited": true,
+        "forced": false
+      },
+      "preRestartStop": {
+        "daemonPid": 6316,
+        "exitCode": 0,
+        "wallMs": 4114.63,
+        "processExited": true,
+        "forced": false
+      }
+    },
+    {
+      "caseId": "8388608B-single-rep1",
+      "bodyBytes": 8388608,
+      "tokenMode": "single",
+      "rep": 1,
+      "status": "pass",
+      "error": null,
+      "daemonStart": {
+        "exitCode": 0,
+        "externalStartupMs": 519.28,
+        "port": 61878,
+        "daemonPid": 66528,
+        "healthy": true,
+        "health": {
+          "version": "0.1.0",
+          "protocolVersion": "2026-07-28",
+          "ready": true,
+          "indexReady": true,
+          "state": "ready",
+          "host": "ROOT"
+        },
+        "logFiles": [
+          "E:\\M\\Rust\\grain\\preflight\\results\\p0-residual-hardening\\memory\\logs\\daemon-out-233001874.log",
+          "E:\\M\\Rust\\grain\\preflight\\results\\p0-residual-hardening\\memory\\logs\\daemon-err-233001874.log"
+        ]
+      },
+      "writeReadiness": {
+        "ok": true,
+        "attempts": 1,
+        "waitMs": 115,
+        "lastError": null
+      },
+      "idle": {
+        "phase": "case-8388608-single-rep1/idle",
+        "samples": [
+          {
+            "phase": "case-8388608-single-rep1/idle/sample1",
+            "at": "2026-12-05T23:30:04.5166623+08:00",
+            "workingSetKb": 16912,
+            "workingSetMb": 16.52,
+            "privateKb": 5864,
+            "privateMb": 5.73,
+            "peakWorkingSetKb": 23900,
+            "peakWorkingSetMb": 23.34,
+            "peakPagedKb": 22624,
+            "peakPagedMb": 22.09
+          },
+          {
+            "phase": "case-8388608-single-rep1/idle/sample2",
+            "at": "2026-12-05T23:30:05.5376590+08:00",
+            "workingSetKb": 16912,
+            "workingSetMb": 16.52,
+            "privateKb": 5864,
+            "privateMb": 5.73,
+            "peakWorkingSetKb": 23900,
+            "peakWorkingSetMb": 23.34,
+            "peakPagedKb": 22624,
+            "peakPagedMb": 22.09
+          },
+          {
+            "phase": "case-8388608-single-rep1/idle/sample3",
+            "at": "2026-12-05T23:30:06.5586987+08:00",
+            "workingSetKb": 16912,
+            "workingSetMb": 16.52,
+            "privateKb": 5864,
+            "privateMb": 5.73,
+            "peakWorkingSetKb": 23900,
+            "peakWorkingSetMb": 23.34,
+            "peakPagedKb": 22624,
+            "peakPagedMb": 22.09
+          }
+        ],
+        "workingSetMedianMb": 16.52,
+        "peakWorkingSetMaxMb": 23.34
+      },
+      "writeAfter": {
+        "phase": "case-8388608-single-rep1/write-after",
+        "at": "2026-12-05T23:30:07.2634392+08:00",
+        "workingSetKb": 19264,
+        "workingSetMb": 18.81,
+        "privateKb": 8628,
+        "privateMb": 8.43,
+        "peakWorkingSetKb": 132520,
+        "peakWorkingSetMb": 129.41,
+        "peakPagedKb": 129392,
+        "peakPagedMb": 126.36
+      },
+      "plus1s": {
+        "phase": "case-8388608-single-rep1/plus1s",
+        "at": "2026-12-05T23:30:08.2803324+08:00",
+        "workingSetKb": 19264,
+        "workingSetMb": 18.81,
+        "privateKb": 8628,
+        "privateMb": 8.43,
+        "peakWorkingSetKb": 132520,
+        "peakWorkingSetMb": 129.41,
+        "peakPagedKb": 129392,
+        "peakPagedMb": 126.36
+      },
+      "plus5s": {
+        "phase": "case-8388608-single-rep1/plus5s",
+        "at": "2026-12-05T23:30:12.3054200+08:00",
+        "workingSetKb": 19264,
+        "workingSetMb": 18.81,
+        "privateKb": 8628,
+        "privateMb": 8.43,
+        "peakWorkingSetKb": 132520,
+        "peakWorkingSetMb": 129.41,
+        "peakPagedKb": 129392,
+        "peakPagedMb": 126.36
+      },
+      "write": {
+        "ok": true,
+        "wallMs": 362.04,
+        "httpStatus": 200,
+        "path": "notes/body-memory-probe/body memory body-memory-8388608-single-1-233006576.md",
+        "error": null
+      },
+      "bodyBytesUtf8": 8388608,
+      "storedFileBytes": 8388797,
+      "bodyVerified": true,
+      "writePeakWorkingSetMb": 129.41,
+      "settledWorkingSetMb": 18.81,
+      "restartAfter": {
+        "phase": "case-8388608-single-rep1/restart-after",
+        "samples": [
+          {
+            "phase": "case-8388608-single-rep1/restart-after/sample1",
+            "at": "2026-12-05T23:30:19.0514698+08:00",
+            "workingSetKb": 14620,
+            "workingSetMb": 14.28,
+            "privateKb": 5460,
+            "privateMb": 5.33,
+            "peakWorkingSetKb": 28980,
+            "peakWorkingSetMb": 28.3,
+            "peakPagedKb": 21232,
+            "peakPagedMb": 20.73
+          },
+          {
+            "phase": "case-8388608-single-rep1/restart-after/sample2",
+            "at": "2026-12-05T23:30:20.0703959+08:00",
+            "workingSetKb": 14620,
+            "workingSetMb": 14.28,
+            "privateKb": 5460,
+            "privateMb": 5.33,
+            "peakWorkingSetKb": 28980,
+            "peakWorkingSetMb": 28.3,
+            "peakPagedKb": 21232,
+            "peakPagedMb": 20.73
+          },
+          {
+            "phase": "case-8388608-single-rep1/restart-after/sample3",
+            "at": "2026-12-05T23:30:21.0890587+08:00",
+            "workingSetKb": 14620,
+            "workingSetMb": 14.28,
+            "privateKb": 5460,
+            "privateMb": 5.33,
+            "peakWorkingSetKb": 28980,
+            "peakWorkingSetMb": 28.3,
+            "peakPagedKb": 21232,
+            "peakPagedMb": 20.73
+          }
+        ],
+        "workingSetMedianMb": 14.28,
+        "peakWorkingSetMaxMb": 28.3
+      },
+      "finalStop": {
+        "daemonPid": 62532,
+        "exitCode": 0,
+        "wallMs": 4101.89,
+        "processExited": true,
+        "forced": false
+      },
+      "preRestartStop": {
+        "daemonPid": 66528,
+        "exitCode": 0,
+        "wallMs": 4117.71,
+        "processExited": true,
+        "forced": false
+      }
+    },
+    {
+      "caseId": "8388608B-multi-rep1",
+      "bodyBytes": 8388608,
+      "tokenMode": "multi",
+      "rep": 1,
+      "status": "pass",
+      "error": null,
+      "daemonStart": {
+        "exitCode": 0,
+        "externalStartupMs": 522.89,
+        "port": 56465,
+        "daemonPid": 69124,
+        "healthy": true,
+        "health": {
+          "version": "0.1.0",
+          "protocolVersion": "2026-07-28",
+          "ready": true,
+          "indexReady": true,
+          "state": "ready",
+          "host": "ROOT"
+        },
+        "logFiles": [
+          "E:\\M\\Rust\\grain\\preflight\\results\\p0-residual-hardening\\memory\\logs\\daemon-out-233025223.log",
+          "E:\\M\\Rust\\grain\\preflight\\results\\p0-residual-hardening\\memory\\logs\\daemon-err-233025223.log"
+        ]
+      },
+      "writeReadiness": {
+        "ok": true,
+        "attempts": 1,
+        "waitMs": 130,
+        "lastError": null
+      },
+      "idle": {
+        "phase": "case-8388608-multi-rep1/idle",
+        "samples": [
+          {
+            "phase": "case-8388608-multi-rep1/idle/sample1",
+            "at": "2026-12-05T23:30:27.8893167+08:00",
+            "workingSetKb": 17220,
+            "workingSetMb": 16.82,
+            "privateKb": 6184,
+            "privateMb": 6.04,
+            "peakWorkingSetKb": 28972,
+            "peakWorkingSetMb": 28.29,
+            "peakPagedKb": 22652,
+            "peakPagedMb": 22.12
+          },
+          {
+            "phase": "case-8388608-multi-rep1/idle/sample2",
+            "at": "2026-12-05T23:30:28.9091390+08:00",
+            "workingSetKb": 17220,
+            "workingSetMb": 16.82,
+            "privateKb": 6184,
+            "privateMb": 6.04,
+            "peakWorkingSetKb": 28972,
+            "peakWorkingSetMb": 28.29,
+            "peakPagedKb": 22652,
+            "peakPagedMb": 22.12
+          },
+          {
+            "phase": "case-8388608-multi-rep1/idle/sample3",
+            "at": "2026-12-05T23:30:29.9287087+08:00",
+            "workingSetKb": 17224,
+            "workingSetMb": 16.82,
+            "privateKb": 6184,
+            "privateMb": 6.04,
+            "peakWorkingSetKb": 28972,
+            "peakWorkingSetMb": 28.29,
+            "peakPagedKb": 22652,
+            "peakPagedMb": 22.12
+          }
+        ],
+        "workingSetMedianMb": 16.82,
+        "peakWorkingSetMaxMb": 28.29
+      },
+      "writeAfter": {
+        "phase": "case-8388608-multi-rep1/write-after",
+        "at": "2026-12-05T23:30:31.5798522+08:00",
+        "workingSetKb": 21120,
+        "workingSetMb": 20.62,
+        "privateKb": 11552,
+        "privateMb": 11.28,
+        "peakWorkingSetKb": 416072,
+        "peakWorkingSetMb": 406.32,
+        "peakPagedKb": 439980,
+        "peakPagedMb": 429.67
+      },
+      "plus1s": {
+        "phase": "case-8388608-multi-rep1/plus1s",
+        "at": "2026-12-05T23:30:32.5912434+08:00",
+        "workingSetKb": 21188,
+        "workingSetMb": 20.69,
+        "privateKb": 11612,
+        "privateMb": 11.34,
+        "peakWorkingSetKb": 416072,
+        "peakWorkingSetMb": 406.32,
+        "peakPagedKb": 439980,
+        "peakPagedMb": 429.67
+      },
+      "plus5s": {
+        "phase": "case-8388608-multi-rep1/plus5s",
+        "at": "2026-12-05T23:30:36.6074356+08:00",
+        "workingSetKb": 21168,
+        "workingSetMb": 20.67,
+        "privateKb": 11564,
+        "privateMb": 11.29,
+        "peakWorkingSetKb": 416072,
+        "peakWorkingSetMb": 406.32,
+        "peakPagedKb": 439980,
+        "peakPagedMb": 429.67
+      },
+      "write": {
+        "ok": true,
+        "wallMs": 1179.38,
+        "httpStatus": 200,
+        "path": "notes/body-memory-probe/body memory body-memory-8388608-multi-1-233030178.md",
+        "error": null
+      },
+      "bodyBytesUtf8": 8388608,
+      "storedFileBytes": 8388796,
+      "bodyVerified": true,
+      "writePeakWorkingSetMb": 406.32,
+      "settledWorkingSetMb": 20.67,
+      "restartAfter": {
+        "phase": "case-8388608-multi-rep1/restart-after",
+        "samples": [
+          {
+            "phase": "case-8388608-multi-rep1/restart-after/sample1",
+            "at": "2026-12-05T23:30:43.5008085+08:00",
+            "workingSetKb": 14416,
+            "workingSetMb": 14.08,
+            "privateKb": 5408,
+            "privateMb": 5.28,
+            "peakWorkingSetKb": 28648,
+            "peakWorkingSetMb": 27.98,
+            "peakPagedKb": 21036,
+            "peakPagedMb": 20.54
+          },
+          {
+            "phase": "case-8388608-multi-rep1/restart-after/sample2",
+            "at": "2026-12-05T23:30:44.5185898+08:00",
+            "workingSetKb": 14416,
+            "workingSetMb": 14.08,
+            "privateKb": 5408,
+            "privateMb": 5.28,
+            "peakWorkingSetKb": 28648,
+            "peakWorkingSetMb": 27.98,
+            "peakPagedKb": 21036,
+            "peakPagedMb": 20.54
+          },
+          {
+            "phase": "case-8388608-multi-rep1/restart-after/sample3",
+            "at": "2026-12-05T23:30:45.5367069+08:00",
+            "workingSetKb": 14416,
+            "workingSetMb": 14.08,
+            "privateKb": 5408,
+            "privateMb": 5.28,
+            "peakWorkingSetKb": 28648,
+            "peakWorkingSetMb": 27.98,
+            "peakPagedKb": 21036,
+            "peakPagedMb": 20.54
+          }
+        ],
+        "workingSetMedianMb": 14.08,
+        "peakWorkingSetMaxMb": 27.98
+      },
+      "finalStop": {
+        "daemonPid": 42436,
+        "exitCode": 0,
+        "wallMs": 4116.92,
+        "processExited": true,
+        "forced": false
+      },
+      "preRestartStop": {
+        "daemonPid": 69124,
+        "exitCode": 0,
+        "wallMs": 4134.0,
+        "processExited": true,
+        "forced": false
+      }
+    }
+  ],
+  "medians": {
+    "maxWritePeakWorkingSetMb": 406.32,
+    "maxSettledWorkingSetMb": 20.67,
+    "caseCount": 8,
+    "passCount": 8,
+    "bodySizesBytes": [
+      1048576,
+      2097152,
+      4194304,
+      8388608
+    ]
+  },
+  "budgetComparison": {
+    "writePeakWorkingSetMb": {
+      "target": "<= 256 MB",
+      "thresholdKind": "expected-provisional",
+      "measured": 406.32,
+      "status": "fail",
+      "note": "provisional design-D4 worst-token peak budget (initial 256 MB, adjustable via the actual-threshold review); Windows WorkingSet64 approximation; write-path peak only, NOT the §9.1 idle budget"
+    },
+    "writeSettledWorkingSetMb": {
+      "target": "<= 128 MB",
+      "thresholdKind": "expected-provisional",
+      "measured": 20.67,
+      "status": "pass",
+      "note": "provisional design-D4 settled budget (initial 128 MB, adjustable via the actual-threshold review); measured +5 s after the write"
+    }
+  },
+  "errors": [],
+  "generatedAt": "2026-12-05T23:30:49.6912896+08:00",
+  "limitations": [
+    "Windows best-effort: WorkingSet64/PrivateMemorySize64/PeakWorkingSet64 approximations (§9.3 caveat); page-cache/mmap pages make WorkingSet64 approximate.",
+    "PeakWorkingSet64 is a process-lifetime maximum; the write-after sample is taken after the kb_store response, so a transient peak released before the response can be invisible.",
+    "The provisional expected budgets are design-D4 initial values; only the actual-threshold review can change them (docs/architecture.md §9.1).",
+    "Windows and Linux numbers are not 1:1 comparable (different memory measurement methods).",
+    "RSS includes mmap'd index pages; body-memory numbers are write-path resource evidence, not index-size evidence."
+  ]
+}

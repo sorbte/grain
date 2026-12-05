@@ -1,0 +1,154 @@
+{
+  "v": 1,
+  "kind": "local-ci-matrix",
+  "platform": "windows",
+  "task": "p0-closeout tasks 5.1/5.5 - local CI matrix (Windows native) with machine-readable evidence",
+  "status": "pass",
+  "statusSemantics": "pass = every stage executed and passed; partial = some stages were skipped via switches/-Only (honest partial evidence); failed = at least one executed stage failed. No failed stage is reported as pass.",
+  "generatedAt": "2026-12-06T00:04:00.5692053+08:00",
+  "totalWallMs": 613545,
+  "repoRoot": "E:\\M\\Rust\\grain",
+  "gitHead": "475e3fad22a076a0e4480db2f277a6b4afee5873",
+  "gitDirtyFiles": 40,
+  "host": {
+    "os": "Microsoft Windows NT 10.0.26100.0",
+    "psVersion": "7.7.0",
+    "logicalCpus": 16,
+    "tempDir": "E:\\M\\Rust\\grain\\.buildtmp",
+    "mingwPresent": true
+  },
+  "toolchain": {
+    "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+    "cargo": "cargo 1.100.1 (3acc79c0c 2026-11-05)",
+    "host": "host: x86_64-pc-windows-gnu"
+  },
+  "settings": {
+    "only": [],
+    "skipSwitches": [],
+    "benchDocs": 2000,
+    "benchOut": "preflight/results/p0-residual-hardening/ci/bench-windows-2000.json",
+    "runsAllStages": true
+  },
+  "stages": [
+    {
+      "name": "smoke",
+      "command": "pwsh -NoProfile -File preflight/ci/windows-smoke.ps1",
+      "ok": true,
+      "skipped": false,
+      "exitCode": 0,
+      "elapsedMs": 2035,
+      "log": "preflight/results/p0-residual-hardening/ci/logs/smoke-windows.log"
+    },
+    {
+      "name": "fmt",
+      "command": "cargo fmt --all --check",
+      "ok": true,
+      "skipped": false,
+      "exitCode": 0,
+      "elapsedMs": 582,
+      "log": "preflight/results/p0-residual-hardening/ci/logs/fmt-windows.log"
+    },
+    {
+      "name": "fmt-mcp-e2e",
+      "command": "cargo fmt --manifest-path preflight/mcp-e2e/Cargo.toml -- --check",
+      "ok": true,
+      "skipped": false,
+      "exitCode": 0,
+      "elapsedMs": 169,
+      "log": "preflight/results/p0-residual-hardening/ci/logs/fmt-mcp-e2e-windows.log"
+    },
+    {
+      "name": "clippy",
+      "command": "cargo clippy --workspace --all-targets -- -D warnings",
+      "ok": true,
+      "skipped": false,
+      "exitCode": 0,
+      "elapsedMs": 3112,
+      "log": "preflight/results/p0-residual-hardening/ci/logs/clippy-windows.log"
+    },
+    {
+      "name": "clippy-mcp-e2e",
+      "command": "cargo clippy --manifest-path preflight/mcp-e2e/Cargo.toml --all-targets -- -D warnings",
+      "ok": true,
+      "skipped": false,
+      "exitCode": 0,
+      "elapsedMs": 387,
+      "log": "preflight/results/p0-residual-hardening/ci/logs/clippy-mcp-e2e-windows.log"
+    },
+    {
+      "name": "test",
+      "command": "cargo test --workspace --all-targets",
+      "ok": true,
+      "skipped": false,
+      "exitCode": 0,
+      "elapsedMs": 161242,
+      "log": "preflight/results/p0-residual-hardening/ci/logs/test-windows.log"
+    },
+    {
+      "name": "e2e",
+      "command": "cargo test -p grain --test e2e_acceptance -- --test-threads=1 --nocapture",
+      "ok": true,
+      "skipped": false,
+      "exitCode": 0,
+      "elapsedMs": 284447,
+      "log": "preflight/results/p0-residual-hardening/ci/logs/e2e-windows.log"
+    },
+    {
+      "name": "build-release",
+      "command": "cargo build -p grain --release --locked",
+      "ok": true,
+      "skipped": false,
+      "exitCode": 0,
+      "elapsedMs": 140323,
+      "log": "preflight/results/p0-residual-hardening/ci/logs/build-release-windows.log"
+    },
+    {
+      "name": "bench",
+      "command": "target/release/grain.exe bench --docs 2000 --out preflight/results/p0-residual-hardening/ci/bench-windows-2000.json --json",
+      "ok": true,
+      "skipped": false,
+      "exitCode": 0,
+      "elapsedMs": 4919,
+      "log": "preflight/results/p0-residual-hardening/ci/logs/bench-windows.log"
+    },
+    {
+      "name": "mcp-product-e2e",
+      "command": "pwsh -NoProfile -File preflight/mcp-e2e/run-product-e2e.ps1 -SkipBuild -OutDir preflight/results/p0-residual-hardening/e2e",
+      "ok": true,
+      "skipped": false,
+      "exitCode": 0,
+      "elapsedMs": 15666,
+      "log": "preflight/results/p0-residual-hardening/ci/logs/mcp-product-e2e-windows.log"
+    }
+  ],
+  "summary": {
+    "pass": true,
+    "total": 10,
+    "executed": 10,
+    "passed": 10,
+    "failed": 0,
+    "skipped": 0,
+    "exitCode": 0
+  },
+  "evidence": {
+    "runLog": "preflight/results/p0-residual-hardening/ci/logs/matrix-windows-run.log",
+    "logDir": "preflight/results/p0-residual-hardening/ci/logs",
+    "benchJson": "preflight/results/p0-residual-hardening/ci/bench-windows-2000.json",
+    "mcpProductJson": "preflight/results/p0-residual-hardening/e2e/mcp-product.json",
+    "mcpProductHarness": "preflight/results/p0-residual-hardening/e2e/mcp-product-harness.json"
+  },
+  "ciCommands": {
+    "note": "The stage command fields above are the closeout gate commands; .github/workflows/ci.yml runs the same scripts (preflight/ci/run-local-matrix.ps1 on windows-2025, preflight/ci/run-local-matrix.sh on ubuntu-22.04) so local and CI evidence have the same stage names.",
+    "localEntry": "pwsh -File preflight/ci/run-local-matrix.ps1",
+    "windowsSmoke": "pwsh -File preflight/ci/windows-smoke.ps1",
+    "linuxEntry": "bash preflight/ci/run-local-matrix.sh",
+    "linuxSmoke": "bash preflight/ci/linux-smoke.sh"
+  },
+  "limitations": [
+    "Windows-native only; Linux ext4 gates are recorded by preflight/ci/run-local-matrix.sh into ci/linux.json.",
+    "The local host uses the Rust GNU toolchain (1.100.1-x86_64-pc-windows-gnu) and E:\\msys64 mingw; CI windows-2025 may use the platform default (MSVC) host. Stage commands are identical; only the toolchain host in this JSON describes the local run.",
+    "bench is run at docs=2000 (local matrix scale, same command shape as CI); the 50k closeout bench/RSS numbers are recorded separately by preflight/p0-bench under results/p0-closeout/{bench,rss}.",
+    "Repository may be dirty while other closeout agents are editing: gitDirtyFiles/gitHead record the exact tree state of this run. Re-run when the tree is final for the acceptance gate.",
+    "e2e_acceptance and workspace tests use temporary data directories and idle ports only; no user vault/notes data is touched."
+  ]
+}

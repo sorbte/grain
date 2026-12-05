@@ -59,6 +59,160 @@ impl DaemonState {
     }
 }
 
+// ---------------------------------------------------------------------------
+// Structured startup timing (`docs/architecture.md` §9.3, design D3)
+// ---------------------------------------------------------------------------
+
+/// Phase names of the structured `startup.timing` event, in measurement order.
+///
+/// The order is part of the harness contract: the phases are cumulative
+/// milliseconds since the startup origin, so every later phase is >= the
+/// previous one and the last (`ready`) equals `startupMs`.
+const STARTUP_TIMING_PHASES: [&str; 9] = [
+    "resolve",
+    "settings",
+    "lock",
+    "token",
+    "engine",
+    "recovery",
+    "listen",
+    "daemon_json",
+    "ready",
+];
+
+/// Single phase of the `startup.timing` event (camelCase JSON: `{name, ms}`).
+#[derive(Debug, serde::Serialize)]
+struct StartupPhase {
+    name: &'static str,
+    ms: f64,
+}
+
+/// `startup.timing` JSON payload (camelCase JSON: `{startupMs, phases}`).
+#[derive(Debug, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct StartupTimingEvent<'a> {
+    startup_ms: f64,
+    phases: &'a [StartupPhase],
+}
+
+/// Monotonic in-process startup measurement (`Instant` based).
+///
+/// One instance is created immediately before the data-directory resolve in
+/// `run()` and marked at each documented phase boundary. It only ever holds
+/// phase names and numbers: no paths, tokens or content can leak into the
+/// event.
+#[derive(Debug)]
+struct StartupTiming {
+    origin: Instant,
+    phases: Vec<StartupPhase>,
+}
+
+impl StartupTiming {
+    fn start() -> Self {
+        Self {
+            origin: Instant::now(),
+            phases: Vec::with_capacity(STARTUP_TIMING_PHASES.len()),
+        }
+    }
+
+    /// Cumulative elapsed milliseconds since the origin, rounded to 3 decimals
+    /// (rounding is monotonic, so the documented non-decreasing order holds).
+    fn elapsed_ms(&self) -> f64 {
+        let ms = self.origin.elapsed().as_secs_f64() * 1000.0;
+        (ms * 1000.0).round() / 1000.0
+    }
+
+    /// Record one phase boundary; ignores duplicate/reordered names.
+    fn mark(&mut self, name: &'static str) {
+        debug_assert!(
+            STARTUP_TIMING_PHASES.contains(&name),
+            "undocumented startup phase {name}"
+        );
+        debug_assert!(
+            self.phases.last().is_none_or(|last| {
+                STARTUP_TIMING_PHASES
+                    .iter()
+                    .position(|phase| *phase == last.name)
+                    .zip(
+                        STARTUP_TIMING_PHASES
+                            .iter()
+                            .position(|phase| *phase == name),
+                    )
+                    .is_some_and(|(last, current)| current > last)
+            }),
+            "startup phase {name} marked out of order"
+        );
+        self.phases.push(StartupPhase {
+            name,
+            ms: self.elapsed_ms(),
+        });
+    }
+
+    /// Serialize the fixed event payload; the last phase must be `ready` so
+    /// `startupMs` is exactly the cumulative ready time.
+    fn payload(&self) -> Option<String> {
+        let startup_ms = self.phases.last()?.ms;
+        serde_json::to_string(&StartupTimingEvent {
+            startup_ms,
+            phases: &self.phases,
+        })
+        .ok()
+    }
+}
+
+/// Emit the single structured `startup.timing` INFO line.
+///
+/// Returns `None` (and writes nothing) for a degraded startup: the event only
+/// describes a successful startup that publishes `/health.ready` (design D3).
+/// The line is emitted before `engine.mark_ready()` so a harness that observes
+/// readiness can always find it in `daemon.log`.
+fn emit_startup_timing(
+    timing: &mut StartupTiming,
+    logger: &Logger,
+    degraded: bool,
+) -> Option<String> {
+    if degraded {
+        return None;
+    }
+    timing.mark("ready");
+    let payload = timing.payload()?;
+    logger.info(format!("startup.timing {payload}"));
+    Some(payload)
+}
+
+#[cfg(test)]
+impl DaemonState {
+    /// Minimal `DaemonState` for MCP/HTTP handler unit tests.
+    ///
+    /// No listeners are bound and the shutdown channel has no observer; only the
+    /// fields the tool handlers read are populated. Test-only (never part of the
+    /// production startup path).
+    pub(crate) fn for_test(
+        engine: Arc<Engine>,
+        writer: WriterClient,
+        tokens: Arc<TokenManager>,
+        logger: Arc<Logger>,
+        data_dir: DataDir,
+    ) -> Arc<Self> {
+        let settings = engine.settings().clone();
+        let (shutdown, _receiver) = tokio_watch::channel(false);
+        Arc::new(Self {
+            engine,
+            writer,
+            tokens,
+            logger,
+            data_dir,
+            settings,
+            http_port: 0,
+            ipc_mode: "test".to_string(),
+            pid: std::process::id(),
+            started_at: now_rfc3339(),
+            shutting_down: Arc::new(AtomicBool::new(false)),
+            shutdown,
+        })
+    }
+}
+
 /// Artifacts created during startup, kept together so a failed start can clean
 /// up its residue (socket/record/pid) without touching user data.
 struct Lifecycle {
@@ -267,14 +421,19 @@ pub fn run_foreground(data_dir: Option<PathBuf>) -> i32 {
 }
 
 fn run(data_dir: Option<PathBuf>) -> Result<()> {
+    // Origin of the in-process startup measurement (design D3): immediately
+    // before the data-directory resolve, measured with `Instant`.
+    let mut timing = StartupTiming::start();
     let data = DataDir::resolve(data_dir.as_deref())?;
     data.ensure_runtime()?;
+    timing.mark("resolve");
     let settings = Settings::load(&data.settings_path())?;
     let logger = Arc::new(Logger::open(
         &data.daemon_log_path(),
         settings.daemon_log_max_bytes(),
         settings.daemon_log_keep_files(),
     )?);
+    timing.mark("settings");
     let pid = std::process::id();
     logger.info(format!(
         "daemon 启动中 pid={pid} dataDir={} protocolVersion={PROTOCOL_VERSION}",
@@ -309,10 +468,12 @@ fn run(data_dir: Option<PathBuf>) -> Result<()> {
             ));
         }
     };
+    timing.mark("lock");
     logger.info("单实例锁已取得");
 
     // Token: generated on first successful start, read afterwards.
     let tokens = Arc::new(TokenManager::load_or_create(&data)?);
+    timing.mark("token");
     logger.info("token 就绪（值不写日志）");
 
     // Step 4: open authority/schema; step 5: writer + maintenance gate.
@@ -325,6 +486,7 @@ fn run(data_dir: Option<PathBuf>) -> Result<()> {
     }
     let writer = WriterHandle::spawn(engine.clone(), Some(logger.clone()))?;
     writer.begin_maintenance();
+    timing.mark("engine");
     logger.info("authority 已打开；writer 线程就绪（启动维护门已上锁）");
 
     let mut lifecycle = Lifecycle {
@@ -334,7 +496,7 @@ fn run(data_dir: Option<PathBuf>) -> Result<()> {
         socket_path: None,
         daemon_json_written: false,
     };
-    let result = run_body(&mut lifecycle, engine, tokens, settings);
+    let result = run_body(&mut lifecycle, engine, tokens, settings, &mut timing);
     if result.is_err() {
         lifecycle.cleanup_after_failure();
     }
@@ -348,6 +510,7 @@ fn run_body(
     engine: Arc<Engine>,
     tokens: Arc<TokenManager>,
     settings: Settings,
+    timing: &mut StartupTiming,
 ) -> Result<()> {
     let data = lifecycle.data_dir.clone();
     let logger = lifecycle.logger.clone();
@@ -391,6 +554,7 @@ fn run_body(
         engine.mark_degraded(reason.clone());
         engine.set_lifecycle(HealthState::Degraded);
     }
+    timing.mark("recovery");
 
     // Steps 9-10: bind IPC + HTTP, publish daemon.json, become ready.
     let cores = std::thread::available_parallelism()
@@ -430,6 +594,9 @@ fn run_body(
     logger.info(format!(
         "监听就绪：HTTP 127.0.0.1:{http_port}，IPC 模式 {ipc_mode}"
     ));
+    // The `listen` phase covers the tokio runtime build plus both binds (and the
+    // optional TCP fallback record), as documented for design D3.
+    timing.mark("listen");
 
     let (shutdown_tx, shutdown_rx) = tokio_watch::channel(false);
     let state = Arc::new(DaemonState {
@@ -465,11 +632,19 @@ fn run_body(
         shutdown_rx.clone(),
     ));
     let ipc_task = runtime.spawn(ipc::serve(bound_ipc, state.clone(), shutdown_rx.clone()));
+    // `daemon_json` covers building `DaemonState`, writing the `starting` record
+    // and spawning both serve tasks (design D3).
+    timing.mark("daemon_json");
 
     if degraded.is_none() {
         // Publish the ready state in daemon.json before flipping /health.ready so
         // clients observing readiness never see an inconsistent cached record.
         write_daemon_record(&state, Some(pid), HealthState::Ready)?;
+        // Structured startup timing (design D3): one INFO event, emitted before
+        // mark_ready so the harness finds it as soon as `/health.ready` is true.
+        // A degraded startup never emits it (the payload return is only used by
+        // the unit test).
+        let _ = emit_startup_timing(timing, &logger, false);
         engine.mark_ready();
         logger.info("/health ready=true");
     } else {
@@ -860,5 +1035,125 @@ mod tests {
             std::env::remove_var(SLOW_STARTUP_RECONCILE_ENV);
         }
         assert_eq!(startup_reconcile_test_delay(), Duration::ZERO);
+    }
+
+    // -----------------------------------------------------------------------
+    // Structured startup timing (design D3 / task 2.1)
+    // -----------------------------------------------------------------------
+
+    fn timing_logger(dir: &tempfile::TempDir) -> (PathBuf, Arc<Logger>) {
+        let path = dir.path().join("daemon.log");
+        let logger = Arc::new(Logger::open(&path, 1024 * 1024, 2).unwrap());
+        (path, logger)
+    }
+
+    #[test]
+    fn startup_timing_event_is_structured_ordered_and_monotonic() {
+        let dir = tempdir().unwrap();
+        let (log_path, logger) = timing_logger(&dir);
+        let mut timing = StartupTiming::start();
+        // Same boundaries as the production path (ready is added by emit).
+        for name in &STARTUP_TIMING_PHASES[..STARTUP_TIMING_PHASES.len() - 1] {
+            timing.mark(name);
+        }
+        let payload =
+            emit_startup_timing(&mut timing, &logger, false).expect("non-degraded startup emits");
+        let event: serde_json::Value =
+            serde_json::from_str(&payload).expect("startup.timing payload must be JSON");
+        assert!(
+            event["startupMs"]
+                .as_f64()
+                .is_some_and(|value| value >= 0.0),
+            "startupMs must be a non-negative number: {payload}"
+        );
+        let phases = event["phases"].as_array().expect("phases must be an array");
+        assert_eq!(
+            phases.len(),
+            STARTUP_TIMING_PHASES.len(),
+            "every documented phase must be present: {payload}"
+        );
+        for (phase, expected) in phases.iter().zip(STARTUP_TIMING_PHASES) {
+            assert_eq!(phase["name"].as_str(), Some(expected), "phase order");
+            assert!(
+                phase["ms"].as_f64().is_some_and(|value| value >= 0.0),
+                "phase {expected} ms must be a number: {payload}"
+            );
+        }
+        let mut previous = 0.0_f64;
+        for phase in phases {
+            let ms = phase["ms"].as_f64().expect("numeric phase ms");
+            assert!(
+                ms >= previous,
+                "cumulative phase ms must be non-decreasing: {payload}"
+            );
+            previous = ms;
+        }
+        let last = phases.last().expect("non-empty phases");
+        assert_eq!(last["name"].as_str(), Some("ready"));
+        let startup_ms = event["startupMs"].as_f64().expect("numeric startupMs");
+        assert_eq!(
+            startup_ms,
+            last["ms"].as_f64().expect("numeric ready ms"),
+            "startupMs must equal the cumulative ready time"
+        );
+
+        // The physical line is one INFO line through the shared Logger; a line
+        // written after readiness lands strictly after it (harness ordering).
+        logger.info("startup.timing.sentinel");
+        let text = std::fs::read_to_string(&log_path).unwrap();
+        assert_eq!(
+            text.matches("startup.timing ").count(),
+            1,
+            "exactly one startup.timing INFO line: {text}"
+        );
+        let event_line = text
+            .lines()
+            .find(|line| line.contains("startup.timing "))
+            .expect("startup.timing line");
+        assert!(
+            event_line.contains(" INFO ") && event_line.contains("pid="),
+            "logger physical format must be kept: {event_line}"
+        );
+        let event_at = text.find("startup.timing ").unwrap();
+        let sentinel_at = text.find("startup.timing.sentinel").unwrap();
+        assert!(
+            event_at < sentinel_at,
+            "the event must be in the log before a line written after ready"
+        );
+
+        // No paths/tokens/content: the payload is fixed phase names + numbers.
+        let data_dir_text = dir.path().to_string_lossy().into_owned();
+        for forbidden in ["dataDir", "token=", "Bearer", &data_dir_text, "正文"] {
+            assert!(
+                !payload.contains(forbidden),
+                "startup.timing must not contain {forbidden:?}: {payload}"
+            );
+        }
+        assert!(
+            !text.contains(&data_dir_text),
+            "the log line must not contain the data directory path"
+        );
+    }
+
+    #[test]
+    fn startup_timing_is_not_emitted_for_degraded_startup() {
+        let dir = tempdir().unwrap();
+        let (log_path, logger) = timing_logger(&dir);
+        let mut timing = StartupTiming::start();
+        timing.mark("resolve");
+        assert!(
+            emit_startup_timing(&mut timing, &logger, true).is_none(),
+            "degraded startup must not produce the success timing event"
+        );
+        assert_eq!(
+            timing.phases.len(),
+            1,
+            "degraded path must not add the ready boundary"
+        );
+        let text = std::fs::read_to_string(&log_path).unwrap_or_default();
+        assert!(
+            !text.contains("startup.timing"),
+            "degraded startup must not write startup.timing: {text}"
+        );
     }
 }

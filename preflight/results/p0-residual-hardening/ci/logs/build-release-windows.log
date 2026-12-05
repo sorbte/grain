@@ -1,0 +1,7 @@
+   Compiling grain-core v0.1.0 (E:\M\Rust\grain\crates\grain-core)
+   Compiling grain-server v0.1.0 (E:\M\Rust\grain\crates\grain-server)
+   Compiling grain-bench v0.1.0 (E:\M\Rust\grain\crates\grain-bench)
+   Compiling grain-cli v0.1.0 (E:\M\Rust\grain\crates\grain-cli)
+   Compiling grain v0.1.0 (E:\M\Rust\grain\crates\grain)
+    Finished `release` profile [optimized] target(s) in 2m 20s
+

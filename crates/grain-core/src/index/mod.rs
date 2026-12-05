@@ -750,6 +750,21 @@ impl IndexManager {
         })
     }
 
+    /// Read only the scan paths (startup repair/health checks): avoids loading
+    /// the `norm_text` column, which for a 50k corpus is tens of MiB of data the
+    /// completeness check never looks at (design D3 startup candidate).
+    pub fn scan_paths(&self) -> Result<Vec<String>> {
+        self.with_meta(|meta| {
+            let mut statement = meta.prepare("SELECT path FROM notes_scan ORDER BY path")?;
+            let rows = statement.query_map([], |row| row.get::<_, String>(0))?;
+            let mut out = Vec::new();
+            for row in rows {
+                out.push(row?);
+            }
+            Ok(out)
+        })
+    }
+
     pub fn scan_count(&self) -> Result<usize> {
         self.with_meta(|meta| {
             let count: i64 =
@@ -1660,6 +1675,14 @@ mod tests {
         let rows = manager.scan_rows().unwrap();
         assert_eq!(rows.len(), 2);
         assert_eq!(rows[0].0, "notes/grain/a.md");
+        // Startup repair reads paths only (design D3): the path list must match
+        // the full scan rows exactly, without touching normalised text.
+        assert_eq!(
+            manager.scan_paths().unwrap(),
+            rows.iter()
+                .map(|(path, _)| path.clone())
+                .collect::<Vec<String>>()
+        );
     }
 
     #[test]

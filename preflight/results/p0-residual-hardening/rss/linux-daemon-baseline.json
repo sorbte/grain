@@ -1,0 +1,2771 @@
+{
+  "v": 1,
+  "schema": "grain-p0-residual-hardening-daemon-linux-v1",
+  "schemaFamily": "grain-daemon-measurement",
+  "kind": "daemon-50k",
+  "platform": "linux",
+  "status": "pass",
+  "statusSemantics": "pass = all requested reps completed on a real daemon with a validated daemon-internal startup.timing event, steady RSS + CLI hot samples, and clean daemon stop (no forced kill / residual process). §9.1 budget pass/fail is reported separately in budgetComparison (a budget miss does not rewrite the raw measurement as passing).",
+  "repId": "wsl2-ubuntu2204-dev-01",
+  "processBoundary": {
+    "kind": "daemon",
+    "description": "Real `grain daemon start` process + real CLI client + real HTTP /mcp endpoint measured by this harness; `grain bench` is NOT used here.",
+    "daemonPids": [
+      6625,
+      20500,
+      25037,
+      30369,
+      30713
+    ]
+  },
+  "corpusSource": {
+    "kind": "synthetic",
+    "docs": 50000,
+    "notesOnDisk": 50020,
+    "bytes": 30614797,
+    "generator": "preflight/p0-bench/gen-50k.sh -> preflight/p0-bench/gen-50k.py (deterministic, seed 20261205)",
+    "shape": "notes/<project>/<year>/<month>/note-NNNNN.md, ~600 B, CJK+ASCII frontmatter+body",
+    "note": "Synthetic, not a real user corpus. Public (non-synthetic) corpus evidence is produced separately by preflight/corpus/fetch-public-corpus.py and archived under preflight/results/p0-residual-hardening/corpus/ (task 5.3); synthetic and public numbers are reported separately."
+  },
+  "measurementMethod": {
+    "startupInternal": "last structured startup.timing event in .grain/daemon.log after a clean round launch (daemon monotonic clock; startupMs + cumulative phases[]); daemon.log* cleared before each rep; a missing event aborts with an actionable error (exit 3)",
+    "startupExternal": "CLI parent clock: wall time of `grain daemon start` (includes process creation); AUXILIARY only, never compared with §9.1",
+    "steadyRss": "Linux /proc/<pid>/status VmRSS/VmHWM/VmPeak/RssAnon/RssFile; ready + 2 s settle, 3 samples 1 s apart, median",
+    "cliHotMedian": "20 x `grain notes search <q> --limit 20 --json` end-to-end wall (process start -> exit), 10 fixed queries x 2 passes; median",
+    "mcpLatency": "bounded HTTP /mcp JSON-RPC `kb_search` / `kb_store` round-trips (protocol 2026-07-28, Bearer token from .grain/token); auxiliary, exact count in rounds[].mcpLatency",
+    "rounds": "5 fresh foreground daemon reps; each metric reported per rep and as a rep-median; raw samples kept in rounds[]",
+    "samplingProtocol": "clear daemon.log* -> start foreground daemon -> parse internal startup event -> /health.ready -> wait /health.indexReady -> RSS samples (ready+2s, 3x1s) -> 20 CLI search commands -> MCP query/write samples -> RSS after traffic -> `grain daemon stop` and verify pid exit/no residual process",
+    "harnessCommand": "bash preflight/p0-bench/measure-daemon-linux.sh --data-dir /root/grain-data-50k --exe /root/grain/target/release/grain --out /mnt/e/M/Rust/grain/preflight/results/p0-residual-hardening/rss/linux-daemon-baseline.json --reps 5 --docs 50000 --skip-rebuild --cli-runs 20 --mcp-samples 5",
+    "note": "All numbers are measured by this harness on this host; nothing is copied from `grain bench` or estimated."
+  },
+  "provenance": {
+    "repId": "wsl2-ubuntu2204-dev-01",
+    "platform": "linux",
+    "osVersion": "22.04",
+    "osCaption": "Ubuntu 22.04.5 LTS",
+    "kernel": "5.15.167.4-microsoft-standard-WSL2",
+    "arch": "x86_64",
+    "vmOrPhysical": "vm",
+    "vmOrPhysicalBasis": "systemd-detect-virt -> wsl",
+    "wsl2": true,
+    "native": false,
+    "cpuModel": "11th Gen Intel(R) Core(TM) i7-11700 @ 2.50GHz",
+    "physicalCores": 2,
+    "logicalCores": 4,
+    "cpuMaxClockMhz": null,
+    "ramMb": 7946,
+    "dataDirFs": "ext4",
+    "dataDirFsSource": "/dev/sdc",
+    "diskType": "unknown",
+    "diskTypeSource": "lsblk unavailable",
+    "powerPlan": "unknown",
+    "powerPlanSource": "unavailable",
+    "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+    "binary": "/root/grain/target/release/grain",
+    "binaryBytes": 18596600,
+    "binaryTimestamp": "2026-12-05 22:14:46.545014712 +0800",
+    "binarySha256": "bc5b51e02a8c2c026b391dc57769921ea7edb50db6e120e7fd5a8097093224ae",
+    "dataDir": "/root/grain-data-50k",
+    "runner": {
+      "kind": "developer-host",
+      "isCi": false,
+      "ciProvider": null,
+      "runnerName": null
+    },
+    "hostIdentity": {
+      "hostName": "root",
+      "hostIdentityNote": "Linux/WSL2 measurement host identified by hostname/REP only; no user name, user path or token is recorded."
+    },
+    "concurrency": {
+      "processCounts": {
+        "grain": 0,
+        "cargo": 0,
+        "rustc": 0
+      },
+      "note": "Other builds/tests/daemons may run on this host while the harness runs; process counts are captured at the end of the run. Absolute CLI/MCP latencies are noisier on a busy host; per-process RSS is unaffected."
+    },
+    "concurrencyNote": "Other builds/tests/daemons may run on this host while the harness runs; process counts are captured at the end of the run. Absolute CLI/MCP latencies are noisier on a busy host; per-process RSS is unaffected.",
+    "collectedAt": "2026-12-05T14:29:15Z",
+    "samplingProtocol": "same as measurementMethod.samplingProtocol",
+    "notes": [
+      "Unavailable best-effort fields are null/unknown, never guessed.",
+      "The §9.1 startup budget uses the daemon-internal startup.timing event only; externalStartupMs is auxiliary.",
+      "REP changes (kernel/OS build, hardware, WSL2 version, power policy) invalidate historical thresholds; see preflight/p0-bench/REP.md."
+    ]
+  },
+  "settings": {
+    "path": ".grain/settings.json",
+    "daemonPort": "one idle ephemeral port per rep",
+    "daemonStartTimeoutSeconds": 600
+  },
+  "startupMeasurement": {
+    "budgetBasis": "internal",
+    "internalEvent": "startup.timing {startupMs, phases[]} in .grain/daemon.log (last occurrence; rotated daemon.log.N tolerated)",
+    "internalSamples": [
+      1409.025,
+      327.569,
+      258.201,
+      222.895,
+      216.317
+    ],
+    "internalMedianMs": 258.201,
+    "externalSamples": [
+      1466,
+      370,
+      306,
+      255,
+      255
+    ],
+    "externalMedianMs": 306,
+    "externalAuxiliary": true,
+    "comparedWithBudget": "internalStartupMs only",
+    "note": "The CLI parent-clock startup time is recorded separately and is never compared with the §9.1 300 ms budget (design D3)."
+  },
+  "preparation": {
+    "performed": false,
+    "skipRebuild": true,
+    "elapsedMs": 299,
+    "steps": []
+  },
+  "rounds": [
+    {
+      "round": 1,
+      "port": 37685,
+      "daemonPid": 6625,
+      "startup": {
+        "method": "internal = last structured startup.timing event in .grain/daemon.log (daemon monotonic clock, cumulative phases; §9.1 basis); external = CLI parent clock around `grain daemon start` (AUXILIARY only)",
+        "eventPresent": true,
+        "internalStartupMs": 1409.025,
+        "internalPhases": [
+          {
+            "name": "resolve",
+            "ms": 0.486
+          },
+          {
+            "name": "settings",
+            "ms": 0.547
+          },
+          {
+            "name": "lock",
+            "ms": 16.908
+          },
+          {
+            "name": "token",
+            "ms": 25.737
+          },
+          {
+            "name": "engine",
+            "ms": 157.194
+          },
+          {
+            "name": "recovery",
+            "ms": 1300.028
+          },
+          {
+            "name": "listen",
+            "ms": 1300.311
+          },
+          {
+            "name": "daemon_json",
+            "ms": 1356.797
+          },
+          {
+            "name": "ready",
+            "ms": 1409.025
+          }
+        ],
+        "internalPhaseNames": [
+          "resolve",
+          "settings",
+          "lock",
+          "token",
+          "engine",
+          "recovery",
+          "listen",
+          "daemon_json",
+          "ready"
+        ],
+        "internalLastPhaseMs": 1409.025,
+        "internalPhasesConsistent": true,
+        "internalSource": ".grain/daemon.log",
+        "internalEventLine": 11,
+        "externalStartupMs": 1466,
+        "indexReadyWaitMs": 43
+      },
+      "healthAtReady": {
+        "version": "0.1.0",
+        "protocolVersion": "2026-07-28",
+        "ready": true,
+        "indexReady": true,
+        "state": "ready",
+        "host": "root"
+      },
+      "indexStatus": {
+        "initialized": true,
+        "schemaVersion": 1,
+        "rowCount": 50000,
+        "secretCount": 0,
+        "indexReady": true,
+        "state": "ok",
+        "pendingCount": 0,
+        "unindexedCount": 0,
+        "driftCount": 0,
+        "trashCount": 0,
+        "lastRebuildAt": "2026-12-05T13:46:51.941Z",
+        "lastRebuildResult": "ok",
+        "suggestedAction": "none",
+        "segments": 1
+      },
+      "steadyRss": {
+        "phase": "round1/steady",
+        "samples": [
+          {
+            "phase": "round1/steady/sample1",
+            "at": "2026-12-05T22:28:09+08:00",
+            "vmRssKb": 66528,
+            "vmRssMb": 64.97,
+            "vmHwmKb": 70996,
+            "vmHwmMb": 69.33,
+            "vmPeakKb": 119288,
+            "vmPeakMb": 116.49,
+            "rssAnonKb": 56216,
+            "rssFileKb": 10312
+          },
+          {
+            "phase": "round1/steady/sample2",
+            "at": "2026-12-05T22:28:10+08:00",
+            "vmRssKb": 66528,
+            "vmRssMb": 64.97,
+            "vmHwmKb": 70996,
+            "vmHwmMb": 69.33,
+            "vmPeakKb": 119288,
+            "vmPeakMb": 116.49,
+            "rssAnonKb": 56216,
+            "rssFileKb": 10312
+          },
+          {
+            "phase": "round1/steady/sample3",
+            "at": "2026-12-05T22:28:11+08:00",
+            "vmRssKb": 66528,
+            "vmRssMb": 64.97,
+            "vmHwmKb": 70996,
+            "vmHwmMb": 69.33,
+            "vmPeakKb": 119288,
+            "vmPeakMb": 116.49,
+            "rssAnonKb": 56216,
+            "rssFileKb": 10312
+          }
+        ],
+        "vmRssMedianMb": 64.97,
+        "vmRssMaxMb": 64.97,
+        "vmHwmMaxMb": 69.33,
+        "vmPeakMaxMb": 116.49,
+        "rssAnonMedianKb": 56216
+      },
+      "cliHot": {
+        "method": "end-to-end CLI command wall time: process start -> exit (includes process spawn + IPC + search); §9.1 'CLI hot median' basis",
+        "command": "grain --data-dir <tmp> notes search <q> --limit 20 --json",
+        "count": 20,
+        "allExitZero": true,
+        "samples": [
+          {
+            "round": 1,
+            "query": "连接",
+            "exitCode": 0,
+            "wallMs": 99,
+            "totalHits": 27892
+          },
+          {
+            "round": 1,
+            "query": "数据库连接",
+            "exitCode": 0,
+            "wallMs": 76,
+            "totalHits": 10000
+          },
+          {
+            "round": 1,
+            "query": "缓存穿透",
+            "exitCode": 0,
+            "wallMs": 80,
+            "totalHits": 34696
+          },
+          {
+            "round": 1,
+            "query": "链路追踪",
+            "exitCode": 0,
+            "wallMs": 50,
+            "totalHits": 18277
+          },
+          {
+            "round": 1,
+            "query": "throughput",
+            "exitCode": 0,
+            "wallMs": 49,
+            "totalHits": 35188
+          },
+          {
+            "round": 1,
+            "query": "GetNamedSecurityInfo",
+            "exitCode": 0,
+            "wallMs": 53,
+            "totalHits": 7264
+          },
+          {
+            "round": 1,
+            "query": "kb_store",
+            "exitCode": 0,
+            "wallMs": 47,
+            "totalHits": 7210
+          },
+          {
+            "round": 1,
+            "query": "v1.2.3",
+            "exitCode": 0,
+            "wallMs": 36,
+            "totalHits": 7111
+          },
+          {
+            "round": 1,
+            "query": "GORM连接池",
+            "exitCode": 0,
+            "wallMs": 26,
+            "totalHits": 7229
+          },
+          {
+            "round": 1,
+            "query": "HTTP/2",
+            "exitCode": 0,
+            "wallMs": 32,
+            "totalHits": 7109
+          },
+          {
+            "round": 1,
+            "query": "连接",
+            "exitCode": 0,
+            "wallMs": 4,
+            "totalHits": 27892
+          },
+          {
+            "round": 1,
+            "query": "数据库连接",
+            "exitCode": 0,
+            "wallMs": 11,
+            "totalHits": 10000
+          },
+          {
+            "round": 1,
+            "query": "缓存穿透",
+            "exitCode": 0,
+            "wallMs": 11,
+            "totalHits": 34696
+          },
+          {
+            "round": 1,
+            "query": "链路追踪",
+            "exitCode": 0,
+            "wallMs": 8,
+            "totalHits": 18277
+          },
+          {
+            "round": 1,
+            "query": "throughput",
+            "exitCode": 0,
+            "wallMs": 5,
+            "totalHits": 35188
+          },
+          {
+            "round": 1,
+            "query": "GetNamedSecurityInfo",
+            "exitCode": 0,
+            "wallMs": 6,
+            "totalHits": 7264
+          },
+          {
+            "round": 1,
+            "query": "kb_store",
+            "exitCode": 0,
+            "wallMs": 5,
+            "totalHits": 7210
+          },
+          {
+            "round": 1,
+            "query": "v1.2.3",
+            "exitCode": 0,
+            "wallMs": 7,
+            "totalHits": 7111
+          },
+          {
+            "round": 1,
+            "query": "GORM连接池",
+            "exitCode": 0,
+            "wallMs": 6,
+            "totalHits": 7229
+          },
+          {
+            "round": 1,
+            "query": "HTTP/2",
+            "exitCode": 0,
+            "wallMs": 5,
+            "totalHits": 7109
+          }
+        ],
+        "wallMinMs": 4,
+        "wallP50Ms": 18.5,
+        "wallP95Ms": 4,
+        "wallMaxMs": 99
+      },
+      "mcpLatency": {
+        "method": "stateless HTTP /mcp JSON-RPC tools/call round-trip wall (protocol 2026-07-28, Bearer token from .grain/token); auxiliary latency samples, not a §9.1 budget row",
+        "tokenPresent": true,
+        "errors": [],
+        "kinds": {
+          "query": {
+            "count": 5,
+            "okCount": 5,
+            "wallP50Ms": 5.54,
+            "wallMaxMs": 9.43,
+            "samples": [
+              {
+                "kind": "query",
+                "args": {
+                  "query": "连接",
+                  "limit": 20
+                },
+                "index": 100,
+                "ok": true,
+                "wallMs": 3.76,
+                "httpStatus": 200,
+                "structuredKeys": [
+                  "hits",
+                  "indexStale",
+                  "substringScan",
+                  "totalHits"
+                ],
+                "error": null
+              },
+              {
+                "kind": "query",
+                "args": {
+                  "query": "数据库连接",
+                  "limit": 20
+                },
+                "index": 101,
+                "ok": true,
+                "wallMs": 9.32,
+                "httpStatus": 200,
+                "structuredKeys": [
+                  "hits",
+                  "indexStale",
+                  "substringScan",
+                  "totalHits"
+                ],
+                "error": null
+              },
+              {
+                "kind": "query",
+                "args": {
+                  "query": "缓存穿透",
+                  "limit": 20
+                },
+                "index": 102,
+                "ok": true,
+                "wallMs": 9.43,
+                "httpStatus": 200,
+                "structuredKeys": [
+                  "hits",
+                  "indexStale",
+                  "substringScan",
+                  "totalHits"
+                ],
+                "error": null
+              },
+              {
+                "kind": "query",
+                "args": {
+                  "query": "链路追踪",
+                  "limit": 20
+                },
+                "index": 103,
+                "ok": true,
+                "wallMs": 5.28,
+                "httpStatus": 200,
+                "structuredKeys": [
+                  "hits",
+                  "indexStale",
+                  "substringScan",
+                  "totalHits"
+                ],
+                "error": null
+              },
+              {
+                "kind": "query",
+                "args": {
+                  "query": "throughput",
+                  "limit": 20
+                },
+                "index": 104,
+                "ok": true,
+                "wallMs": 5.54,
+                "httpStatus": 200,
+                "structuredKeys": [
+                  "hits",
+                  "indexStale",
+                  "substringScan",
+                  "totalHits"
+                ],
+                "error": null
+              }
+            ]
+          },
+          "write": {
+            "count": 5,
+            "okCount": 0,
+            "wallP50Ms": 0.42,
+            "wallMaxMs": 0.51,
+            "samples": [
+              {
+                "kind": "write",
+                "index": 200,
+                "ok": false,
+                "wallMs": 0.51,
+                "httpStatus": 200,
+                "structuredKeys": null,
+                "error": "{\"jsonrpc\":\"2.0\",\"id\":200,\"result\":{\"resultType\":\"complete\",\"content\":[{\"type\":\"text\",\"text\":\"错误 [E_BUSY]: daemon 维护中或正在退出，写操作暂不可用；请稍后重试\"}],\"isError\":true}}"
+              },
+              {
+                "kind": "write",
+                "index": 201,
+                "ok": false,
+                "wallMs": 0.45,
+                "httpStatus": 200,
+                "structuredKeys": null,
+                "error": "{\"jsonrpc\":\"2.0\",\"id\":201,\"result\":{\"resultType\":\"complete\",\"content\":[{\"type\":\"text\",\"text\":\"错误 [E_BUSY]: daemon 维护中或正在退出，写操作暂不可用；请稍后重试\"}],\"isError\":true}}"
+              },
+              {
+                "kind": "write",
+                "index": 202,
+                "ok": false,
+                "wallMs": 0.42,
+                "httpStatus": 200,
+                "structuredKeys": null,
+                "error": "{\"jsonrpc\":\"2.0\",\"id\":202,\"result\":{\"resultType\":\"complete\",\"content\":[{\"type\":\"text\",\"text\":\"错误 [E_BUSY]: daemon 维护中或正在退出，写操作暂不可用；请稍后重试\"}],\"isError\":true}}"
+              },
+              {
+                "kind": "write",
+                "index": 203,
+                "ok": false,
+                "wallMs": 0.4,
+                "httpStatus": 200,
+                "structuredKeys": null,
+                "error": "{\"jsonrpc\":\"2.0\",\"id\":203,\"result\":{\"resultType\":\"complete\",\"content\":[{\"type\":\"text\",\"text\":\"错误 [E_BUSY]: daemon 维护中或正在退出，写操作暂不可用；请稍后重试\"}],\"isError\":true}}"
+              },
+              {
+                "kind": "write",
+                "index": 204,
+                "ok": false,
+                "wallMs": 0.38,
+                "httpStatus": 200,
+                "structuredKeys": null,
+                "error": "{\"jsonrpc\":\"2.0\",\"id\":204,\"result\":{\"resultType\":\"complete\",\"content\":[{\"type\":\"text\",\"text\":\"错误 [E_BUSY]: daemon 维护中或正在退出，写操作暂不可用；请稍后重试\"}],\"isError\":true}}"
+              }
+            ]
+          }
+        }
+      },
+      "auxiliaryRssAfterCli": {
+        "phase": "round1/after-cli",
+        "samples": [
+          {
+            "phase": "round1/after-cli/sample1",
+            "at": "2026-12-05T22:28:14+08:00",
+            "vmRssKb": 72876,
+            "vmRssMb": 71.17,
+            "vmHwmKb": 72876,
+            "vmHwmMb": 71.17,
+            "vmPeakKb": 119288,
+            "vmPeakMb": 116.49,
+            "rssAnonKb": 56396,
+            "rssFileKb": 16480
+          },
+          {
+            "phase": "round1/after-cli/sample2",
+            "at": "2026-12-05T22:28:15+08:00",
+            "vmRssKb": 72876,
+            "vmRssMb": 71.17,
+            "vmHwmKb": 72876,
+            "vmHwmMb": 71.17,
+            "vmPeakKb": 119288,
+            "vmPeakMb": 116.49,
+            "rssAnonKb": 56396,
+            "rssFileKb": 16480
+          },
+          {
+            "phase": "round1/after-cli/sample3",
+            "at": "2026-12-05T22:28:16+08:00",
+            "vmRssKb": 72876,
+            "vmRssMb": 71.17,
+            "vmHwmKb": 72876,
+            "vmHwmMb": 71.17,
+            "vmPeakKb": 119288,
+            "vmPeakMb": 116.49,
+            "rssAnonKb": 56396,
+            "rssFileKb": 16480
+          }
+        ],
+        "vmRssMedianMb": 71.17,
+        "vmRssMaxMb": 71.17,
+        "vmHwmMaxMb": 71.17,
+        "vmPeakMaxMb": 116.49,
+        "rssAnonMedianKb": 56396
+      },
+      "stop": {
+        "exitCode": 0,
+        "processExited": true,
+        "forced": false,
+        "wallMs": 53,
+        "residualProcesses": 0
+      }
+    },
+    {
+      "round": 2,
+      "port": 41095,
+      "daemonPid": 20500,
+      "startup": {
+        "method": "internal = last structured startup.timing event in .grain/daemon.log (daemon monotonic clock, cumulative phases; §9.1 basis); external = CLI parent clock around `grain daemon start` (AUXILIARY only)",
+        "eventPresent": true,
+        "internalStartupMs": 327.569,
+        "internalPhases": [
+          {
+            "name": "resolve",
+            "ms": 0.031
+          },
+          {
+            "name": "settings",
+            "ms": 0.084
+          },
+          {
+            "name": "lock",
+            "ms": 10.878
+          },
+          {
+            "name": "token",
+            "ms": 10.919
+          },
+          {
+            "name": "engine",
+            "ms": 12.884
+          },
+          {
+            "name": "recovery",
+            "ms": 275.833
+          },
+          {
+            "name": "listen",
+            "ms": 276.164
+          },
+          {
+            "name": "daemon_json",
+            "ms": 301.82
+          },
+          {
+            "name": "ready",
+            "ms": 327.569
+          }
+        ],
+        "internalPhaseNames": [
+          "resolve",
+          "settings",
+          "lock",
+          "token",
+          "engine",
+          "recovery",
+          "listen",
+          "daemon_json",
+          "ready"
+        ],
+        "internalLastPhaseMs": 327.569,
+        "internalPhasesConsistent": true,
+        "internalSource": ".grain/daemon.log",
+        "internalEventLine": 11,
+        "externalStartupMs": 370,
+        "indexReadyWaitMs": 104
+      },
+      "healthAtReady": {
+        "version": "0.1.0",
+        "protocolVersion": "2026-07-28",
+        "ready": true,
+        "indexReady": true,
+        "state": "ready",
+        "host": "root"
+      },
+      "indexStatus": {
+        "initialized": true,
+        "schemaVersion": 1,
+        "rowCount": 50000,
+        "secretCount": 0,
+        "indexReady": true,
+        "state": "ok",
+        "pendingCount": 0,
+        "unindexedCount": 0,
+        "driftCount": 0,
+        "trashCount": 0,
+        "lastRebuildAt": "2026-12-05T13:46:51.941Z",
+        "lastRebuildResult": "ok",
+        "suggestedAction": "none",
+        "segments": 1
+      },
+      "steadyRss": {
+        "phase": "round2/steady",
+        "samples": [
+          {
+            "phase": "round2/steady/sample1",
+            "at": "2026-12-05T22:28:28+08:00",
+            "vmRssKb": 64844,
+            "vmRssMb": 63.32,
+            "vmHwmKb": 70896,
+            "vmHwmMb": 69.23,
+            "vmPeakKb": 121352,
+            "vmPeakMb": 118.51,
+            "rssAnonKb": 54704,
+            "rssFileKb": 10140
+          },
+          {
+            "phase": "round2/steady/sample2",
+            "at": "2026-12-05T22:28:29+08:00",
+            "vmRssKb": 64844,
+            "vmRssMb": 63.32,
+            "vmHwmKb": 70896,
+            "vmHwmMb": 69.23,
+            "vmPeakKb": 121352,
+            "vmPeakMb": 118.51,
+            "rssAnonKb": 54704,
+            "rssFileKb": 10140
+          },
+          {
+            "phase": "round2/steady/sample3",
+            "at": "2026-12-05T22:28:30+08:00",
+            "vmRssKb": 64844,
+            "vmRssMb": 63.32,
+            "vmHwmKb": 70896,
+            "vmHwmMb": 69.23,
+            "vmPeakKb": 121352,
+            "vmPeakMb": 118.51,
+            "rssAnonKb": 54704,
+            "rssFileKb": 10140
+          }
+        ],
+        "vmRssMedianMb": 63.32,
+        "vmRssMaxMb": 63.32,
+        "vmHwmMaxMb": 69.23,
+        "vmPeakMaxMb": 118.51,
+        "rssAnonMedianKb": 54704
+      },
+      "cliHot": {
+        "method": "end-to-end CLI command wall time: process start -> exit (includes process spawn + IPC + search); §9.1 'CLI hot median' basis",
+        "command": "grain --data-dir <tmp> notes search <q> --limit 20 --json",
+        "count": 20,
+        "allExitZero": true,
+        "samples": [
+          {
+            "round": 2,
+            "query": "连接",
+            "exitCode": 0,
+            "wallMs": 5,
+            "totalHits": 27892
+          },
+          {
+            "round": 2,
+            "query": "数据库连接",
+            "exitCode": 0,
+            "wallMs": 10,
+            "totalHits": 10000
+          },
+          {
+            "round": 2,
+            "query": "缓存穿透",
+            "exitCode": 0,
+            "wallMs": 12,
+            "totalHits": 34696
+          },
+          {
+            "round": 2,
+            "query": "链路追踪",
+            "exitCode": 0,
+            "wallMs": 12,
+            "totalHits": 18277
+          },
+          {
+            "round": 2,
+            "query": "throughput",
+            "exitCode": 0,
+            "wallMs": 8,
+            "totalHits": 35188
+          },
+          {
+            "round": 2,
+            "query": "GetNamedSecurityInfo",
+            "exitCode": 0,
+            "wallMs": 6,
+            "totalHits": 7264
+          },
+          {
+            "round": 2,
+            "query": "kb_store",
+            "exitCode": 0,
+            "wallMs": 5,
+            "totalHits": 7210
+          },
+          {
+            "round": 2,
+            "query": "v1.2.3",
+            "exitCode": 0,
+            "wallMs": 7,
+            "totalHits": 7111
+          },
+          {
+            "round": 2,
+            "query": "GORM连接池",
+            "exitCode": 0,
+            "wallMs": 15,
+            "totalHits": 7229
+          },
+          {
+            "round": 2,
+            "query": "HTTP/2",
+            "exitCode": 0,
+            "wallMs": 5,
+            "totalHits": 7109
+          },
+          {
+            "round": 2,
+            "query": "连接",
+            "exitCode": 0,
+            "wallMs": 5,
+            "totalHits": 27892
+          },
+          {
+            "round": 2,
+            "query": "数据库连接",
+            "exitCode": 0,
+            "wallMs": 10,
+            "totalHits": 10000
+          },
+          {
+            "round": 2,
+            "query": "缓存穿透",
+            "exitCode": 0,
+            "wallMs": 13,
+            "totalHits": 34696
+          },
+          {
+            "round": 2,
+            "query": "链路追踪",
+            "exitCode": 0,
+            "wallMs": 8,
+            "totalHits": 18277
+          },
+          {
+            "round": 2,
+            "query": "throughput",
+            "exitCode": 0,
+            "wallMs": 6,
+            "totalHits": 35188
+          },
+          {
+            "round": 2,
+            "query": "GetNamedSecurityInfo",
+            "exitCode": 0,
+            "wallMs": 7,
+            "totalHits": 7264
+          },
+          {
+            "round": 2,
+            "query": "kb_store",
+            "exitCode": 0,
+            "wallMs": 6,
+            "totalHits": 7210
+          },
+          {
+            "round": 2,
+            "query": "v1.2.3",
+            "exitCode": 0,
+            "wallMs": 5,
+            "totalHits": 7111
+          },
+          {
+            "round": 2,
+            "query": "GORM连接池",
+            "exitCode": 0,
+            "wallMs": 8,
+            "totalHits": 7229
+          },
+          {
+            "round": 2,
+            "query": "HTTP/2",
+            "exitCode": 0,
+            "wallMs": 7,
+            "totalHits": 7109
+          }
+        ],
+        "wallMinMs": 5,
+        "wallP50Ms": 7.0,
+        "wallP95Ms": 5,
+        "wallMaxMs": 15
+      },
+      "mcpLatency": {
+        "method": "stateless HTTP /mcp JSON-RPC tools/call round-trip wall (protocol 2026-07-28, Bearer token from .grain/token); auxiliary latency samples, not a §9.1 budget row",
+        "tokenPresent": true,
+        "errors": [],
+        "kinds": {
+          "query": {
+            "count": 5,
+            "okCount": 5,
+            "wallP50Ms": 4.83,
+            "wallMaxMs": 12.98,
+            "samples": [
+              {
+                "kind": "query",
+                "args": {
+                  "query": "连接",
+                  "limit": 20
+                },
+                "index": 100,
+                "ok": true,
+                "wallMs": 4.01,
+                "httpStatus": 200,
+                "structuredKeys": [
+                  "hits",
+                  "indexStale",
+                  "substringScan",
+                  "totalHits"
+                ],
+                "error": null
+              },
+              {
+                "kind": "query",
+                "args": {
+                  "query": "数据库连接",
+                  "limit": 20
+                },
+                "index": 101,
+                "ok": true,
+                "wallMs": 12.98,
+                "httpStatus": 200,
+                "structuredKeys": [
+                  "hits",
+                  "indexStale",
+                  "substringScan",
+                  "totalHits"
+                ],
+                "error": null
+              },
+              {
+                "kind": "query",
+                "args": {
+                  "query": "缓存穿透",
+                  "limit": 20
+                },
+                "index": 102,
+                "ok": true,
+                "wallMs": 11.67,
+                "httpStatus": 200,
+                "structuredKeys": [
+                  "hits",
+                  "indexStale",
+                  "substringScan",
+                  "totalHits"
+                ],
+                "error": null
+              },
+              {
+                "kind": "query",
+                "args": {
+                  "query": "链路追踪",
+                  "limit": 20
+                },
+                "index": 103,
+                "ok": true,
+                "wallMs": 4.83,
+                "httpStatus": 200,
+                "structuredKeys": [
+                  "hits",
+                  "indexStale",
+                  "substringScan",
+                  "totalHits"
+                ],
+                "error": null
+              },
+              {
+                "kind": "query",
+                "args": {
+                  "query": "throughput",
+                  "limit": 20
+                },
+                "index": 104,
+                "ok": true,
+                "wallMs": 3.66,
+                "httpStatus": 200,
+                "structuredKeys": [
+                  "hits",
+                  "indexStale",
+                  "substringScan",
+                  "totalHits"
+                ],
+                "error": null
+              }
+            ]
+          },
+          "write": {
+            "count": 5,
+            "okCount": 5,
+            "wallP50Ms": 455.06,
+            "wallMaxMs": 1871.41,
+            "samples": [
+              {
+                "kind": "write",
+                "index": 200,
+                "ok": true,
+                "wallMs": 1871.41,
+                "httpStatus": 200,
+                "structuredKeys": [
+                  "action",
+                  "path"
+                ],
+                "error": null
+              },
+              {
+                "kind": "write",
+                "index": 201,
+                "ok": true,
+                "wallMs": 455.06,
+                "httpStatus": 200,
+                "structuredKeys": [
+                  "action",
+                  "path"
+                ],
+                "error": null
+              },
+              {
+                "kind": "write",
+                "index": 202,
+                "ok": true,
+                "wallMs": 337.34,
+                "httpStatus": 200,
+                "structuredKeys": [
+                  "action",
+                  "path"
+                ],
+                "error": null
+              },
+              {
+                "kind": "write",
+                "index": 203,
+                "ok": true,
+                "wallMs": 329.39,
+                "httpStatus": 200,
+                "structuredKeys": [
+                  "action",
+                  "path"
+                ],
+                "error": null
+              },
+              {
+                "kind": "write",
+                "index": 204,
+                "ok": true,
+                "wallMs": 496.68,
+                "httpStatus": 200,
+                "structuredKeys": [
+                  "action",
+                  "path"
+                ],
+                "error": null
+              }
+            ]
+          }
+        }
+      },
+      "auxiliaryRssAfterCli": {
+        "phase": "round2/after-cli",
+        "samples": [
+          {
+            "phase": "round2/after-cli/sample1",
+            "at": "2026-12-05T22:28:36+08:00",
+            "vmRssKb": 70000,
+            "vmRssMb": 68.36,
+            "vmHwmKb": 71344,
+            "vmHwmMb": 69.67,
+            "vmPeakKb": 125484,
+            "vmPeakMb": 122.54,
+            "rssAnonKb": 53524,
+            "rssFileKb": 16476
+          },
+          {
+            "phase": "round2/after-cli/sample2",
+            "at": "2026-12-05T22:28:37+08:00",
+            "vmRssKb": 70000,
+            "vmRssMb": 68.36,
+            "vmHwmKb": 71344,
+            "vmHwmMb": 69.67,
+            "vmPeakKb": 125484,
+            "vmPeakMb": 122.54,
+            "rssAnonKb": 53524,
+            "rssFileKb": 16476
+          },
+          {
+            "phase": "round2/after-cli/sample3",
+            "at": "2026-12-05T22:28:39+08:00",
+            "vmRssKb": 70000,
+            "vmRssMb": 68.36,
+            "vmHwmKb": 71344,
+            "vmHwmMb": 69.67,
+            "vmPeakKb": 125484,
+            "vmPeakMb": 122.54,
+            "rssAnonKb": 53524,
+            "rssFileKb": 16476
+          }
+        ],
+        "vmRssMedianMb": 68.36,
+        "vmRssMaxMb": 68.36,
+        "vmHwmMaxMb": 69.67,
+        "vmPeakMaxMb": 122.54,
+        "rssAnonMedianKb": 53524
+      },
+      "stop": {
+        "exitCode": 0,
+        "processExited": true,
+        "forced": false,
+        "wallMs": 4,
+        "residualProcesses": 0
+      }
+    },
+    {
+      "round": 3,
+      "port": 33883,
+      "daemonPid": 25037,
+      "startup": {
+        "method": "internal = last structured startup.timing event in .grain/daemon.log (daemon monotonic clock, cumulative phases; §9.1 basis); external = CLI parent clock around `grain daemon start` (AUXILIARY only)",
+        "eventPresent": true,
+        "internalStartupMs": 258.201,
+        "internalPhases": [
+          {
+            "name": "resolve",
+            "ms": 0.028
+          },
+          {
+            "name": "settings",
+            "ms": 0.113
+          },
+          {
+            "name": "lock",
+            "ms": 13.833
+          },
+          {
+            "name": "token",
+            "ms": 13.861
+          },
+          {
+            "name": "engine",
+            "ms": 15.563
+          },
+          {
+            "name": "recovery",
+            "ms": 201.159
+          },
+          {
+            "name": "listen",
+            "ms": 201.429
+          },
+          {
+            "name": "daemon_json",
+            "ms": 233.728
+          },
+          {
+            "name": "ready",
+            "ms": 258.201
+          }
+        ],
+        "internalPhaseNames": [
+          "resolve",
+          "settings",
+          "lock",
+          "token",
+          "engine",
+          "recovery",
+          "listen",
+          "daemon_json",
+          "ready"
+        ],
+        "internalLastPhaseMs": 258.201,
+        "internalPhasesConsistent": true,
+        "internalSource": ".grain/daemon.log",
+        "internalEventLine": 11,
+        "externalStartupMs": 306,
+        "indexReadyWaitMs": 49
+      },
+      "healthAtReady": {
+        "version": "0.1.0",
+        "protocolVersion": "2026-07-28",
+        "ready": true,
+        "indexReady": true,
+        "state": "ready",
+        "host": "root"
+      },
+      "indexStatus": {
+        "initialized": true,
+        "schemaVersion": 1,
+        "rowCount": 50005,
+        "secretCount": 0,
+        "indexReady": true,
+        "state": "ok",
+        "pendingCount": 0,
+        "unindexedCount": 0,
+        "driftCount": 0,
+        "trashCount": 0,
+        "lastRebuildAt": "2026-12-05T13:46:51.941Z",
+        "lastRebuildResult": "ok",
+        "suggestedAction": "none",
+        "segments": 6
+      },
+      "steadyRss": {
+        "phase": "round3/steady",
+        "samples": [
+          {
+            "phase": "round3/steady/sample1",
+            "at": "2026-12-05T22:28:42+08:00",
+            "vmRssKb": 65816,
+            "vmRssMb": 64.27,
+            "vmHwmKb": 71368,
+            "vmHwmMb": 69.7,
+            "vmPeakKb": 121524,
+            "vmPeakMb": 118.68,
+            "rssAnonKb": 55300,
+            "rssFileKb": 10516
+          },
+          {
+            "phase": "round3/steady/sample2",
+            "at": "2026-12-05T22:28:43+08:00",
+            "vmRssKb": 65816,
+            "vmRssMb": 64.27,
+            "vmHwmKb": 71368,
+            "vmHwmMb": 69.7,
+            "vmPeakKb": 121524,
+            "vmPeakMb": 118.68,
+            "rssAnonKb": 55300,
+            "rssFileKb": 10516
+          },
+          {
+            "phase": "round3/steady/sample3",
+            "at": "2026-12-05T22:28:44+08:00",
+            "vmRssKb": 65816,
+            "vmRssMb": 64.27,
+            "vmHwmKb": 71368,
+            "vmHwmMb": 69.7,
+            "vmPeakKb": 121524,
+            "vmPeakMb": 118.68,
+            "rssAnonKb": 55300,
+            "rssFileKb": 10516
+          }
+        ],
+        "vmRssMedianMb": 64.27,
+        "vmRssMaxMb": 64.27,
+        "vmHwmMaxMb": 69.7,
+        "vmPeakMaxMb": 118.68,
+        "rssAnonMedianKb": 55300
+      },
+      "cliHot": {
+        "method": "end-to-end CLI command wall time: process start -> exit (includes process spawn + IPC + search); §9.1 'CLI hot median' basis",
+        "command": "grain --data-dir <tmp> notes search <q> --limit 20 --json",
+        "count": 20,
+        "allExitZero": true,
+        "samples": [
+          {
+            "round": 3,
+            "query": "连接",
+            "exitCode": 0,
+            "wallMs": 6,
+            "totalHits": 27897
+          },
+          {
+            "round": 3,
+            "query": "数据库连接",
+            "exitCode": 0,
+            "wallMs": 11,
+            "totalHits": 10000
+          },
+          {
+            "round": 3,
+            "query": "缓存穿透",
+            "exitCode": 0,
+            "wallMs": 52,
+            "totalHits": 34696
+          },
+          {
+            "round": 3,
+            "query": "链路追踪",
+            "exitCode": 0,
+            "wallMs": 38,
+            "totalHits": 18277
+          },
+          {
+            "round": 3,
+            "query": "throughput",
+            "exitCode": 0,
+            "wallMs": 27,
+            "totalHits": 35188
+          },
+          {
+            "round": 3,
+            "query": "GetNamedSecurityInfo",
+            "exitCode": 0,
+            "wallMs": 16,
+            "totalHits": 7264
+          },
+          {
+            "round": 3,
+            "query": "kb_store",
+            "exitCode": 0,
+            "wallMs": 14,
+            "totalHits": 7210
+          },
+          {
+            "round": 3,
+            "query": "v1.2.3",
+            "exitCode": 0,
+            "wallMs": 26,
+            "totalHits": 7111
+          },
+          {
+            "round": 3,
+            "query": "GORM连接池",
+            "exitCode": 0,
+            "wallMs": 22,
+            "totalHits": 7229
+          },
+          {
+            "round": 3,
+            "query": "HTTP/2",
+            "exitCode": 0,
+            "wallMs": 8,
+            "totalHits": 7109
+          },
+          {
+            "round": 3,
+            "query": "连接",
+            "exitCode": 0,
+            "wallMs": 31,
+            "totalHits": 27897
+          },
+          {
+            "round": 3,
+            "query": "数据库连接",
+            "exitCode": 0,
+            "wallMs": 38,
+            "totalHits": 10000
+          },
+          {
+            "round": 3,
+            "query": "缓存穿透",
+            "exitCode": 0,
+            "wallMs": 36,
+            "totalHits": 34696
+          },
+          {
+            "round": 3,
+            "query": "链路追踪",
+            "exitCode": 0,
+            "wallMs": 10,
+            "totalHits": 18277
+          },
+          {
+            "round": 3,
+            "query": "throughput",
+            "exitCode": 0,
+            "wallMs": 7,
+            "totalHits": 35188
+          },
+          {
+            "round": 3,
+            "query": "GetNamedSecurityInfo",
+            "exitCode": 0,
+            "wallMs": 7,
+            "totalHits": 7264
+          },
+          {
+            "round": 3,
+            "query": "kb_store",
+            "exitCode": 0,
+            "wallMs": 6,
+            "totalHits": 7210
+          },
+          {
+            "round": 3,
+            "query": "v1.2.3",
+            "exitCode": 0,
+            "wallMs": 8,
+            "totalHits": 7111
+          },
+          {
+            "round": 3,
+            "query": "GORM连接池",
+            "exitCode": 0,
+            "wallMs": 9,
+            "totalHits": 7229
+          },
+          {
+            "round": 3,
+            "query": "HTTP/2",
+            "exitCode": 0,
+            "wallMs": 5,
+            "totalHits": 7109
+          }
+        ],
+        "wallMinMs": 5,
+        "wallP50Ms": 12.5,
+        "wallP95Ms": 5,
+        "wallMaxMs": 52
+      },
+      "mcpLatency": {
+        "method": "stateless HTTP /mcp JSON-RPC tools/call round-trip wall (protocol 2026-07-28, Bearer token from .grain/token); auxiliary latency samples, not a §9.1 budget row",
+        "tokenPresent": true,
+        "errors": [],
+        "kinds": {
+          "query": {
+            "count": 5,
+            "okCount": 5,
+            "wallP50Ms": 5.26,
+            "wallMaxMs": 15.05,
+            "samples": [
+              {
+                "kind": "query",
+                "args": {
+                  "query": "连接",
+                  "limit": 20
+                },
+                "index": 100,
+                "ok": true,
+                "wallMs": 3.57,
+                "httpStatus": 200,
+                "structuredKeys": [
+                  "hits",
+                  "indexStale",
+                  "substringScan",
+                  "totalHits"
+                ],
+                "error": null
+              },
+              {
+                "kind": "query",
+                "args": {
+                  "query": "数据库连接",
+                  "limit": 20
+                },
+                "index": 101,
+                "ok": true,
+                "wallMs": 8.65,
+                "httpStatus": 200,
+                "structuredKeys": [
+                  "hits",
+                  "indexStale",
+                  "substringScan",
+                  "totalHits"
+                ],
+                "error": null
+              },
+              {
+                "kind": "query",
+                "args": {
+                  "query": "缓存穿透",
+                  "limit": 20
+                },
+                "index": 102,
+                "ok": true,
+                "wallMs": 15.05,
+                "httpStatus": 200,
+                "structuredKeys": [
+                  "hits",
+                  "indexStale",
+                  "substringScan",
+                  "totalHits"
+                ],
+                "error": null
+              },
+              {
+                "kind": "query",
+                "args": {
+                  "query": "链路追踪",
+                  "limit": 20
+                },
+                "index": 103,
+                "ok": true,
+                "wallMs": 5.26,
+                "httpStatus": 200,
+                "structuredKeys": [
+                  "hits",
+                  "indexStale",
+                  "substringScan",
+                  "totalHits"
+                ],
+                "error": null
+              },
+              {
+                "kind": "query",
+                "args": {
+                  "query": "throughput",
+                  "limit": 20
+                },
+                "index": 104,
+                "ok": true,
+                "wallMs": 3.44,
+                "httpStatus": 200,
+                "structuredKeys": [
+                  "hits",
+                  "indexStale",
+                  "substringScan",
+                  "totalHits"
+                ],
+                "error": null
+              }
+            ]
+          },
+          "write": {
+            "count": 5,
+            "okCount": 5,
+            "wallP50Ms": 469.7,
+            "wallMaxMs": 811.87,
+            "samples": [
+              {
+                "kind": "write",
+                "index": 200,
+                "ok": true,
+                "wallMs": 811.87,
+                "httpStatus": 200,
+                "structuredKeys": [
+                  "action",
+                  "path"
+                ],
+                "error": null
+              },
+              {
+                "kind": "write",
+                "index": 201,
+                "ok": true,
+                "wallMs": 449.78,
+                "httpStatus": 200,
+                "structuredKeys": [
+                  "action",
+                  "path"
+                ],
+                "error": null
+              },
+              {
+                "kind": "write",
+                "index": 202,
+                "ok": true,
+                "wallMs": 334.64,
+                "httpStatus": 200,
+                "structuredKeys": [
+                  "action",
+                  "path"
+                ],
+                "error": null
+              },
+              {
+                "kind": "write",
+                "index": 203,
+                "ok": true,
+                "wallMs": 469.7,
+                "httpStatus": 200,
+                "structuredKeys": [
+                  "action",
+                  "path"
+                ],
+                "error": null
+              },
+              {
+                "kind": "write",
+                "index": 204,
+                "ok": true,
+                "wallMs": 601.31,
+                "httpStatus": 200,
+                "structuredKeys": [
+                  "action",
+                  "path"
+                ],
+                "error": null
+              }
+            ]
+          }
+        }
+      },
+      "auxiliaryRssAfterCli": {
+        "phase": "round3/after-cli",
+        "samples": [
+          {
+            "phase": "round3/after-cli/sample1",
+            "at": "2026-12-05T22:28:50+08:00",
+            "vmRssKb": 69404,
+            "vmRssMb": 67.78,
+            "vmHwmKb": 71368,
+            "vmHwmMb": 69.7,
+            "vmPeakKb": 127720,
+            "vmPeakMb": 124.73,
+            "rssAnonKb": 53184,
+            "rssFileKb": 16220
+          },
+          {
+            "phase": "round3/after-cli/sample2",
+            "at": "2026-12-05T22:28:51+08:00",
+            "vmRssKb": 69404,
+            "vmRssMb": 67.78,
+            "vmHwmKb": 71368,
+            "vmHwmMb": 69.7,
+            "vmPeakKb": 127720,
+            "vmPeakMb": 124.73,
+            "rssAnonKb": 53184,
+            "rssFileKb": 16220
+          },
+          {
+            "phase": "round3/after-cli/sample3",
+            "at": "2026-12-05T22:28:52+08:00",
+            "vmRssKb": 69404,
+            "vmRssMb": 67.78,
+            "vmHwmKb": 71368,
+            "vmHwmMb": 69.7,
+            "vmPeakKb": 127720,
+            "vmPeakMb": 124.73,
+            "rssAnonKb": 53184,
+            "rssFileKb": 16220
+          }
+        ],
+        "vmRssMedianMb": 67.78,
+        "vmRssMaxMb": 67.78,
+        "vmHwmMaxMb": 69.7,
+        "vmPeakMaxMb": 124.73,
+        "rssAnonMedianKb": 53184
+      },
+      "stop": {
+        "exitCode": 0,
+        "processExited": true,
+        "forced": false,
+        "wallMs": 55,
+        "residualProcesses": 0
+      }
+    },
+    {
+      "round": 4,
+      "port": 60397,
+      "daemonPid": 30369,
+      "startup": {
+        "method": "internal = last structured startup.timing event in .grain/daemon.log (daemon monotonic clock, cumulative phases; §9.1 basis); external = CLI parent clock around `grain daemon start` (AUXILIARY only)",
+        "eventPresent": true,
+        "internalStartupMs": 222.895,
+        "internalPhases": [
+          {
+            "name": "resolve",
+            "ms": 0.018
+          },
+          {
+            "name": "settings",
+            "ms": 0.081
+          },
+          {
+            "name": "lock",
+            "ms": 9.124
+          },
+          {
+            "name": "token",
+            "ms": 9.155
+          },
+          {
+            "name": "engine",
+            "ms": 11.348
+          },
+          {
+            "name": "recovery",
+            "ms": 180.824
+          },
+          {
+            "name": "listen",
+            "ms": 181.316
+          },
+          {
+            "name": "daemon_json",
+            "ms": 198.222
+          },
+          {
+            "name": "ready",
+            "ms": 222.895
+          }
+        ],
+        "internalPhaseNames": [
+          "resolve",
+          "settings",
+          "lock",
+          "token",
+          "engine",
+          "recovery",
+          "listen",
+          "daemon_json",
+          "ready"
+        ],
+        "internalLastPhaseMs": 222.895,
+        "internalPhasesConsistent": true,
+        "internalSource": ".grain/daemon.log",
+        "internalEventLine": 11,
+        "externalStartupMs": 255,
+        "indexReadyWaitMs": 36
+      },
+      "healthAtReady": {
+        "version": "0.1.0",
+        "protocolVersion": "2026-07-28",
+        "ready": true,
+        "indexReady": true,
+        "state": "ready",
+        "host": "root"
+      },
+      "indexStatus": {
+        "initialized": true,
+        "schemaVersion": 1,
+        "rowCount": 50010,
+        "secretCount": 0,
+        "indexReady": true,
+        "state": "ok",
+        "pendingCount": 0,
+        "unindexedCount": 0,
+        "driftCount": 0,
+        "trashCount": 0,
+        "lastRebuildAt": "2026-12-05T13:46:51.941Z",
+        "lastRebuildResult": "ok",
+        "suggestedAction": "none",
+        "segments": 4
+      },
+      "steadyRss": {
+        "phase": "round4/steady",
+        "samples": [
+          {
+            "phase": "round4/steady/sample1",
+            "at": "2026-12-05T22:28:55+08:00",
+            "vmRssKb": 59812,
+            "vmRssMb": 58.41,
+            "vmHwmKb": 71912,
+            "vmHwmMb": 70.23,
+            "vmPeakKb": 114256,
+            "vmPeakMb": 111.58,
+            "rssAnonKb": 49344,
+            "rssFileKb": 10468
+          },
+          {
+            "phase": "round4/steady/sample2",
+            "at": "2026-12-05T22:28:56+08:00",
+            "vmRssKb": 59812,
+            "vmRssMb": 58.41,
+            "vmHwmKb": 71912,
+            "vmHwmMb": 70.23,
+            "vmPeakKb": 114256,
+            "vmPeakMb": 111.58,
+            "rssAnonKb": 49344,
+            "rssFileKb": 10468
+          },
+          {
+            "phase": "round4/steady/sample3",
+            "at": "2026-12-05T22:28:57+08:00",
+            "vmRssKb": 59812,
+            "vmRssMb": 58.41,
+            "vmHwmKb": 71912,
+            "vmHwmMb": 70.23,
+            "vmPeakKb": 114256,
+            "vmPeakMb": 111.58,
+            "rssAnonKb": 49344,
+            "rssFileKb": 10468
+          }
+        ],
+        "vmRssMedianMb": 58.41,
+        "vmRssMaxMb": 58.41,
+        "vmHwmMaxMb": 70.23,
+        "vmPeakMaxMb": 111.58,
+        "rssAnonMedianKb": 49344
+      },
+      "cliHot": {
+        "method": "end-to-end CLI command wall time: process start -> exit (includes process spawn + IPC + search); §9.1 'CLI hot median' basis",
+        "command": "grain --data-dir <tmp> notes search <q> --limit 20 --json",
+        "count": 20,
+        "allExitZero": true,
+        "samples": [
+          {
+            "round": 4,
+            "query": "连接",
+            "exitCode": 0,
+            "wallMs": 4,
+            "totalHits": 27902
+          },
+          {
+            "round": 4,
+            "query": "数据库连接",
+            "exitCode": 0,
+            "wallMs": 10,
+            "totalHits": 10000
+          },
+          {
+            "round": 4,
+            "query": "缓存穿透",
+            "exitCode": 0,
+            "wallMs": 12,
+            "totalHits": 34696
+          },
+          {
+            "round": 4,
+            "query": "链路追踪",
+            "exitCode": 0,
+            "wallMs": 6,
+            "totalHits": 18277
+          },
+          {
+            "round": 4,
+            "query": "throughput",
+            "exitCode": 0,
+            "wallMs": 5,
+            "totalHits": 35188
+          },
+          {
+            "round": 4,
+            "query": "GetNamedSecurityInfo",
+            "exitCode": 0,
+            "wallMs": 7,
+            "totalHits": 7264
+          },
+          {
+            "round": 4,
+            "query": "kb_store",
+            "exitCode": 0,
+            "wallMs": 4,
+            "totalHits": 7210
+          },
+          {
+            "round": 4,
+            "query": "v1.2.3",
+            "exitCode": 0,
+            "wallMs": 5,
+            "totalHits": 7111
+          },
+          {
+            "round": 4,
+            "query": "GORM连接池",
+            "exitCode": 0,
+            "wallMs": 7,
+            "totalHits": 7229
+          },
+          {
+            "round": 4,
+            "query": "HTTP/2",
+            "exitCode": 0,
+            "wallMs": 5,
+            "totalHits": 7109
+          },
+          {
+            "round": 4,
+            "query": "连接",
+            "exitCode": 0,
+            "wallMs": 4,
+            "totalHits": 27902
+          },
+          {
+            "round": 4,
+            "query": "数据库连接",
+            "exitCode": 0,
+            "wallMs": 11,
+            "totalHits": 10000
+          },
+          {
+            "round": 4,
+            "query": "缓存穿透",
+            "exitCode": 0,
+            "wallMs": 11,
+            "totalHits": 34696
+          },
+          {
+            "round": 4,
+            "query": "链路追踪",
+            "exitCode": 0,
+            "wallMs": 7,
+            "totalHits": 18277
+          },
+          {
+            "round": 4,
+            "query": "throughput",
+            "exitCode": 0,
+            "wallMs": 5,
+            "totalHits": 35188
+          },
+          {
+            "round": 4,
+            "query": "GetNamedSecurityInfo",
+            "exitCode": 0,
+            "wallMs": 6,
+            "totalHits": 7264
+          },
+          {
+            "round": 4,
+            "query": "kb_store",
+            "exitCode": 0,
+            "wallMs": 5,
+            "totalHits": 7210
+          },
+          {
+            "round": 4,
+            "query": "v1.2.3",
+            "exitCode": 0,
+            "wallMs": 5,
+            "totalHits": 7111
+          },
+          {
+            "round": 4,
+            "query": "GORM连接池",
+            "exitCode": 0,
+            "wallMs": 6,
+            "totalHits": 7229
+          },
+          {
+            "round": 4,
+            "query": "HTTP/2",
+            "exitCode": 0,
+            "wallMs": 5,
+            "totalHits": 7109
+          }
+        ],
+        "wallMinMs": 4,
+        "wallP50Ms": 5.5,
+        "wallP95Ms": 4,
+        "wallMaxMs": 12
+      },
+      "mcpLatency": {
+        "method": "stateless HTTP /mcp JSON-RPC tools/call round-trip wall (protocol 2026-07-28, Bearer token from .grain/token); auxiliary latency samples, not a §9.1 budget row",
+        "tokenPresent": true,
+        "errors": [],
+        "kinds": {
+          "query": {
+            "count": 5,
+            "okCount": 5,
+            "wallP50Ms": 4.5,
+            "wallMaxMs": 9.41,
+            "samples": [
+              {
+                "kind": "query",
+                "args": {
+                  "query": "连接",
+                  "limit": 20
+                },
+                "index": 100,
+                "ok": true,
+                "wallMs": 3.63,
+                "httpStatus": 200,
+                "structuredKeys": [
+                  "hits",
+                  "indexStale",
+                  "substringScan",
+                  "totalHits"
+                ],
+                "error": null
+              },
+              {
+                "kind": "query",
+                "args": {
+                  "query": "数据库连接",
+                  "limit": 20
+                },
+                "index": 101,
+                "ok": true,
+                "wallMs": 8.25,
+                "httpStatus": 200,
+                "structuredKeys": [
+                  "hits",
+                  "indexStale",
+                  "substringScan",
+                  "totalHits"
+                ],
+                "error": null
+              },
+              {
+                "kind": "query",
+                "args": {
+                  "query": "缓存穿透",
+                  "limit": 20
+                },
+                "index": 102,
+                "ok": true,
+                "wallMs": 9.41,
+                "httpStatus": 200,
+                "structuredKeys": [
+                  "hits",
+                  "indexStale",
+                  "substringScan",
+                  "totalHits"
+                ],
+                "error": null
+              },
+              {
+                "kind": "query",
+                "args": {
+                  "query": "链路追踪",
+                  "limit": 20
+                },
+                "index": 103,
+                "ok": true,
+                "wallMs": 4.5,
+                "httpStatus": 200,
+                "structuredKeys": [
+                  "hits",
+                  "indexStale",
+                  "substringScan",
+                  "totalHits"
+                ],
+                "error": null
+              },
+              {
+                "kind": "query",
+                "args": {
+                  "query": "throughput",
+                  "limit": 20
+                },
+                "index": 104,
+                "ok": true,
+                "wallMs": 4.24,
+                "httpStatus": 200,
+                "structuredKeys": [
+                  "hits",
+                  "indexStale",
+                  "substringScan",
+                  "totalHits"
+                ],
+                "error": null
+              }
+            ]
+          },
+          "write": {
+            "count": 5,
+            "okCount": 5,
+            "wallP50Ms": 254.0,
+            "wallMaxMs": 331.35,
+            "samples": [
+              {
+                "kind": "write",
+                "index": 200,
+                "ok": true,
+                "wallMs": 260.1,
+                "httpStatus": 200,
+                "structuredKeys": [
+                  "action",
+                  "path"
+                ],
+                "error": null
+              },
+              {
+                "kind": "write",
+                "index": 201,
+                "ok": true,
+                "wallMs": 331.35,
+                "httpStatus": 200,
+                "structuredKeys": [
+                  "action",
+                  "path"
+                ],
+                "error": null
+              },
+              {
+                "kind": "write",
+                "index": 202,
+                "ok": true,
+                "wallMs": 245.36,
+                "httpStatus": 200,
+                "structuredKeys": [
+                  "action",
+                  "path"
+                ],
+                "error": null
+              },
+              {
+                "kind": "write",
+                "index": 203,
+                "ok": true,
+                "wallMs": 254.0,
+                "httpStatus": 200,
+                "structuredKeys": [
+                  "action",
+                  "path"
+                ],
+                "error": null
+              },
+              {
+                "kind": "write",
+                "index": 204,
+                "ok": true,
+                "wallMs": 248.95,
+                "httpStatus": 200,
+                "structuredKeys": [
+                  "action",
+                  "path"
+                ],
+                "error": null
+              }
+            ]
+          }
+        }
+      },
+      "auxiliaryRssAfterCli": {
+        "phase": "round4/after-cli",
+        "samples": [
+          {
+            "phase": "round4/after-cli/sample1",
+            "at": "2026-12-05T22:29:01+08:00",
+            "vmRssKb": 60848,
+            "vmRssMb": 59.42,
+            "vmHwmKb": 71912,
+            "vmHwmMb": 70.23,
+            "vmPeakKb": 116324,
+            "vmPeakMb": 113.6,
+            "rssAnonKb": 47040,
+            "rssFileKb": 13808
+          },
+          {
+            "phase": "round4/after-cli/sample2",
+            "at": "2026-12-05T22:29:02+08:00",
+            "vmRssKb": 60848,
+            "vmRssMb": 59.42,
+            "vmHwmKb": 71912,
+            "vmHwmMb": 70.23,
+            "vmPeakKb": 116324,
+            "vmPeakMb": 113.6,
+            "rssAnonKb": 47040,
+            "rssFileKb": 13808
+          },
+          {
+            "phase": "round4/after-cli/sample3",
+            "at": "2026-12-05T22:29:03+08:00",
+            "vmRssKb": 60848,
+            "vmRssMb": 59.42,
+            "vmHwmKb": 71912,
+            "vmHwmMb": 70.23,
+            "vmPeakKb": 116324,
+            "vmPeakMb": 113.6,
+            "rssAnonKb": 47040,
+            "rssFileKb": 13808
+          }
+        ],
+        "vmRssMedianMb": 59.42,
+        "vmRssMaxMb": 59.42,
+        "vmHwmMaxMb": 70.23,
+        "vmPeakMaxMb": 113.6,
+        "rssAnonMedianKb": 47040
+      },
+      "stop": {
+        "exitCode": 0,
+        "processExited": true,
+        "forced": false,
+        "wallMs": 53,
+        "residualProcesses": 0
+      }
+    },
+    {
+      "round": 5,
+      "port": 33725,
+      "daemonPid": 30713,
+      "startup": {
+        "method": "internal = last structured startup.timing event in .grain/daemon.log (daemon monotonic clock, cumulative phases; §9.1 basis); external = CLI parent clock around `grain daemon start` (AUXILIARY only)",
+        "eventPresent": true,
+        "internalStartupMs": 216.317,
+        "internalPhases": [
+          {
+            "name": "resolve",
+            "ms": 0.017
+          },
+          {
+            "name": "settings",
+            "ms": 0.078
+          },
+          {
+            "name": "lock",
+            "ms": 9.546
+          },
+          {
+            "name": "token",
+            "ms": 9.597
+          },
+          {
+            "name": "engine",
+            "ms": 11.589
+          },
+          {
+            "name": "recovery",
+            "ms": 174.123
+          },
+          {
+            "name": "listen",
+            "ms": 174.735
+          },
+          {
+            "name": "daemon_json",
+            "ms": 191.402
+          },
+          {
+            "name": "ready",
+            "ms": 216.317
+          }
+        ],
+        "internalPhaseNames": [
+          "resolve",
+          "settings",
+          "lock",
+          "token",
+          "engine",
+          "recovery",
+          "listen",
+          "daemon_json",
+          "ready"
+        ],
+        "internalLastPhaseMs": 216.317,
+        "internalPhasesConsistent": true,
+        "internalSource": ".grain/daemon.log",
+        "internalEventLine": 11,
+        "externalStartupMs": 255,
+        "indexReadyWaitMs": 36
+      },
+      "healthAtReady": {
+        "version": "0.1.0",
+        "protocolVersion": "2026-07-28",
+        "ready": true,
+        "indexReady": true,
+        "state": "ready",
+        "host": "root"
+      },
+      "indexStatus": {
+        "initialized": true,
+        "schemaVersion": 1,
+        "rowCount": 50015,
+        "secretCount": 0,
+        "indexReady": true,
+        "state": "ok",
+        "pendingCount": 0,
+        "unindexedCount": 0,
+        "driftCount": 0,
+        "trashCount": 0,
+        "lastRebuildAt": "2026-12-05T13:46:51.941Z",
+        "lastRebuildResult": "ok",
+        "suggestedAction": "none",
+        "segments": 2
+      },
+      "steadyRss": {
+        "phase": "round5/steady",
+        "samples": [
+          {
+            "phase": "round5/steady/sample1",
+            "at": "2026-12-05T22:29:06+08:00",
+            "vmRssKb": 59868,
+            "vmRssMb": 58.46,
+            "vmHwmKb": 70812,
+            "vmHwmMb": 69.15,
+            "vmPeakKb": 114192,
+            "vmPeakMb": 111.52,
+            "rssAnonKb": 49316,
+            "rssFileKb": 10552
+          },
+          {
+            "phase": "round5/steady/sample2",
+            "at": "2026-12-05T22:29:07+08:00",
+            "vmRssKb": 59868,
+            "vmRssMb": 58.46,
+            "vmHwmKb": 70812,
+            "vmHwmMb": 69.15,
+            "vmPeakKb": 114192,
+            "vmPeakMb": 111.52,
+            "rssAnonKb": 49316,
+            "rssFileKb": 10552
+          },
+          {
+            "phase": "round5/steady/sample3",
+            "at": "2026-12-05T22:29:08+08:00",
+            "vmRssKb": 59868,
+            "vmRssMb": 58.46,
+            "vmHwmKb": 70812,
+            "vmHwmMb": 69.15,
+            "vmPeakKb": 114192,
+            "vmPeakMb": 111.52,
+            "rssAnonKb": 49316,
+            "rssFileKb": 10552
+          }
+        ],
+        "vmRssMedianMb": 58.46,
+        "vmRssMaxMb": 58.46,
+        "vmHwmMaxMb": 69.15,
+        "vmPeakMaxMb": 111.52,
+        "rssAnonMedianKb": 49316
+      },
+      "cliHot": {
+        "method": "end-to-end CLI command wall time: process start -> exit (includes process spawn + IPC + search); §9.1 'CLI hot median' basis",
+        "command": "grain --data-dir <tmp> notes search <q> --limit 20 --json",
+        "count": 20,
+        "allExitZero": true,
+        "samples": [
+          {
+            "round": 5,
+            "query": "连接",
+            "exitCode": 0,
+            "wallMs": 5,
+            "totalHits": 27907
+          },
+          {
+            "round": 5,
+            "query": "数据库连接",
+            "exitCode": 0,
+            "wallMs": 10,
+            "totalHits": 10000
+          },
+          {
+            "round": 5,
+            "query": "缓存穿透",
+            "exitCode": 0,
+            "wallMs": 11,
+            "totalHits": 34696
+          },
+          {
+            "round": 5,
+            "query": "链路追踪",
+            "exitCode": 0,
+            "wallMs": 7,
+            "totalHits": 18277
+          },
+          {
+            "round": 5,
+            "query": "throughput",
+            "exitCode": 0,
+            "wallMs": 7,
+            "totalHits": 35188
+          },
+          {
+            "round": 5,
+            "query": "GetNamedSecurityInfo",
+            "exitCode": 0,
+            "wallMs": 5,
+            "totalHits": 7264
+          },
+          {
+            "round": 5,
+            "query": "kb_store",
+            "exitCode": 0,
+            "wallMs": 4,
+            "totalHits": 7210
+          },
+          {
+            "round": 5,
+            "query": "v1.2.3",
+            "exitCode": 0,
+            "wallMs": 6,
+            "totalHits": 7111
+          },
+          {
+            "round": 5,
+            "query": "GORM连接池",
+            "exitCode": 0,
+            "wallMs": 6,
+            "totalHits": 7229
+          },
+          {
+            "round": 5,
+            "query": "HTTP/2",
+            "exitCode": 0,
+            "wallMs": 5,
+            "totalHits": 7109
+          },
+          {
+            "round": 5,
+            "query": "连接",
+            "exitCode": 0,
+            "wallMs": 5,
+            "totalHits": 27907
+          },
+          {
+            "round": 5,
+            "query": "数据库连接",
+            "exitCode": 0,
+            "wallMs": 10,
+            "totalHits": 10000
+          },
+          {
+            "round": 5,
+            "query": "缓存穿透",
+            "exitCode": 0,
+            "wallMs": 12,
+            "totalHits": 34696
+          },
+          {
+            "round": 5,
+            "query": "链路追踪",
+            "exitCode": 0,
+            "wallMs": 6,
+            "totalHits": 18277
+          },
+          {
+            "round": 5,
+            "query": "throughput",
+            "exitCode": 0,
+            "wallMs": 7,
+            "totalHits": 35188
+          },
+          {
+            "round": 5,
+            "query": "GetNamedSecurityInfo",
+            "exitCode": 0,
+            "wallMs": 5,
+            "totalHits": 7264
+          },
+          {
+            "round": 5,
+            "query": "kb_store",
+            "exitCode": 0,
+            "wallMs": 4,
+            "totalHits": 7210
+          },
+          {
+            "round": 5,
+            "query": "v1.2.3",
+            "exitCode": 0,
+            "wallMs": 6,
+            "totalHits": 7111
+          },
+          {
+            "round": 5,
+            "query": "GORM连接池",
+            "exitCode": 0,
+            "wallMs": 6,
+            "totalHits": 7229
+          },
+          {
+            "round": 5,
+            "query": "HTTP/2",
+            "exitCode": 0,
+            "wallMs": 5,
+            "totalHits": 7109
+          }
+        ],
+        "wallMinMs": 4,
+        "wallP50Ms": 6.0,
+        "wallP95Ms": 4,
+        "wallMaxMs": 12
+      },
+      "mcpLatency": {
+        "method": "stateless HTTP /mcp JSON-RPC tools/call round-trip wall (protocol 2026-07-28, Bearer token from .grain/token); auxiliary latency samples, not a §9.1 budget row",
+        "tokenPresent": true,
+        "errors": [],
+        "kinds": {
+          "query": {
+            "count": 5,
+            "okCount": 5,
+            "wallP50Ms": 5.31,
+            "wallMaxMs": 9.0,
+            "samples": [
+              {
+                "kind": "query",
+                "args": {
+                  "query": "连接",
+                  "limit": 20
+                },
+                "index": 100,
+                "ok": true,
+                "wallMs": 3.41,
+                "httpStatus": 200,
+                "structuredKeys": [
+                  "hits",
+                  "indexStale",
+                  "substringScan",
+                  "totalHits"
+                ],
+                "error": null
+              },
+              {
+                "kind": "query",
+                "args": {
+                  "query": "数据库连接",
+                  "limit": 20
+                },
+                "index": 101,
+                "ok": true,
+                "wallMs": 9.0,
+                "httpStatus": 200,
+                "structuredKeys": [
+                  "hits",
+                  "indexStale",
+                  "substringScan",
+                  "totalHits"
+                ],
+                "error": null
+              },
+              {
+                "kind": "query",
+                "args": {
+                  "query": "缓存穿透",
+                  "limit": 20
+                },
+                "index": 102,
+                "ok": true,
+                "wallMs": 8.63,
+                "httpStatus": 200,
+                "structuredKeys": [
+                  "hits",
+                  "indexStale",
+                  "substringScan",
+                  "totalHits"
+                ],
+                "error": null
+              },
+              {
+                "kind": "query",
+                "args": {
+                  "query": "链路追踪",
+                  "limit": 20
+                },
+                "index": 103,
+                "ok": true,
+                "wallMs": 5.31,
+                "httpStatus": 200,
+                "structuredKeys": [
+                  "hits",
+                  "indexStale",
+                  "substringScan",
+                  "totalHits"
+                ],
+                "error": null
+              },
+              {
+                "kind": "query",
+                "args": {
+                  "query": "throughput",
+                  "limit": 20
+                },
+                "index": 104,
+                "ok": true,
+                "wallMs": 3.65,
+                "httpStatus": 200,
+                "structuredKeys": [
+                  "hits",
+                  "indexStale",
+                  "substringScan",
+                  "totalHits"
+                ],
+                "error": null
+              }
+            ]
+          },
+          "write": {
+            "count": 5,
+            "okCount": 5,
+            "wallP50Ms": 251.87,
+            "wallMaxMs": 290.37,
+            "samples": [
+              {
+                "kind": "write",
+                "index": 200,
+                "ok": true,
+                "wallMs": 290.37,
+                "httpStatus": 200,
+                "structuredKeys": [
+                  "action",
+                  "path"
+                ],
+                "error": null
+              },
+              {
+                "kind": "write",
+                "index": 201,
+                "ok": true,
+                "wallMs": 243.44,
+                "httpStatus": 200,
+                "structuredKeys": [
+                  "action",
+                  "path"
+                ],
+                "error": null
+              },
+              {
+                "kind": "write",
+                "index": 202,
+                "ok": true,
+                "wallMs": 244.22,
+                "httpStatus": 200,
+                "structuredKeys": [
+                  "action",
+                  "path"
+                ],
+                "error": null
+              },
+              {
+                "kind": "write",
+                "index": 203,
+                "ok": true,
+                "wallMs": 251.87,
+                "httpStatus": 200,
+                "structuredKeys": [
+                  "action",
+                  "path"
+                ],
+                "error": null
+              },
+              {
+                "kind": "write",
+                "index": 204,
+                "ok": true,
+                "wallMs": 254.64,
+                "httpStatus": 200,
+                "structuredKeys": [
+                  "action",
+                  "path"
+                ],
+                "error": null
+              }
+            ]
+          }
+        }
+      },
+      "auxiliaryRssAfterCli": {
+        "phase": "round5/after-cli",
+        "samples": [
+          {
+            "phase": "round5/after-cli/sample1",
+            "at": "2026-12-05T22:29:12+08:00",
+            "vmRssKb": 61000,
+            "vmRssMb": 59.57,
+            "vmHwmKb": 70812,
+            "vmHwmMb": 69.15,
+            "vmPeakKb": 116260,
+            "vmPeakMb": 113.54,
+            "rssAnonKb": 46984,
+            "rssFileKb": 14016
+          },
+          {
+            "phase": "round5/after-cli/sample2",
+            "at": "2026-12-05T22:29:13+08:00",
+            "vmRssKb": 61000,
+            "vmRssMb": 59.57,
+            "vmHwmKb": 70812,
+            "vmHwmMb": 69.15,
+            "vmPeakKb": 116260,
+            "vmPeakMb": 113.54,
+            "rssAnonKb": 46984,
+            "rssFileKb": 14016
+          },
+          {
+            "phase": "round5/after-cli/sample3",
+            "at": "2026-12-05T22:29:14+08:00",
+            "vmRssKb": 61000,
+            "vmRssMb": 59.57,
+            "vmHwmKb": 70812,
+            "vmHwmMb": 69.15,
+            "vmPeakKb": 116260,
+            "vmPeakMb": 113.54,
+            "rssAnonKb": 46984,
+            "rssFileKb": 14016
+          }
+        ],
+        "vmRssMedianMb": 59.57,
+        "vmRssMaxMb": 59.57,
+        "vmHwmMaxMb": 69.15,
+        "vmPeakMaxMb": 113.54,
+        "rssAnonMedianKb": 46984
+      },
+      "stop": {
+        "exitCode": 0,
+        "processExited": true,
+        "forced": false,
+        "wallMs": 2,
+        "residualProcesses": 0
+      }
+    }
+  ],
+  "medians": {
+    "internalStartupMs": 258.201,
+    "externalStartupMs": 306,
+    "steadyVmRssMb": 63.32,
+    "cliHotP50Ms": 7.0,
+    "cliHotP95Ms": 4,
+    "mcpQueryP50Ms": 5.26,
+    "mcpWriteP50Ms": 254.0,
+    "internalStartupSamples": [
+      1409.025,
+      327.569,
+      258.201,
+      222.895,
+      216.317
+    ],
+    "externalStartupSamples": [
+      1466,
+      370,
+      306,
+      255,
+      255
+    ],
+    "rounds": 5
+  },
+  "budgetComparison": {
+    "startupInternalMs": {
+      "target": "<= 300 ms",
+      "thresholdKind": "expected",
+      "thresholdSource": "docs/architecture.md §9.1 (expected threshold; actual requires design D2 review)",
+      "measured": 258.201,
+      "status": "pass",
+      "note": "daemon-internal startup.timing event (design D3) — the only §9.1 startup basis; the CLI parent-clock observation is auxiliary."
+    },
+    "daemonSteadyRssMb": {
+      "target": "<= 80 MB",
+      "thresholdKind": "expected",
+      "thresholdSource": "docs/architecture.md §9.1",
+      "measured": 63.32,
+      "status": "pass",
+      "note": "VmRSS from /proc/<pid>/status after ready+2s settle (3 samples 1s apart, median), then median across reps."
+    },
+    "cliHotMedianMs": {
+      "target": "<= 50 ms",
+      "thresholdKind": "expected",
+      "thresholdSource": "docs/architecture.md §9.1",
+      "measured": 7.0,
+      "status": "pass",
+      "note": "20 end-to-end CLI search commands per rep (process spawn + IPC + search), median; not a daemon-internal query p50/p95."
+    },
+    "externalStartupAuxiliaryMs": {
+      "target": "none (auxiliary; §9.1 budget is the internal clock)",
+      "thresholdKind": "none",
+      "measured": 306,
+      "status": "auxiliary-not-compared",
+      "note": "CLI parent-clock start wall (includes process creation); recorded separately and never compared with the §9.1 300 ms budget (design D3)."
+    },
+    "mcpQueryP50Ms": {
+      "target": "none in §9.1 (supplementary MCP round-trip latency)",
+      "thresholdKind": "none",
+      "measured": 5.26,
+      "status": "measured-no-budget",
+      "note": "HTTP /mcp kb_search round-trip on the real daemon; auxiliary."
+    },
+    "mcpWriteP50Ms": {
+      "target": "none in §9.1 (supplementary MCP round-trip latency)",
+      "thresholdKind": "none",
+      "measured": 254.0,
+      "status": "measured-no-budget",
+      "note": "HTTP /mcp kb_store round-trip on the real daemon; auxiliary."
+    }
+  },
+  "cleanup": {
+    "daemonsStopped": true,
+    "forcedStops": 0,
+    "residualProcesses": 0,
+    "note": "Each rep calls `grain daemon stop` and verifies the measured pid exits without a forced kill; pgrep checks for residual processes whose command line targets this data dir."
+  },
+  "error": null,
+  "errorCode": 0,
+  "generatedAt": "2026-12-05T14:29:15Z",
+  "limitations": [
+    "Synthetic 50k corpus (uniform ~600 B notes, small vocabulary, no deletes/updates/tombstones, no 8 MiB bodies): absolute latency is optimistic vs. real notes (§9.4 caveat R10).",
+    "Public/real corpus evidence is produced separately (task 5.3); synthetic corpus numbers do not claim to represent user corpora.",
+    "RSS includes mmap'd Tantivy index pages (§9.4); VmHWM/VmPeak cover the rep's process lifetime, the steady budget is the ready+2s VmRSS median.",
+    "CLI hot median includes CLI process spawn + IPC + search; it is not a daemon-internal query p50/p95 and must not be compared with those.",
+    "WSL2 is not native Linux: results carry repId wsl2-ubuntu2204-dev-01 and are informational for the native Linux REP (task 6.2).",
+    "MCP latency samples are bounded auxiliary probes; a write probe mutates the temporary data dir only.",
+    "Host concurrency is recorded in provenance; absolute latency may be noisier on a busy host."
+  ]
+}

@@ -46,6 +46,11 @@ if (-not $OutFile) { $OutFile = Join-Path $RepoRoot "preflight\results\p0-closeo
 $OutFile = [System.IO.Path]::GetFullPath($OutFile)
 $CiDir = Split-Path -Parent $OutFile
 $LogDir = Join-Path $CiDir "logs"
+# Evidence stays next to the matrix JSON: the historical default resolves to
+# `preflight/results/p0-closeout/e2e`, and a change-specific `-OutFile` such as
+# `preflight/results/p0-residual-hardening/ci/windows.json` resolves to that
+# change's `e2e/` directory (no stale cross-change evidence is overwritten).
+$E2eDir = Join-Path (Split-Path -Parent $CiDir) "e2e"
 $BuildTmp = Join-Path $RepoRoot ".buildtmp"
 $startedAll = Get-Date
 $script:stages = @()
@@ -248,20 +253,22 @@ $releaseBuild = Get-Stage "build-release"
 $releaseBuildFailed = $null -ne $releaseBuild -and -not $releaseBuild.skipped -and -not $releaseBuild.ok
 
 # --- 7. bench (2000 docs; local matrix scale) --------------------------------
+$benchRel = [System.IO.Path]::GetRelativePath($RepoRoot, $benchOut).Replace('\', '/')
+$e2eRel = [System.IO.Path]::GetRelativePath($RepoRoot, $E2eDir).Replace('\', '/')
 if ($releaseBuildFailed) {
-    Invoke-Stage -Name "bench" -Command "target/release/grain.exe bench --docs 2000 --out preflight/results/p0-closeout/ci/bench-windows-2000.json --json" -SkipReason "build-release failed" -Body { }
+    Invoke-Stage -Name "bench" -Command "target/release/grain.exe bench --docs 2000 --out $benchRel --json" -SkipReason "build-release failed" -Body { }
 } else {
-    Invoke-Stage -Name "bench" -Command "target/release/grain.exe bench --docs 2000 --out preflight/results/p0-closeout/ci/bench-windows-2000.json --json" -SkipReason $(if ($SkipBench) { "SkipBench" } else { "" }) -Body {
+    Invoke-Stage -Name "bench" -Command "target/release/grain.exe bench --docs 2000 --out $benchRel --json" -SkipReason $(if ($SkipBench) { "SkipBench" } else { "" }) -Body {
         & $grainExe bench --docs 2000 --out $benchOut --json
     }
 }
 
 # --- 8. product daemon MCP e2e (real /mcp on a temporary daemon) -------------
 if ($releaseBuildFailed) {
-    Invoke-Stage -Name "mcp-product-e2e" -Command "pwsh -NoProfile -File preflight/mcp-e2e/run-product-e2e.ps1 -SkipBuild" -SkipReason "build-release failed" -Body { }
+    Invoke-Stage -Name "mcp-product-e2e" -Command "pwsh -NoProfile -File preflight/mcp-e2e/run-product-e2e.ps1 -SkipBuild -OutDir $e2eRel" -SkipReason "build-release failed" -Body { }
 } else {
-    Invoke-Stage -Name "mcp-product-e2e" -Command "pwsh -NoProfile -File preflight/mcp-e2e/run-product-e2e.ps1 -SkipBuild" -SkipReason $(if ($SkipProductMcp) { "SkipProductMcp" } else { "" }) -Body {
-        & $pwshExe -NoProfile -File (Join-Path $RepoRoot "preflight\mcp-e2e\run-product-e2e.ps1") -SkipBuild
+    Invoke-Stage -Name "mcp-product-e2e" -Command "pwsh -NoProfile -File preflight/mcp-e2e/run-product-e2e.ps1 -SkipBuild -OutDir $e2eRel" -SkipReason $(if ($SkipProductMcp) { "SkipProductMcp" } else { "" }) -Body {
+        & $pwshExe -NoProfile -File (Join-Path $RepoRoot "preflight\mcp-e2e\run-product-e2e.ps1") -SkipBuild -OutDir $E2eDir
     }
 }
 
@@ -280,8 +287,8 @@ $rustcVersion = (& rustc --version 2>&1 | Out-String).Trim()
 $cargoVersion = (& $cargoExe --version 2>&1 | Out-String).Trim()
 $hostLine = (& rustc -vV 2>&1 | Select-String '^host:' | Out-String).Trim()
 
-$productHarness = Join-Path $RepoRoot "preflight\results\p0-closeout\e2e\mcp-product-harness.json"
-$productEvidence = Join-Path $RepoRoot "preflight\results\p0-closeout\e2e\mcp-product.json"
+$productHarness = Join-Path $E2eDir "mcp-product-harness.json"
+$productEvidence = Join-Path $E2eDir "mcp-product.json"
 
 $record = [ordered]@{
     v                = 1

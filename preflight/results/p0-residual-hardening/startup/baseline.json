@@ -1,0 +1,431 @@
+{
+  "schema": "grain/residual-startup-baseline/1",
+  "generatedAt": "2026-12-06T00:44:58+08:00",
+  "generator": "preflight/p0-bench/extract-startup-baseline.py",
+  "change": "p0-residual-hardening",
+  "task": "3.1",
+  "corpus": {
+    "kind": "synthetic",
+    "docs": 50000,
+    "generator": "preflight/p0-bench/gen-50k.ps1 + gen-50k.sh (deterministic, seed 20261205)"
+  },
+  "measurementProtocol": "real foreground `grain daemon start --foreground` on a prebuilt 50k data dir; per round: clear daemon.log*, start the daemon, read the last structured `startup.timing` INFO event (daemon monotonic clock, cumulative phases[]), then record the CLI parent clock separately as auxiliary. 5 rounds per platform; median of the internal samples is compared with the §9.1 expected threshold (300 ms).",
+  "expectedThresholdMs": 300.0,
+  "actualThreshold": null,
+  "baselineKind": "pre-optimization",
+  "note": "Baseline BEFORE startup optimization (tasks 3.3/3.4). Cold first-round samples are kept in `internalStartupMs.samples` and can be outliers; the median is the §9.1 comparison basis. This file is generated from the raw daemon measurement JSONs; numbers are never hand-written.",
+  "platforms": [
+    {
+      "rep": "win11-dev-01",
+      "platform": "windows",
+      "os": "Microsoft Windows NT 10.0.26100.0",
+      "osBuild": "26100",
+      "arch": "x86_64",
+      "cpu": "11th Gen Intel(R) Core(TM) i7-11700 @ 2.50GHz",
+      "logicalCpus": 16,
+      "ramMb": 32637,
+      "dataDirFs": "NTFS",
+      "binary": "target\\release\\grain.exe",
+      "binarySha256": "43eebfc7cbc34b8a8e43629aec77355228a77e72533b7c3a8289c3f6261e1322",
+      "samplingProtocol": "budgetBasis=internal; internal event: startup.timing {startupMs, phases[]} in .grain/daemon.log (last occurrence; rotated daemon.log.N tolerated); external auxiliary=True; comparedWithBudget=internalStartupMs only",
+      "internalStartupMs": {
+        "samples": [
+          292.212,
+          430.769,
+          429.892,
+          440.33,
+          493.485
+        ],
+        "median": 430.769,
+        "min": 292.212,
+        "max": 493.485,
+        "stdev": 74.702
+      },
+      "externalStartupMs": {
+        "samples": [
+          583.96,
+          509.51,
+          508.78,
+          511.84,
+          522.69
+        ],
+        "median": 511.84,
+        "note": "AUXILIARY only (CLI parent clock around `daemon start`); never compared with the startup budget"
+      },
+      "phaseCumulativeMedianMs": {
+        "resolve": 0.964,
+        "settings": 5.95,
+        "lock": 26.469,
+        "token": 26.615,
+        "engine": 44.709,
+        "recovery": 372.663,
+        "listen": 398.29,
+        "daemon_json": 414.908,
+        "ready": 430.769
+      },
+      "phaseDurationMedianMs": {
+        "resolve": 0.964,
+        "settings": 5.04,
+        "lock": 20.329,
+        "token": 0.146,
+        "engine": 17.82,
+        "recovery": 328.15,
+        "listen": 25.427,
+        "daemon_json": 16.722,
+        "ready": 16.378
+      },
+      "budgetComparison": {
+        "expectedThresholdMs": 300.0,
+        "measuredMedianInternalMs": 430.769,
+        "status": "fail",
+        "note": "§9.1 50k warm-start budget is compared against the daemon-INTERNAL startup.timing median only"
+      },
+      "perRound": [
+        {
+          "round": 1,
+          "internalStartupMs": 292.212,
+          "externalStartupMs": 583.96,
+          "phaseDurationsMs": {
+            "resolve": 0.907,
+            "settings": 5.043,
+            "lock": 21.068,
+            "token": 0.168,
+            "engine": 17.523,
+            "recovery": 187.487,
+            "listen": 26.306,
+            "daemon_json": 17.557,
+            "ready": 16.153
+          },
+          "phaseCumulativeMs": {
+            "resolve": 0.907,
+            "settings": 5.95,
+            "lock": 27.018,
+            "token": 27.186,
+            "engine": 44.709,
+            "recovery": 232.196,
+            "listen": 258.502,
+            "daemon_json": 276.059,
+            "ready": 292.212
+          }
+        },
+        {
+          "round": 2,
+          "internalStartupMs": 430.769,
+          "externalStartupMs": 509.51,
+          "phaseDurationsMs": {
+            "resolve": 0.951,
+            "settings": 4.887,
+            "lock": 19.946,
+            "token": 0.149,
+            "engine": 18.58,
+            "recovery": 328.15,
+            "listen": 25.627,
+            "daemon_json": 16.618,
+            "ready": 15.861
+          },
+          "phaseCumulativeMs": {
+            "resolve": 0.951,
+            "settings": 5.838,
+            "lock": 25.784,
+            "token": 25.933,
+            "engine": 44.513,
+            "recovery": 372.663,
+            "listen": 398.29,
+            "daemon_json": 414.908,
+            "ready": 430.769
+          }
+        },
+        {
+          "round": 3,
+          "internalStartupMs": 429.892,
+          "externalStartupMs": 508.78,
+          "phaseDurationsMs": {
+            "resolve": 0.964,
+            "settings": 4.981,
+            "lock": 19.921,
+            "token": 0.114,
+            "engine": 17.82,
+            "recovery": 327.557,
+            "listen": 24.533,
+            "daemon_json": 15.843,
+            "ready": 18.159
+          },
+          "phaseCumulativeMs": {
+            "resolve": 0.964,
+            "settings": 5.945,
+            "lock": 25.866,
+            "token": 25.98,
+            "engine": 43.8,
+            "recovery": 371.357,
+            "listen": 395.89,
+            "daemon_json": 411.733,
+            "ready": 429.892
+          }
+        },
+        {
+          "round": 4,
+          "internalStartupMs": 440.33,
+          "externalStartupMs": 511.84,
+          "phaseDurationsMs": {
+            "resolve": 1.624,
+            "settings": 5.609,
+            "lock": 20.608,
+            "token": 0.112,
+            "engine": 17.707,
+            "recovery": 333.917,
+            "listen": 24.371,
+            "daemon_json": 17.452,
+            "ready": 18.93
+          },
+          "phaseCumulativeMs": {
+            "resolve": 1.624,
+            "settings": 7.233,
+            "lock": 27.841,
+            "token": 27.953,
+            "engine": 45.66,
+            "recovery": 379.577,
+            "listen": 403.948,
+            "daemon_json": 421.4,
+            "ready": 440.33
+          }
+        },
+        {
+          "round": 5,
+          "internalStartupMs": 493.485,
+          "externalStartupMs": 522.69,
+          "phaseDurationsMs": {
+            "resolve": 1.1,
+            "settings": 5.04,
+            "lock": 20.329,
+            "token": 0.146,
+            "engine": 18.148,
+            "recovery": 390.195,
+            "listen": 25.427,
+            "daemon_json": 16.722,
+            "ready": 16.378
+          },
+          "phaseCumulativeMs": {
+            "resolve": 1.1,
+            "settings": 6.14,
+            "lock": 26.469,
+            "token": 26.615,
+            "engine": 44.763,
+            "recovery": 434.958,
+            "listen": 460.385,
+            "daemon_json": 477.107,
+            "ready": 493.485
+          }
+        }
+      ],
+      "sourceEvidence": "preflight/results/p0-residual-hardening/rss/windows-daemon-baseline.json",
+      "statusOfRun": "pass",
+      "inputKind": "windows"
+    },
+    {
+      "rep": "wsl2-ubuntu2204-dev-01",
+      "platform": "linux",
+      "os": null,
+      "osBuild": null,
+      "arch": null,
+      "cpu": null,
+      "logicalCpus": null,
+      "ramMb": null,
+      "dataDirFs": null,
+      "binary": "/root/grain/target/release/grain",
+      "binarySha256": "bc5b51e02a8c2c026b391dc57769921ea7edb50db6e120e7fd5a8097093224ae",
+      "samplingProtocol": "budgetBasis=internal; internal event: startup.timing {startupMs, phases[]} in .grain/daemon.log (last occurrence; rotated daemon.log.N tolerated); external auxiliary=True; comparedWithBudget=internalStartupMs only",
+      "internalStartupMs": {
+        "samples": [
+          1409.025,
+          327.569,
+          258.201,
+          222.895,
+          216.317
+        ],
+        "median": 258.201,
+        "min": 216.317,
+        "max": 1409.025,
+        "stdev": 517.426
+      },
+      "externalStartupMs": {
+        "samples": [
+          1466.0,
+          370.0,
+          306.0,
+          255.0,
+          255.0
+        ],
+        "median": 306.0,
+        "note": "AUXILIARY only (CLI parent clock around `daemon start`); never compared with the startup budget"
+      },
+      "phaseCumulativeMedianMs": {
+        "resolve": 0.028,
+        "settings": 0.084,
+        "lock": 10.878,
+        "token": 10.919,
+        "engine": 12.884,
+        "recovery": 201.159,
+        "listen": 201.429,
+        "daemon_json": 233.728,
+        "ready": 258.201
+      },
+      "phaseDurationMedianMs": {
+        "resolve": 0.028,
+        "settings": 0.061,
+        "lock": 10.794,
+        "token": 0.041,
+        "engine": 1.992,
+        "recovery": 185.596,
+        "listen": 0.331,
+        "daemon_json": 25.656,
+        "ready": 24.915
+      },
+      "budgetComparison": {
+        "expectedThresholdMs": 300.0,
+        "measuredMedianInternalMs": 258.201,
+        "status": "pass",
+        "note": "§9.1 50k warm-start budget is compared against the daemon-INTERNAL startup.timing median only"
+      },
+      "perRound": [
+        {
+          "round": 1,
+          "internalStartupMs": 1409.025,
+          "externalStartupMs": 1466.0,
+          "phaseDurationsMs": {
+            "resolve": 0.486,
+            "settings": 0.061,
+            "lock": 16.361,
+            "token": 8.829,
+            "engine": 131.457,
+            "recovery": 1142.834,
+            "listen": 0.283,
+            "daemon_json": 56.486,
+            "ready": 52.228
+          },
+          "phaseCumulativeMs": {
+            "resolve": 0.486,
+            "settings": 0.547,
+            "lock": 16.908,
+            "token": 25.737,
+            "engine": 157.194,
+            "recovery": 1300.028,
+            "listen": 1300.311,
+            "daemon_json": 1356.797,
+            "ready": 1409.025
+          }
+        },
+        {
+          "round": 2,
+          "internalStartupMs": 327.569,
+          "externalStartupMs": 370.0,
+          "phaseDurationsMs": {
+            "resolve": 0.031,
+            "settings": 0.053,
+            "lock": 10.794,
+            "token": 0.041,
+            "engine": 1.965,
+            "recovery": 262.949,
+            "listen": 0.331,
+            "daemon_json": 25.656,
+            "ready": 25.749
+          },
+          "phaseCumulativeMs": {
+            "resolve": 0.031,
+            "settings": 0.084,
+            "lock": 10.878,
+            "token": 10.919,
+            "engine": 12.884,
+            "recovery": 275.833,
+            "listen": 276.164,
+            "daemon_json": 301.82,
+            "ready": 327.569
+          }
+        },
+        {
+          "round": 3,
+          "internalStartupMs": 258.201,
+          "externalStartupMs": 306.0,
+          "phaseDurationsMs": {
+            "resolve": 0.028,
+            "settings": 0.085,
+            "lock": 13.72,
+            "token": 0.028,
+            "engine": 1.702,
+            "recovery": 185.596,
+            "listen": 0.27,
+            "daemon_json": 32.299,
+            "ready": 24.473
+          },
+          "phaseCumulativeMs": {
+            "resolve": 0.028,
+            "settings": 0.113,
+            "lock": 13.833,
+            "token": 13.861,
+            "engine": 15.563,
+            "recovery": 201.159,
+            "listen": 201.429,
+            "daemon_json": 233.728,
+            "ready": 258.201
+          }
+        },
+        {
+          "round": 4,
+          "internalStartupMs": 222.895,
+          "externalStartupMs": 255.0,
+          "phaseDurationsMs": {
+            "resolve": 0.018,
+            "settings": 0.063,
+            "lock": 9.043,
+            "token": 0.031,
+            "engine": 2.193,
+            "recovery": 169.476,
+            "listen": 0.492,
+            "daemon_json": 16.906,
+            "ready": 24.673
+          },
+          "phaseCumulativeMs": {
+            "resolve": 0.018,
+            "settings": 0.081,
+            "lock": 9.124,
+            "token": 9.155,
+            "engine": 11.348,
+            "recovery": 180.824,
+            "listen": 181.316,
+            "daemon_json": 198.222,
+            "ready": 222.895
+          }
+        },
+        {
+          "round": 5,
+          "internalStartupMs": 216.317,
+          "externalStartupMs": 255.0,
+          "phaseDurationsMs": {
+            "resolve": 0.017,
+            "settings": 0.061,
+            "lock": 9.468,
+            "token": 0.051,
+            "engine": 1.992,
+            "recovery": 162.534,
+            "listen": 0.612,
+            "daemon_json": 16.667,
+            "ready": 24.915
+          },
+          "phaseCumulativeMs": {
+            "resolve": 0.017,
+            "settings": 0.078,
+            "lock": 9.546,
+            "token": 9.597,
+            "engine": 11.589,
+            "recovery": 174.123,
+            "listen": 174.735,
+            "daemon_json": 191.402,
+            "ready": 216.317
+          }
+        }
+      ],
+      "sourceEvidence": "preflight/results/p0-residual-hardening/rss/linux-daemon-baseline.json",
+      "statusOfRun": "pass",
+      "inputKind": "linux"
+    }
+  ]
+}

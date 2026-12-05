@@ -1,0 +1,245 @@
+{
+  "schema": "grain-bench-baseline-comparison-v1",
+  "kind": "baseline-comparison",
+  "generator": "preflight/p0-bench/compare-baseline.py",
+  "evidence": {
+    "path": "preflight/results/p0-residual-hardening/rss/windows-daemon.json",
+    "repId": "win11-dev-01",
+    "platform": "windows",
+    "entryKind": "daemon",
+    "generatedAt": "2026-12-05T22:45:09.4329351+08:00",
+    "dataSchema": {
+      "kind": "daemon",
+      "schemaFamily": "grain-daemon-measurement",
+      "docs": 50315,
+      "corpusKind": "synthetic",
+      "seed": null
+    },
+    "measurementProtocol": {
+      "processBoundary": "daemon",
+      "measurementBasis": "internal-startup-timing-event",
+      "method": "last structured startup.timing event in .grain/daemon.log after a clean round launch (daemon monotonic clock; startupMs + cumulative phases[]); daemon.log* is cleared before each round; a missing event aborts the round with an actionable error",
+      "rounds": 5,
+      "rssMethod": "windows-workingset64",
+      "protocolKey": "daemon|internal-startup-timing-event"
+    }
+  },
+  "registry": {
+    "path": "preflight/bench-baselines.json",
+    "entryCount": 9,
+    "matchingEntryIds": [
+      "475e3fa/win-dev-01/windows/daemon-50k",
+      "475e3fa/wsl2-dev-01/linux/cli-hot",
+      "475e3fa/wsl2-dev-01/linux/daemon-50k"
+    ]
+  },
+  "classificationPolicy": [
+    "reusable-history: same REP + platform + data schema + measurement protocol -> historical baseline can be reused; only missing/changed/suspected-regression metrics need a fresh same-machine A/B.",
+    "needs-measurement: no baseline for the metric, or the conditions (data schema / protocol) changed.",
+    "informational-cross-rep: a baseline exists only on another REP/platform -> informational only, never pass/fail or a threshold decision.",
+    "Thresholds are attached for context (expected/actual/threshold-kind); this comparison produces no pass/fail verdicts."
+  ],
+  "metrics": {
+    "cliHotMedianMs": {
+      "value": 34.13,
+      "unit": "ms",
+      "classification": "informational-cross-rep",
+      "informationalBaseline": {
+        "entryId": "475e3fa/wsl2-dev-01/linux/cli-hot",
+        "value": 4.79,
+        "repId": "wsl2-dev-01",
+        "platform": "linux",
+        "commit": "475e3fa"
+      },
+      "delta": 29.34,
+      "threshold": {
+        "kind": "expected",
+        "value": 50.0,
+        "unit": "ms",
+        "rule": "<=",
+        "source": "docs/architecture.md §9.1"
+      },
+      "reason": "a baseline exists only on another REP/platform: informational only, never a pass/fail or threshold decision (design D2/D6).",
+      "budgetComparable": false
+    },
+    "cliHotP95Ms": {
+      "value": 40.15,
+      "unit": "ms",
+      "classification": "informational-cross-rep",
+      "informationalBaseline": {
+        "entryId": "475e3fa/wsl2-dev-01/linux/cli-hot",
+        "value": 10.35,
+        "repId": "wsl2-dev-01",
+        "platform": "linux",
+        "commit": "475e3fa"
+      },
+      "delta": 29.8,
+      "threshold": null,
+      "reason": "a baseline exists only on another REP/platform: informational only, never a pass/fail or threshold decision (design D2/D6).",
+      "budgetComparable": false
+    },
+    "commitP50ProxyMs": {
+      "value": 127.15,
+      "unit": "ms",
+      "classification": "informational-cross-rep",
+      "informationalBaseline": {
+        "entryId": "475e3fa/win-dev-01/windows/daemon-50k",
+        "value": 212.41,
+        "repId": "win-dev-01",
+        "platform": "windows",
+        "commit": "475e3fa"
+      },
+      "delta": -85.26,
+      "threshold": null,
+      "reason": "a baseline exists only on another REP/platform: informational only, never a pass/fail or threshold decision (design D2/D6).",
+      "budgetComparable": false
+    },
+    "commitP95ProxyMs": {
+      "value": 180.3,
+      "unit": "ms",
+      "classification": "informational-cross-rep",
+      "informationalBaseline": {
+        "entryId": "475e3fa/win-dev-01/windows/daemon-50k",
+        "value": 217.22,
+        "repId": "win-dev-01",
+        "platform": "windows",
+        "commit": "475e3fa"
+      },
+      "delta": -36.92,
+      "threshold": {
+        "kind": "none",
+        "unit": "ms",
+        "note": "MCP kb_store round-trip proxy; no §9.1 budget row."
+      },
+      "reason": "a baseline exists only on another REP/platform: informational only, never a pass/fail or threshold decision (design D2/D6).",
+      "budgetComparable": false
+    },
+    "daemonSteadyPrivateMb": {
+      "value": 34.14,
+      "unit": "MB",
+      "classification": "informational-cross-rep",
+      "informationalBaseline": {
+        "entryId": "475e3fa/win-dev-01/windows/daemon-50k",
+        "value": 34.33,
+        "repId": "win-dev-01",
+        "platform": "windows",
+        "commit": "475e3fa"
+      },
+      "delta": -0.19,
+      "threshold": null,
+      "reason": "a baseline exists only on another REP/platform: informational only, never a pass/fail or threshold decision (design D2/D6).",
+      "budgetComparable": false
+    },
+    "daemonSteadyRssMb": {
+      "value": 41.96,
+      "unit": "MB",
+      "classification": "informational-cross-rep",
+      "informationalBaseline": {
+        "entryId": "475e3fa/wsl2-dev-01/linux/daemon-50k",
+        "value": 58.25,
+        "repId": "wsl2-dev-01",
+        "platform": "linux",
+        "commit": "475e3fa"
+      },
+      "delta": -16.29,
+      "threshold": {
+        "kind": "expected",
+        "value": 80.0,
+        "unit": "MB",
+        "rule": "<=",
+        "source": "docs/architecture.md §9.1 (expected threshold; actual requires design D2 review)"
+      },
+      "reason": "a baseline exists only on another REP/platform: informational only, never a pass/fail or threshold decision (design D2/D6).",
+      "budgetComparable": false
+    },
+    "externalStartupAuxMs": {
+      "value": 525.87,
+      "unit": "ms",
+      "classification": "informational-cross-rep",
+      "informationalBaseline": {
+        "entryId": "475e3fa/wsl2-dev-01/linux/daemon-50k",
+        "value": 536.0,
+        "repId": "wsl2-dev-01",
+        "platform": "linux",
+        "commit": "475e3fa"
+      },
+      "delta": -10.13,
+      "threshold": {
+        "kind": "none",
+        "unit": "ms",
+        "note": "Auxiliary CLI parent-clock startup; never compared with §9.1."
+      },
+      "reason": "a baseline exists only on another REP/platform: informational only, never a pass/fail or threshold decision (design D2/D6).",
+      "budgetComparable": false
+    },
+    "internalStartupMs": {
+      "value": 292.11,
+      "unit": "unknown",
+      "classification": "informational-cross-rep",
+      "informationalBaseline": {
+        "entryId": "475e3fa/wsl2-dev-01/linux/daemon-50k",
+        "value": 522.0,
+        "repId": "wsl2-dev-01",
+        "platform": "linux",
+        "commit": "475e3fa"
+      },
+      "delta": -229.89,
+      "threshold": null,
+      "reason": "a baseline exists only on another REP/platform: informational only, never a pass/fail or threshold decision (design D2/D6).",
+      "budgetComparable": false
+    },
+    "peakWorkingSetMb": {
+      "value": 52.62,
+      "unit": "MB",
+      "classification": "informational-cross-rep",
+      "informationalBaseline": {
+        "entryId": "475e3fa/win-dev-01/windows/daemon-50k",
+        "value": 69.62,
+        "repId": "win-dev-01",
+        "platform": "windows",
+        "commit": "475e3fa"
+      },
+      "delta": -17.0,
+      "threshold": null,
+      "reason": "a baseline exists only on another REP/platform: informational only, never a pass/fail or threshold decision (design D2/D6).",
+      "budgetComparable": false
+    },
+    "startupReadyMs": {
+      "value": 525.87,
+      "unit": "ms",
+      "classification": "informational-cross-rep",
+      "informationalBaseline": {
+        "entryId": "475e3fa/win-dev-01/windows/daemon-50k",
+        "value": 1528.6,
+        "repId": "win-dev-01",
+        "platform": "windows",
+        "commit": "475e3fa"
+      },
+      "delta": -1002.73,
+      "threshold": {
+        "kind": "expected",
+        "value": 300.0,
+        "unit": "ms",
+        "rule": "<=",
+        "source": "docs/architecture.md §9.1",
+        "budgetComparable": false,
+        "basis": "external-cli-parent-clock",
+        "note": "Historical external parent-clock startup values; design D3 says external time is auxiliary and must never be compared with the §9.1 budget. Kept as baseline-only context."
+      },
+      "reason": "a baseline exists only on another REP/platform: informational only, never a pass/fail or threshold decision (design D2/D6).",
+      "budgetComparable": false
+    }
+  },
+  "summary": {
+    "metricCount": 10,
+    "reusableHistory": 0,
+    "needsMeasurement": 0,
+    "informationalCrossRep": 10,
+    "passFailVerdicts": 0,
+    "note": "No cross-REP/ cross-platform number is used for pass/fail (design D2/D6)."
+  },
+  "notes": [
+    "Re-measure on condition change: REP changes (OS build, hardware, WSL2/kernel, AV/power policy), data schema changes, or measurement-protocol changes invalidate historical reuse.",
+    "When a same-machine A/B is needed, add its evidence to the registry with --register so the next comparison can reuse it."
+  ]
+}

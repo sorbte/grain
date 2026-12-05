@@ -221,59 +221,77 @@ pub fn converge_intents(engine: &Engine) -> Result<usize> {
 /// Repair pending index / `notes_scan` rows from authoritative records, or build
 /// a fresh generation when the current one is missing/corrupt.
 pub fn repair_index(engine: &Engine) -> Result<usize> {
-    let files = engine.authority().files()?;
     let generation = engine.index().current_generation();
     let health = engine.index().health();
     if generation.is_none() || health.state == IndexHealthState::Corrupt {
+        let files = engine.authority().files()?;
         return build_generation(engine, &files);
     }
 
     let built_with = BuiltWith::from_settings(engine.settings());
     let settings_changed = health.built_with != built_with;
-
-    let scan_rows = engine.index().scan_rows()?;
-    let scan_paths: std::collections::HashSet<String> =
-        scan_rows.iter().map(|(path, _)| path.clone()).collect();
-    let file_paths: std::collections::HashSet<String> =
-        files.iter().map(|record| record.path.clone()).collect();
     let pending: std::collections::HashSet<String> = health.pending.iter().cloned().collect();
 
     let mut repaired = 0usize;
     let mut docs = Vec::new();
-    for record in &files {
-        // P0 only indexes notes; secrets stay out of the search index (§5.6).
-        if record.domain != Domain::Notes {
-            continue;
-        }
-        let needs_doc = !scan_paths.contains(&record.path) || pending.contains(&record.path);
-        if !needs_doc {
-            continue;
-        }
-        let bytes = engine.objects().get(&record.sha256)?;
-        docs.push(search::index_doc_for(
-            &record.path,
-            &bytes,
-            engine.settings(),
-        )?);
-        repaired += 1;
+    let mut stale_docs = Vec::new();
+
+    // Fast path (design D3 startup candidate): with no pending rows the index is
+    // consistent iff the note paths in the authority and the scan sidecar match
+    // exactly. Reading only the paths avoids materializing the sidecar's
+    // `norm_text` (tens of MiB for 50k notes) and the full `FileRecord` rows on
+    // every warm start, which the completeness check never uses.
+    let mut index_consistent = false;
+    if pending.is_empty() {
+        let note_paths = engine.authority().note_paths()?;
+        let scan_paths = engine.index().scan_paths()?;
+        // Both queries are `ORDER BY path` with SQLite's default BINARY
+        // collation, so an exact vector comparison is a set comparison here.
+        index_consistent = note_paths.len() == scan_paths.len() && note_paths == scan_paths;
     }
 
-    let mut stale_docs = Vec::new();
-    for (path, _) in &scan_rows {
-        if !file_paths.contains(path) {
-            stale_docs.push(path.clone());
+    if !index_consistent {
+        let files = engine.authority().files()?;
+        let scan_rows = engine.index().scan_rows()?;
+        let scan_paths: std::collections::HashSet<String> =
+            scan_rows.iter().map(|(path, _)| path.clone()).collect();
+        let file_paths: std::collections::HashSet<String> =
+            files.iter().map(|record| record.path.clone()).collect();
+
+        for record in &files {
+            // P0 only indexes notes; secrets stay out of the search index (§5.6).
+            if record.domain != Domain::Notes {
+                continue;
+            }
+            let needs_doc = !scan_paths.contains(&record.path) || pending.contains(&record.path);
+            if !needs_doc {
+                continue;
+            }
+            let bytes = engine.objects().get(&record.sha256)?;
+            docs.push(search::index_doc_for(
+                &record.path,
+                &bytes,
+                engine.settings(),
+            )?);
             repaired += 1;
         }
-    }
 
-    if !docs.is_empty() || !stale_docs.is_empty() {
-        for doc in &docs {
-            engine.index().upsert_document(doc)?;
+        for (path, _) in &scan_rows {
+            if !file_paths.contains(path) {
+                stale_docs.push(path.clone());
+                repaired += 1;
+            }
         }
-        for path in &stale_docs {
-            engine.index().delete_document(path)?;
+
+        if !docs.is_empty() || !stale_docs.is_empty() {
+            for doc in &docs {
+                engine.index().upsert_document(doc)?;
+            }
+            for path in &stale_docs {
+                engine.index().delete_document(path)?;
+            }
+            engine.index().commit_and_reload()?;
         }
-        engine.index().commit_and_reload()?;
     }
 
     let mut health = engine.index().health();
@@ -299,7 +317,12 @@ pub fn repair_index(engine: &Engine) -> Result<usize> {
 
 /// Sample authoritative/object hashes and degrade health on mismatch.
 pub fn sample_objects(engine: &Engine) -> Result<usize> {
-    let files = engine.authority().files()?;
+    // Only the sampled rows are loaded (design D3): the old implementation read
+    // every `FileRecord` row just to pick OBJECT_SAMPLE_MAX/2 of them, which is
+    // measurable warm-start work for a 50k corpus.
+    let file_count = engine.authority().file_count()?;
+    let file_offsets = sample_indices(file_count, OBJECT_SAMPLE_MAX / 2);
+    let file_samples = engine.authority().file_samples(&file_offsets)?;
     let mut trash_rows = Vec::new();
     if let Ok(count) = engine.authority().trash_count() {
         let mut offset = 0usize;
@@ -315,13 +338,13 @@ pub fn sample_objects(engine: &Engine) -> Result<usize> {
 
     let mut checked = 0usize;
     let mut mismatches = 0usize;
-    for index in sample_indices(files.len(), OBJECT_SAMPLE_MAX / 2) {
-        let record = &files[index];
-        match engine.objects().get(&record.sha256) {
+    for sample in file_samples.iter().flatten() {
+        let (path, sha256) = sample;
+        match engine.objects().get(sha256) {
             Ok(_) => checked += 1,
             Err(_) => {
                 mismatches += 1;
-                engine.mark_degraded(format!("object_integrity:{}", record.path));
+                engine.mark_degraded(format!("object_integrity:{path}"));
             }
         }
     }

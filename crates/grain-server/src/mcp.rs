@@ -225,18 +225,21 @@ impl GrainMcp {
                 "title", "project", "keywords", "type", "tags", "body", "created",
             ],
         )?;
-        let title = required_string(&arguments, "title")?;
+        let mut arguments = arguments;
+        let title = take_required_string(&mut arguments, "title")?;
         validate_title(&title)?;
-        let project = required_string(&arguments, "project")?;
+        let project = take_required_string(&mut arguments, "project")?;
         validate_project(&project)?;
-        let keywords = required_string_array(&arguments, "keywords")?;
+        let keywords = take_required_string_array(&mut arguments, "keywords")?;
         validate_list("keywords", &keywords)?;
-        let tags = optional_string_array(&arguments, "tags")?;
+        let tags = take_optional_string_array(&mut arguments, "tags")?.unwrap_or_default();
         validate_list("tags", &tags)?;
-        let note_type = optional_string(&arguments, "type")?;
-        let body = optional_string(&arguments, "body")?.unwrap_or_default();
+        let note_type = take_optional_string(&mut arguments, "type")?;
+        // `body` is the large field: take it out of the request object instead
+        // of cloning the (validated, but possibly 8 MiB) JSON string.
+        let body = take_optional_string(&mut arguments, "body")?.unwrap_or_default();
         validate_body(&body)?;
-        let created = optional_string(&arguments, "created")?;
+        let created = take_optional_string(&mut arguments, "created")?;
         let input = StoreInput {
             title,
             project,
@@ -259,21 +262,23 @@ impl GrainMcp {
             &arguments,
             &["path", "title", "type", "tags", "keywords", "body"],
         )?;
-        let path = required_path(&arguments)?;
-        let title = optional_string(&arguments, "title")?;
+        let mut arguments = arguments;
+        let path = take_required_path(&mut arguments)?;
+        let title = take_optional_string(&mut arguments, "title")?;
         if let Some(title) = &title {
             validate_title(title)?;
         }
-        let note_type = optional_string(&arguments, "type")?;
-        let tags = optional_string_array_optional(&arguments, "tags")?;
+        let note_type = take_optional_string(&mut arguments, "type")?;
+        let tags = take_optional_string_array(&mut arguments, "tags")?;
         if let Some(tags) = &tags {
             validate_list("tags", tags)?;
         }
-        let keywords = optional_string_array_optional(&arguments, "keywords")?;
+        let keywords = take_optional_string_array(&mut arguments, "keywords")?;
         if let Some(keywords) = &keywords {
             validate_list("keywords", keywords)?;
         }
-        let body = optional_string(&arguments, "body")?;
+        // Move the large body field instead of cloning it (design D4).
+        let body = take_optional_string(&mut arguments, "body")?;
         if let Some(body) = &body {
             validate_body(body)?;
         }
@@ -639,26 +644,80 @@ fn required_string(arguments: &JsonObject, field: &str) -> Result<String, GrainE
     }
 }
 
+/// Take (move) a required string out of an owned argument object.
+///
+/// Same presence/type validation as [`required_string`], but the JSON string is
+/// moved instead of cloned: used for the large `body` field on the write path so
+/// an 8 MiB body is not duplicated before it reaches the writer (design D4).
+fn take_required_string(arguments: &mut JsonObject, field: &str) -> Result<String, GrainError> {
+    match arguments.remove(field) {
+        Some(Value::String(value)) => Ok(value),
+        Some(Value::Null) | None => Err(invalid_field(field, format!("缺少必填字段 {field}"))),
+        Some(_) => Err(invalid_field(field, format!("{field} 必须是字符串"))),
+    }
+}
+
+/// Take (move) an optional string out of an owned argument object.
+fn take_optional_string(
+    arguments: &mut JsonObject,
+    field: &str,
+) -> Result<Option<String>, GrainError> {
+    match arguments.remove(field) {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::String(value)) => Ok(Some(value)),
+        Some(_) => Err(invalid_field(field, format!("{field} 必须是字符串"))),
+    }
+}
+
+/// Take (move) a required string array out of an owned argument object.
+fn take_required_string_array(
+    arguments: &mut JsonObject,
+    field: &str,
+) -> Result<Vec<String>, GrainError> {
+    match arguments.remove(field) {
+        None | Some(Value::Null) => Err(invalid_field(field, format!("缺少必填字段 {field}"))),
+        Some(Value::Array(items)) => items
+            .into_iter()
+            .map(|item| match item {
+                Value::String(value) => Ok(value),
+                _ => Err(invalid_field(field, format!("{field} 的元素必须是字符串"))),
+            })
+            .collect(),
+        Some(_) => Err(invalid_field(field, format!("{field} 必须是字符串数组"))),
+    }
+}
+
+/// Take (move) an optional string array out of an owned argument object.
+fn take_optional_string_array(
+    arguments: &mut JsonObject,
+    field: &str,
+) -> Result<Option<Vec<String>>, GrainError> {
+    match arguments.remove(field) {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::Array(items)) => items
+            .into_iter()
+            .map(|item| match item {
+                Value::String(value) => Ok(value),
+                _ => Err(invalid_field(field, format!("{field} 的元素必须是字符串"))),
+            })
+            .collect::<Result<Vec<_>, _>>()
+            .map(Some),
+        Some(_) => Err(invalid_field(field, format!("{field} 必须是字符串数组"))),
+    }
+}
+
+/// Take a required note path and validate it (same contract as [`required_path`]).
+fn take_required_path(arguments: &mut JsonObject) -> Result<String, GrainError> {
+    let path = take_required_string(arguments, "path")?;
+    validate_path(&path)?;
+    Ok(path)
+}
+
 fn optional_string(arguments: &JsonObject, field: &str) -> Result<Option<String>, GrainError> {
     match arguments.get(field) {
         None | Some(Value::Null) => Ok(None),
         Some(Value::String(value)) => Ok(Some(value.clone())),
         Some(_) => Err(invalid_field(field, format!("{field} 必须是字符串"))),
-    }
-}
-
-fn required_string_array(arguments: &JsonObject, field: &str) -> Result<Vec<String>, GrainError> {
-    match arguments.get(field) {
-        None | Some(Value::Null) => Err(invalid_field(field, format!("缺少必填字段 {field}"))),
-        Some(Value::Array(items)) => items
-            .iter()
-            .map(|item| {
-                item.as_str()
-                    .map(str::to_owned)
-                    .ok_or_else(|| invalid_field(field, format!("{field} 的元素必须是字符串")))
-            })
-            .collect(),
-        Some(_) => Err(invalid_field(field, format!("{field} 必须是字符串数组"))),
     }
 }
 
@@ -995,5 +1054,135 @@ mod tests {
         assert_eq!(result.is_error, Some(false));
         assert!(result.structured_content.is_some());
         assert_eq!(result.content.len(), 1);
+    }
+
+    /// Task 7.3 / design D8: a REAL `kb_search` retrieval through the MCP handler
+    /// whose fallback scan exhausts the documented time budget must report the
+    /// honest `structuredContent.substringScan="truncated"` (not a re-derived
+    /// value and not a plain zero hit).
+    ///
+    /// The fixture uses the production search path end-to-end: the MCP `dispatch`
+    /// handler → `Engine::search_notes_detailed` → Tantivy main path (0 hits) →
+    /// `notes_scan` substring fallback with `search.substringFallback=always` and
+    /// the minimum allowed `search.substringAlwaysBudgetMs=10`. 24 x 1 MiB scan
+    /// rows (plus one matching row sorted last) make the scan take far longer
+    /// than 10 ms deterministically, while the matching row has no authoritative
+    /// file, so the outcome is a zero hit with a truncated scan.
+    #[tokio::test]
+    async fn kb_search_reports_real_fallback_truncation() {
+        use std::time::Duration;
+
+        use grain_core::config::Settings;
+        use grain_core::engine::Engine;
+        use grain_core::index::{BuiltWith, IndexDoc, IndexHealth};
+        use grain_core::layout::DataDir;
+        use grain_core::types::IndexHealthState;
+
+        use crate::daemon::DaemonState;
+        use crate::logging::Logger;
+        use crate::token::TokenManager;
+        use crate::writer::WriterHandle;
+
+        fn scan_doc(path: &str, scan_text: String) -> IndexDoc {
+            IndexDoc {
+                path: path.to_string(),
+                project: "grain".to_string(),
+                tags: Vec::new(),
+                title_display: String::new(),
+                keywords_display: String::new(),
+                created: "2026-01-01".to_string(),
+                updated: "2026-01-02".to_string(),
+                note_type: None,
+                title_tokens: String::new(),
+                keywords_tokens: String::new(),
+                body_tokens: String::new(),
+                scan_text,
+            }
+        }
+
+        let dir = tempfile::tempdir().expect("temp data dir");
+        let data = DataDir::resolve_with(Some(dir.path()), None, None).expect("data dir");
+        data.ensure_runtime().expect("runtime dirs");
+        let mut settings = Settings::new();
+        settings
+            .set("search.substringFallback", json!("always"))
+            .expect("valid fallback mode");
+        settings
+            .set("search.substringAlwaysBudgetMs", json!(10))
+            .expect("valid minimum budget");
+        let engine = Arc::new(
+            Engine::open_with_settings(data.clone(), settings.clone()).expect("open engine"),
+        );
+
+        // 24 MiB of non-matching scan text + one matching row under the highest
+        // path, so the SQLite `instr` scan runs over the whole table before the
+        // single matching row is returned (debug builds measured ~35 ms).
+        let big = "a".repeat(1024 * 1024);
+        let mut docs: Vec<IndexDoc> = (0..24)
+            .map(|index| scan_doc(&format!("notes/grain/a{index:02}.md"), big.clone()))
+            .collect();
+        docs.push(scan_doc("notes/grain/zz-needle.md", format!("{big}needle")));
+        let built_with = BuiltWith::from_settings(&settings);
+        let info = engine
+            .index()
+            .build_generation(1, docs, built_with, &settings)
+            .expect("build generation");
+        let mut health = IndexHealth::empty(built_with);
+        health.state = IndexHealthState::Ok;
+        health.doc_count = info.doc_count;
+        health.segments = info.segments;
+        engine
+            .index()
+            .activate_generation(&info, &health)
+            .expect("activate generation");
+        engine.set_index_ready(true);
+        engine.mark_ready();
+
+        let logger =
+            Arc::new(Logger::open(&data.daemon_log_path(), 1024 * 1024, 2).expect("open logger"));
+        let writer = WriterHandle::spawn(engine.clone(), Some(logger.clone())).expect("writer");
+        let tokens = Arc::new(TokenManager::load_or_create(&data).expect("token"));
+        let state = DaemonState::for_test(
+            engine.clone(),
+            writer.client(),
+            tokens,
+            logger,
+            data.clone(),
+        );
+        let server = GrainMcp::new(state);
+        let arguments = json!({ "query": "needle" })
+            .as_object()
+            .expect("arguments object")
+            .clone();
+        let result = server
+            .dispatch("kb_search", arguments)
+            .await
+            .expect("kb_search dispatch");
+        assert_eq!(
+            result.is_error,
+            Some(true),
+            "a truncated zero hit must be isError"
+        );
+        let structured = result.structured_content.expect("structured content");
+        assert_eq!(
+            structured["substringScan"],
+            json!("truncated"),
+            "real fallback budget exhaustion must be reported honestly: {structured}"
+        );
+        assert_eq!(structured["indexStale"], json!(false));
+        assert_eq!(structured["totalHits"], json!(0));
+        assert_eq!(structured["hits"], json!([]));
+        let text = result.content[0]
+            .as_text()
+            .expect("text content")
+            .text
+            .clone();
+        assert!(
+            !text.contains("知识库没有"),
+            "truncated scan must not claim the knowledge base is empty: {text}"
+        );
+
+        // Shut the writer thread down deterministically.
+        let _ = writer.shutdown(Duration::from_secs(2));
     }
 }

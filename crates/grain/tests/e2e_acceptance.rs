@@ -3331,3 +3331,108 @@ fn doctor_fix_acl_bootstrap_replaces_explicit_everyone_ace_without_daemon() {
         },
     );
 }
+
+// ---------------------------------------------------------------------------
+// p0-residual-hardening 7.1: `daemon start/ensure` fail fast on child exit
+// ---------------------------------------------------------------------------
+
+/// Design D8: when the detached daemon child dies during startup (port in use,
+/// lock, permissions, ...), `daemon start` must surface an actionable `E_IO`
+/// immediately instead of polling for the full `daemon.startTimeoutSeconds`.
+///
+/// The configured port is occupied by a `TcpListener`, so the daemon child is
+/// guaranteed to fail its HTTP bind right after opening the engine; the test
+/// keeps `daemon.startTimeoutSeconds=120` so only early child-exit detection can
+/// explain a sub-15 s return. Exit code and message remain the documented
+/// `E_IO`/`daemon_start_failed` contract, and no daemon process may be left.
+#[test]
+fn daemon_start_fails_fast_when_child_exits_before_ready() {
+    case(
+        "daemon_start_fails_fast_when_child_exits_before_ready",
+        || {
+            let dir = tempfile::tempdir().expect("temp data dir");
+            let root = dir.path().to_path_buf();
+            let data = DataDir::resolve_with(Some(&root), None, None).expect("resolve data dir");
+            data.ensure_runtime().expect("ensure runtime dirs");
+
+            // Occupy the configured port for the whole command: the daemon child
+            // cannot bind and therefore exits during startup.
+            let listener = TcpListener::bind(("127.0.0.1", 0)).expect("bind occupied port");
+            let port = listener.local_addr().expect("local addr").port();
+            let mut settings = Settings::new();
+            settings
+                .set("daemon.port", json!(port))
+                .expect("valid port");
+            settings
+                .set("daemon.startTimeoutSeconds", json!(120))
+                .expect("valid start timeout");
+            settings
+                .save(&data.settings_path())
+                .expect("write settings.json");
+
+            let started = Instant::now();
+            let output = grain_output(&root, &["daemon", "start"]);
+            let elapsed = started.elapsed();
+            let stderr = stderr_text(&output);
+
+            // Fail fast: a full (or even half) timeout budget must never be waited.
+            assert!(
+                elapsed < Duration::from_secs(15),
+                "子进程已退出时 daemon start 必须立即失败（实际 {elapsed:?}）：stderr={stderr}"
+            );
+            // Exit code contract unchanged: E_IO maps to exit 3, stdout stays empty.
+            assert_eq!(
+                output.status.code(),
+                Some(3),
+                "启动失败应为 E_IO/3：stdout={} stderr={}",
+                stdout_text(&output),
+                stderr
+            );
+            assert!(
+                output.stdout.is_empty(),
+                "启动失败 stdout 必须为空：{}",
+                stdout_text(&output)
+            );
+            // Actionable diagnostics: child exited + log path + the real bind error.
+            for expected in [
+                "E_IO",
+                "在就绪前退出",
+                "grain daemon logs",
+                "127.0.0.1",
+                "监听",
+            ] {
+                assert!(
+                    stderr.contains(expected),
+                    "启动失败 stderr 应包含 {expected:?}：{stderr}"
+                );
+            }
+            assert!(!stderr.contains("panicked"), "启动失败不得 panic：{stderr}");
+            // Startup diagnostics are retained in daemon.log / daemon.stdio.log.
+
+            let stdio_log = std::fs::read_to_string(data.grain_dir().join("daemon.stdio.log"))
+                .unwrap_or_default();
+            assert!(
+                stdio_log.contains("E_IO") && stdio_log.contains(&port.to_string()),
+                "daemon.stdio.log 应保留具体绑定失败原因：{stdio_log}"
+            );
+
+            // No daemon process/record may be left behind by the failed start.
+            assert!(
+                !ipc_client::is_running(&data),
+                "启动失败后不得留下运行中的 daemon"
+            );
+            let record = ipc_client::read_daemon_record(&data).expect("read daemon.json");
+            assert!(
+                record
+                    .as_ref()
+                    .map(|record| record.pid.is_none())
+                    .unwrap_or(true),
+                "daemon.json 不得声称存在存活 daemon：{record:?}"
+            );
+            drop(listener);
+            // Safety net for a stray process if the child somehow started.
+            let _ = grain_output(&root, &["daemon", "stop"]);
+            format!("elapsed={elapsed:?}、exit=3、无残留 daemon")
+        },
+    );
+}

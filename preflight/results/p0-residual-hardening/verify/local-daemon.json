@@ -1,0 +1,126 @@
+{
+  "spec": "openspec/changes/p0-residual-hardening/specs/local-daemon/spec.md（capability local-daemon；1 ADDED Requirement「Startup budget measurement」+ 2 Scenarios；对照 main spec「Startup and shutdown readiness」、proposal/design D2/D3、docs/architecture.md §9.1/§9.1.1/§9.3）",
+  "change": "p0-residual-hardening",
+  "iteration": 3,
+  "previousRound": {
+    "iteration": 2,
+    "verdict": "PASS_WITH_WARNINGS",
+    "criticalCount": 0,
+    "warningCount": 3,
+    "verifiedAt": "2026-12-06T00:45:30+08:00",
+    "closed": [
+      {
+        "id": "W2",
+        "status": "closed-in-round-3",
+        "summary": "`startup/baseline.json` 已重生成（generatedAt 2026-12-06T00:44:58），`baselineKind=\"pre-optimization\"` 已落盘、两平台 `samplingProtocol` 非空；`bench/summary.json`（00:48:58）groups.startup 的两条指标均为 `threshold.kind=\"baseline\"`、`budgetComparable=false`、`status=\"measured-no-budget\"`，`bench/summary.md:40-41` 显示「📄 已测（无预算行）」— 不再有由 pre-optimization 基线驱动的 ❌。"
+      },
+      {
+        "id": "W3",
+        "status": "closed-in-round-3",
+        "summary": "legacy `startupReadyMs` 别名已无条件归一：`bench/summary.json` rss 证据（windows-daemon-baseline.json、windows-daemon.json）的 `startupReadyMs` 均为 `kind=\"none\" / budgetComparable=false / status=\"measured-no-budget\"`，不再出现 external 对 300 ms 的 false fail。"
+      },
+      {
+        "id": "W4",
+        "status": "closed-in-round-3",
+        "summary": "`bench/section91-before-after.md` 已更新（mtime 00:45:05）：`:82` 的 external 辅助中位改为冻结树口径 Windows 508.64 / Linux 458（明确仅辅助、不得与 300 ms 比较），且同段离群样本改为冻结树轮次（Windows round 1 1447.78、Linux round 2/3 701.50/535.33），内部 after 292.40/163.422 与最终证据一致。"
+      }
+    ]
+  },
+  "verdict": "PASS",
+  "critical": [],
+  "warnings": [],
+  "requirements": [
+    {
+      "name": "Startup budget measurement（ADDED requirement，delta spec:5-6）",
+      "status": "verified-on-frozen-tree",
+      "evidence": "口径：daemon 进程内 `Instant` 从 `run()` 初始化起点到 `/health.ready`，ready 前输出单条结构化 `startup.timing`（`startupMs`+9 段单调累计 `phases[]`，不含路径/token/正文），degraded 启动不输出；Windows/Linux 共用同一非 cfg 代码路径（`crates/grain-server/src/daemon.rs:62-181、423-429、557、599、637、639-649、1050-1158`）。§9.1 仍为 expected 300 ms：`startup/baseline.json` actualThreshold=null、`docs/architecture.md:1398/1435` 明确 expected 未改标 actual。冻结树最终判据不变：Windows `rss/windows-daemon.json` internal 5 轮样本 [1447.777, 292.401, 286.136, 362.762, 280.901] 中位 **292.40 ms**（binary sha256 993f30ff…），Linux `rss/linux-daemon.json` internal 5 轮样本 [163.422, 701.501, 535.332, 123.412, 126.473] 中位 **163.422 ms**（binary sha256 c4f7cfe3…），均 ≤300 ms。"
+    },
+    {
+      "name": "Scenario 1: Internal startup measurement（delta spec:8-10）",
+      "status": "verified",
+      "evidence": "两平台冻结树证据完整报告 internal 时长、platform/REP、binary identity、sampling method，且 §9.1 比较只用 internal：`rss/windows-daemon.json`（generatedAt 2026-12-06T00:30:16；prov.platform=windows/repId=win11-dev-01/binarySha256=993f30ff…（=当前 `target/release/grain.exe`，构建 00:03:39）/binaryTimestamp 00:03:39/samplingProtocol 完整；startupMeasurement={budgetBasis:internal, internalMedianMs:292.40, externalMedianMs:508.64, externalAuxiliary:true, comparedWithBudget:\"internalStartupMs only\"}；budgetComparison.startupReadyMs={≤300, measured 292.40, status pass, baseline daemon-internal}；externalStartupAuxiliaryMs={508.64, auxiliary-not-compared}；9 phase 逐轮单调 last=ready==internalStartupMs；cleanup.daemonsStopped=true、residualDaemons=[]）；`rss/linux-daemon.json`（generatedAt 2026-12-05T16:34:17Z；prov.platform=linux/repId=wsl2-ubuntu2204-dev-01/binarySha256=c4f7cfe3…/binaryTimestamp 2026-12-06 00:01:30（晚于最后源码改动 23:49:44）/wsl2=true/native=false/dataDirFs=ext4；budgetComparison.startupInternalMs={≤300 expected, 163.422 pass, internal only}；externalStartupAuxiliaryMs={458, auxiliary-not-compared}；phases 单调；cleanup forcedStops=0、residualProcesses=0）。汇总：`bench/summary.md:93/104` internal 163.422/292.4 均 ✅、external 无预算行；`section91-before-after.md:13/27` internal after=292.40/163.422。"
+    },
+    {
+      "name": "Scenario 2: CLI-observed time is auxiliary（delta spec:12-14）",
+      "status": "verified",
+      "evidence": "harness 仍只解析内部事件、外部 CLI 计时单列禁比（`measure-daemon-windows.ps1:11-21,180-262,1118-1131,1185-1203`；`measure-daemon-linux.sh:261-337,584-602,1035-1063,1135-1141,1193-1199`）。冻结树证据 external 508.64/458 ms 只出现在 `externalStartupAuxiliaryMs`/`medians.externalStartupMs`，状态 `auxiliary-not-compared`/`measured-no-budget`；round-3 复核 `bench/summary.json` rss 条目 legacy `startupReadyMs` 已为 `kind=none / budgetComparable=false / status=measured-no-budget`（W3 关闭），`summary.md:41/88/100` 中所有 external 均为「📄 已测（无预算行）」；`docs/architecture.md:1398/1435/1458`、`section91-before-after.md:82`、`p0-acceptance-report.md:132/213` 均写明 internal 唯一判定、external 仅辅助、Windows 历史外部数字仅历史参考。"
+    },
+    {
+      "name": "Main spec baseline「Startup and shutdown readiness」兼容性（不矛盾）",
+      "status": "verified-no-contradiction",
+      "evidence": "main spec `openspec/specs/local-daemon/spec.md:30-38` 保留文本未改（delta 无 MODIFIED/REMOVED）；ADDED delta 仅新增“50k warm-start 预算按 daemon 内部计时、expected 300 ms 直至校准 actual、CLI 外部时间仅辅助”的测量口径/门槛政策，未修改 ready/indexReady 分离、startTimeoutSeconds 等待与可操作超时、恢复顺序等既有语义。`openspec validate p0-residual-hardening --strict` 在 round 2 以当前树通过（本轮无源码/规格改动）。"
+    },
+    {
+      "name": "实现：daemon 内部 startup.timing 事件正确性（ready 前、单条、平台一致、无敏感字段）",
+      "status": "verified",
+      "evidence": "产品源码自 round 1 未变（`daemon.rs` mtime 21:48:41 等，本轮复核一致；round 3 无代码改动），round-1 代码审阅与单测证据仍成立（`:62-181` 结构、`:639-649` emit 在 mark_ready 前、`:1050-1158` 覆盖 9 phase 顺序/单调/startupMs==ready/恰好一条 INFO/无 dataDir-token-正文/降级不输出）；round-2 在冻结树二进制上实测两平台 5/5 轮事件均被 harness 正确解析（`internalStartupMs`==last phase ms、phases 单调），round-3 复核最终证据未变。"
+    },
+    {
+      "name": "实现：CLI 7.1 fail-fast（change 内相关项，scope context）",
+      "status": "verified",
+      "evidence": "产品源码自 round 1 未变（`crates/grain-core/src/ipc_client.rs:425-505` abortable wait；`crates/grain-cli/src/commands/daemon.rs:133-177`；e2e `crates/grain/tests/e2e_acceptance.rs:3336-3437`），round-2 重跑 `cargo test -p grain-cli` 38 passed/0 failed + 16 passed/4 ignored；当前树 CI e2e 19/19 含 `daemon_start_fails_fast_when_child_exits_before_ready` pass（798.88 ms、exit=3、无残留）。"
+    },
+    {
+      "name": "恢复快速路径正确性（任务 3.3 startup 优化不改变恢复行为；verify 正确性门禁）",
+      "status": "verified",
+      "evidence": "恢复快速路径相关源码自 round 1 未变（`recovery/mod.rs` 22:41、`authority/mod.rs` 23:49、`index/mod.rs` 22:33，均早于冻结树构建；本轮复核 mtime 一致）；语义审阅同 round 1（pending 非空或 path 列表不一致时完整保留原修复逻辑；sample_objects 按同 ORDER BY path 的抽样 offset 读取；note_paths 仅 notes domain）。round-2 重跑 `cargo test -p grain-core recovery::` 33 / `authority::` 11 / `index::` 10 全 0 failed；当前树 CI Windows/Linux test+e2e（19/19）全绿。"
+    },
+    {
+      "name": "变更级 Task Completion（tasks.md 30 项）",
+      "status": "in progress (aggregate; not part of this per-spec acceptance)",
+      "evidence": "`preflight/results/p0-residual-hardening/verify/` 三份 JSON 均已产出并更新（local-daemon 本轮 iteration 3；note-store/search-index 由各自 verifier 于 00:45–00:47 更新；`bench/summary.json:groups.verify` 3/3 parsed、status 均 PASS_WITH_WARNINGS）。tasks 8.3（三 spec verify）即将闭合、8.4（validate/archive/commit）由 lead 执行，属 design D9 工作流顺序，非本 spec CRITICAL。"
+    }
+  ],
+  "tests_run": [
+    {
+      "command": "python 只读 JSON/文档一致性检查（round 3 final confirmation）",
+      "platform": "windows-x64 (Python 3.14.7)",
+      "result": "pass：`rss/windows-daemon.json` sha 993f30ff…、internal 样本 1447.777/292.401/286.136/362.762/280.901、median 292.401；`rss/linux-daemon.json` sha c4f7cfe3…、internal 163.422/701.501/535.332/123.412/126.473、median 163.422；`startup/baseline.json` generatedAt 00:44:58、baselineKind=pre-optimization、samplingProtocol 两平台非空、actualThreshold=null；`bench/summary.json` generatedAt 00:48:58、totals 7/7 complete、28 evidenceFiles / 25 parsed / 122 metrics；groups.startup 指标 threshold.kind=baseline / status=measured-no-budget；rss 条目 startupReadyMs kind=none / status=measured-no-budget；`bench/summary.md:40-41` 无 ❌；`section91-before-after.md:81-82` external 508.64/458；docs §7/architecture:1461 仍 iteration 1（lead 收尾项，非 warning）",
+      "runAt": "2026-12-06T00:50:30+08:00"
+    },
+    {
+      "command": "cargo test -p grain-server daemon::（round 2，源码 round 3 未变故沿用）",
+      "platform": "windows-x64 (rustc 1.100.1, x86_64-pc-windows-gnu)",
+      "result": "pass: 10 passed; 0 failed; 50 filtered out; finished in 0.60s",
+      "runAt": "2026-12-06T00:42:20+08:00"
+    },
+    {
+      "command": "cargo test -p grain-core ipc_client::（round 2，源码未变）",
+      "platform": "windows-x64",
+      "result": "pass: 7 passed; 0 failed; 281 filtered out; finished in 1.06s",
+      "runAt": "2026-12-06T00:42:22+08:00"
+    },
+    {
+      "command": "cargo test -p grain-cli（round 2，源码未变）",
+      "platform": "windows-x64",
+      "result": "pass: 38 passed; 0 failed（lib）| 16 passed; 4 ignored（integration）| exit 0",
+      "runAt": "2026-12-06T00:42:23+08:00"
+    },
+    {
+      "command": "cargo test -p grain-core recovery:: / authority:: / index::（round 2，源码未变）",
+      "platform": "windows-x64",
+      "result": "pass: recovery 33 passed / authority 11 passed / index 10 passed，全部 0 failed",
+      "runAt": "2026-12-06T00:44:05+08:00"
+    },
+    {
+      "command": "openspec validate p0-residual-hardening --strict（round 2，规格未改）",
+      "platform": "windows-x64",
+      "result": "pass: Change 'p0-residual-hardening' is valid",
+      "runAt": "2026-12-06T00:44:14+08:00"
+    }
+  ],
+  "evidence": [
+    "Delta spec（未改）：`openspec/changes/p0-residual-hardening/specs/local-daemon/spec.md:5-6` Requirement「Startup budget measurement」、`:8-10` Scenario「Internal startup measurement」、`:12-14` Scenario「CLI-observed time is auxiliary」。Main spec（未改）：`openspec/specs/local-daemon/spec.md:30-38`「Startup and shutdown readiness」。两者无矛盾（ADDED 仅补测量口径/门槛政策）。",
+    "最终冻结树证据（round 3 复核未变）：`preflight/results/p0-residual-hardening/rss/windows-daemon.json`（generatedAt 2026-12-06T00:30:16、binary sha256 993f30ff37607ca8c8de47bd6f3560988e801869271e1351aba2fdeffdb137b3、internal 5 轮 [1447.777,292.401,286.136,362.762,280.901] median 292.401、budget internal-only、external 508.64 auxiliary、9 phase 单调、cleanup residual=[]）；`rss/linux-daemon.json`（generatedAt 2026-12-05T16:34:17Z、binary sha256 c4f7cfe34314b70fa9e48e9dea37ae735f827ea289a314abec62f40dba11793e、internal 5 轮 [163.422,701.501,535.332,123.412,126.473] median 163.422、budget internal-only、external 458 auxiliary、cleanup residual=0）。",
+    "W2 关闭证据：`startup/baseline.json`（generatedAt 2026-12-06T00:44:58）`baselineKind=\"pre-optimization\"`、platforms[] 两平台 `samplingProtocol` 非空（budgetBasis=internal…）、actualThreshold=null；`bench/summary.json`（00:48:58）`groups.startup.evidence[0].metrics.internalStartupMs/externalStartupAuxMs` 均为 `threshold.kind=\"baseline\" / budgetComparable=false / status=\"measured-no-budget\" / thresholdKind=\"baseline\"`；`bench/summary.md:36-42` §3 startup 两行均为「📄 已测（无预算行）」、无 ❌。",
+    "W3 关闭证据：`bench/summary.json` `groups.rss.evidence` 中 `rss/windows-daemon-baseline.json` 与 `rss/windows-daemon.json` 的 `metrics.startupReadyMs` 均为 `threshold.kind=\"none\" / budgetComparable=false / status=\"measured-no-budget\" / thresholdKind=\"none\"`（值 511.84/508.64 仅作历史辅助别名保留，不再参与 pass/fail）；`bench/summary.md` 不再渲染该别名行，human 视图无 false fail。",
+    "W4 关闭证据：`bench/section91-before-after.md`（mtime 2026-12-06T00:45:05）：`:13` Windows internal after 292.40、`:27` Linux internal after 163.422；`:81` 离群样本改为冻结树轮次（Windows round 1 1447.78、Linux round 2/3 701.50/535.33）；`:82` 口径行 external 辅助中位改为冻结树 Windows 508.64 / Linux 458 并明确「仅辅助记录、不得与 300 ms 比较」。",
+    "汇总证据（脚本生成，round 3 复核）：`bench/summary.json` generatedAt 2026-12-06T00:48:58、totals={groups:7, groupsComplete:7, groupsPartial:0, groupsPending:0, evidenceFiles:28, parsedEvidence:25, metrics:122, baselineRegistryEntries:9}、pending=[]；groups.rss fileCount=4（只含两平台 baseline+final 决定性证据）；groups.verify fileCount=3/parsed 3（含本轮 local-daemon.json，status 均 PASS_WITH_WARNINGS）；honesty 第 4 条写明 startup budget 只用 daemon-internal clock、external auxiliary。",
+    "文档（lead/another agent 更新，round 3 复核）：`docs/architecture.md:1398`（§9.1 startup 行冻结树 292.40/163.422 + sha 993f30ff/c4f7cfe3 + CLI 父进程仅辅助）、`:1435`（§9.1.1 最终判定+expected 未改标+离群/同目录 warm-start 协议说明）、`:1458`（§9.3 startup 内部测量方法+中间证据排除）；`docs/p0-acceptance-report.md:4,7,61-62,103,121-132,158,173,212-217`（冻结树数字、双平台门禁 10/10 & 12/12、未闭环项如实保留）；`preflight/results/p0-residual-hardening/README.md:5,18,97,114-139`。**唯一 doc-timing 项（非 warning，lead 收尾）**：`docs/p0-acceptance-report.md` §7（:177 标题仍是 iteration 1、:8/:173/:185/:214 仍写 round-2 re-verify 进行中）与 `docs/architecture.md:1461`（仍写 verify iteration 1、warning 5/3/4），需 lead 在最终文档 touch-up 时更新为 iteration 3 / 0 open warnings 的最终 verdict 数。",
+    "harness 内部口径（未变）：`preflight/p0-bench/measure-daemon-windows.ps1:11-21,180-262,1118-1131,1185-1203`（internal=最后 startup.timing、external=父进程 stopwatch 标 AUXILIARY、缺内部事件 actionable 失败不拿父时钟冒充、budget 只比 internal）；`measure-daemon-linux.sh:261-337,584-602,1035-1063,1135-1141,1193-1199`（解析/失败退出/startupInternalMs 唯一 §9.1 基线/comparedWithBudget=\"internalStartupMs only\"）。",
+    "门禁（沿用 00:04 矩阵，round 3 复核 JSON 状态）：`preflight/results/p0-residual-hardening/ci/windows.json` status=pass 10/10（gitHead=475e3fa、gitDirtyFiles=40、generatedAt 2026-12-06T00:04:00）；`ci/linux.json` status=pass 12/12（generatedAt 2026-12-05T16:04:13Z、isWsl2=true、isNativeLinux=false）；`ci/native-linux.json` status=blocked（原生 Linux 环境阻塞，如实保留）。",
+    "树状态与作用域：HEAD=475e3fad22a076a0e4480db2f277a6b4afee5873；git status 25 tracked modified + 15 untracked（40 行，与 round 1/2 相同的 change 变更集；本轮无 crates/docs/evidence 改动）；源码 mtime 与 round 2 一致（daemon.rs 21:48:41、ipc_client.rs 21:32:38、cli commands/daemon.rs 21:33:19、index/mod.rs 22:33:46、recovery/mod.rs 22:41:00、authority/mod.rs 23:49:44）。round 3 未启动 daemon、无残留 grain 进程；仅更新本 verdict JSON 与 `.buildtmp` 临时只读检查脚本（.buildtmp 已 gitignore）。"
+  ],
+  "notes": "Round 3（final confirmation，iteration 3）结论：**PASS，0 CRITICAL、0 open warnings**，local-daemon delta 的 Requirement 与 2 个 Scenario 全部在冻结树最终证据上闭环，达归档门槛。round-2 的 3 个 low warning 已全部关闭并经本轮机器复核：(1) W2——`startup/baseline.json`（00:44:58）已带 `baselineKind=pre-optimization`、两平台 samplingProtocol 非空；`bench/summary.json`（00:48:58）groups.startup 指标为 threshold.kind=baseline / budgetComparable=false / status=measured-no-budget，`summary.md:40-41` 显示「已测（无预算行）」、不再有误导性 ❌。(2) W3——legacy `startupReadyMs` 别名已无条件归一为 kind=none / budgetComparable=false / status=measured-no-budget（summary.json rss 条目复核），human summary 无 false fail。(3) W4——`section91-before-after.md:81-82` 已改为冻结树离群样本与 external 辅助中位 Windows 508.64 / Linux 458，内部 after 292.40/163.422 与最终证据一致。最终判据未变：Windows internal 5 轮中位 292.40 ms（binary sha256 993f30ff…，与当前 target/release/grain.exe 一致、构建 00:03:39）、Linux internal 5 轮中位 163.422 ms（binary sha256 c4f7cfe3…、binaryTimestamp 00:01:30 晚于最后源码改动 23:49:44），均 ≤300 ms expected threshold（actual 未改标，actualThreshold=null）；§9.1 比较只用 internal，external 508.64/458 ms 仅 auxiliary；platform/REP/binary identity/sampling method 齐全；9 个 phase 逐轮单调 last=ready；中间/受污染轮（prefreeze/io-contaminated/frozen-busy）保留审计但被 summary 排除（rss 组只解析 4 个最终/基线文件）。唯一 doc-timing 项（非 warning、lead 最终 touch-up）：`docs/p0-acceptance-report.md` §7 与 `docs/architecture.md:1461` 仍写 iteration 1 / round-2 进行中与 warning 5/3/4，需在最终文档更新时改为 iteration 3 最终结果（本 verify 按指示不改 docs）。另两个非阻塞 cosmetic 观察（无需动作）：summary 的 startup-baseline 行仍显示 platform/rep `unknown / unknown`（文件为多平台派生、顶层无 platform 字段，但 budget 语义已正确标 baseline；不影响判定）；summary verify 条目 `critical: null`（parser 对空数组 falsy 的显示细节，status 已正确为 PASS_WITH_WARNINGS）。源码自 round 1 未变，round-2 的 6 个聚焦测试套件与 openspec validate 结果继续有效（本轮未重跑 heavy tests，按要求只做 JSON/文档快速校验）。归档 blocker：无（0 CRITICAL / 0 warning）；lead 完成 §7/architecture:1461 文档 touch-up、重生成 summary（如需反映 iteration 3）后即可执行 8.4 archive/commit。",
+  "verifiedAt": "2026-12-06T00:52:30+08:00"
+}

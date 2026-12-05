@@ -1,0 +1,3 @@
+[23:17:33] provenance: rep=win11-dev-01 os=10.0.26100 build=26100 cpu='11th Gen Intel(R) Core(TM) i7-11700 @ 2.50GHz' physicalCores=8 logicalCores=16 ramMb=32637 dataDirFs=NTFS diskType=SSD sha256=d0350703f003174f...
+[23:17:33] case 1048576B-single-rep1: starting
+[23:20:33] case 1048576B-single-rep1: status=failed idleRss=MB peakWorkingSet=MB settled=MB verified=False

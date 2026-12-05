@@ -33,6 +33,7 @@
 | `preflight-report.md` | P0 前置验证执行报告：Go/No-Go #1/#2、工具链、双平台探针、结论与下一步 | 验证记录（非事实源） |
 | `p0-acceptance-report.md` | P0 本体验收报告：验收编号 → 测试/命令/结果/证据路径 | 验证记录（非事实源） |
 | `../preflight/results/p0-closeout/README.md` | P0 收尾（p0-closeout）证据索引：bench/RSS/ci/e2e/verify 文件与复跑命令 | 验证证据索引（非事实源） |
+| `../preflight/results/p0-residual-hardening/README.md` | P0 残余加固（p0-residual-hardening）证据索引：REP/startup/RSS/bench/大正文内存/公开语料/ci/verify 文件与复跑命令 | 验证证据索引（非事实源） |
 | `00-overview.md` | 5–10 分钟项目概览 | 导读（细节以 architecture 为准） |
 
 ## 约定

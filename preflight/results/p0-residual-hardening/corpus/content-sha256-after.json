@@ -1,0 +1,82 @@
+{
+  "v": 1,
+  "schema": "grain-public-corpus-content-sha256-v1",
+  "kind": "public-corpus-content-hash-snapshot",
+  "generator": "preflight/corpus/hash-corpus.py (python hashlib sha256, repo-relative names)",
+  "generatedAt": "2026-12-05T16:24:26.796733Z",
+  "contentRoot": ".buildtmp/public-corpus",
+  "count": 14,
+  "totalBytes": 477875,
+  "files": [
+    {
+      "path": ".buildtmp/public-corpus/gutenberg-en-a-modest-proposal.md",
+      "bytes": 19849,
+      "sha256": "3fbb02a1eb46b46165525d3dc49cf055032150e63483be3d08828f326f615881"
+    },
+    {
+      "path": ".buildtmp/public-corpus/gutenberg-en-the-metamorphosis.md",
+      "bytes": 100001,
+      "sha256": "75cd8efd6167a337179ea0240d497d78d69f2ecef945005d2d8244dc507c364d"
+    },
+    {
+      "path": ".buildtmp/public-corpus/gutenberg-en-the-yellow-wallpaper.md",
+      "bytes": 32744,
+      "sha256": "7319c023b7b27636afa800fa6132c9a17d944048485b5bfd10a5229f48603f34"
+    },
+    {
+      "path": ".buildtmp/public-corpus/gutenberg-zh-bimuyu.md",
+      "bytes": 66381,
+      "sha256": "773ce07cd96bb748612723e774d52420fd51ae1160152d687bdb31ef851ef6f8"
+    },
+    {
+      "path": ".buildtmp/public-corpus/gutenberg-zh-doupeng-xianhua.md",
+      "bytes": 99999,
+      "sha256": "f3bfe5e14ec0df5032622996de28290fa2f586bd4772b1a9d0a299ce148db995"
+    },
+    {
+      "path": ".buildtmp/public-corpus/gutenberg-zh-xizhongxi.md",
+      "bytes": 61606,
+      "sha256": "70e41c5abd02e0ea1029a3ea8520fbd4cd1f4b3de59b6c10725772585c0e7a1d"
+    },
+    {
+      "path": ".buildtmp/public-corpus/nasa-news-1.md",
+      "bytes": 1622,
+      "sha256": "f9d58dde132699beb692fbf2f1c9ddd07baebf4ab341a19c3ab22f4e99216348"
+    },
+    {
+      "path": ".buildtmp/public-corpus/nasa-news-2.md",
+      "bytes": 4183,
+      "sha256": "9309ff23f4244d971aab780959a3eaad2e019739c997534356e4ea6a9eebb8e3"
+    },
+    {
+      "path": ".buildtmp/public-corpus/nasa-news-3.md",
+      "bytes": 685,
+      "sha256": "15d5e093345eb8baf9b66b89c5a0f2235b87e705f78a96adfcd5c6bfb7d31b5b"
+    },
+    {
+      "path": ".buildtmp/public-corpus/rust-book-en-collections.md",
+      "bytes": 11492,
+      "sha256": "ea9962b7224062a8740f8c9cef1fdb3271605cdf91a60458d0f7d6224841e56f"
+    },
+    {
+      "path": ".buildtmp/public-corpus/rust-book-en-generics.md",
+      "bytes": 21065,
+      "sha256": "703f4d9e881a5f12b271fc558ac69331add01c152a844172f1e54015839d363d"
+    },
+    {
+      "path": ".buildtmp/public-corpus/rust-book-en-ownership.md",
+      "bytes": 24753,
+      "sha256": "30f6b5e23759be9f139ff8aab376f7c0f2a6c0f99e658aa5132b83588a14b048"
+    },
+    {
+      "path": ".buildtmp/public-corpus/rust-book-zh-collections.md",
+      "bytes": 10836,
+      "sha256": "12213f45456328ea718efccf7399e3b9e31f574fc3c1ab198e74431e0c68af92"
+    },
+    {
+      "path": ".buildtmp/public-corpus/rust-book-zh-ownership.md",
+      "bytes": 22659,
+      "sha256": "894828878c78af1306466522ffa2ddedbb7a2cf4ecb4fd308fd61a2a354d598e"
+    }
+  ]
+}

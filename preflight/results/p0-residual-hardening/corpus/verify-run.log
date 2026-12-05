@@ -1,0 +1,16 @@
+OK   gutenberg-en-a-modest-proposal
+OK   gutenberg-en-the-metamorphosis
+OK   gutenberg-en-the-yellow-wallpaper
+OK   gutenberg-zh-bimuyu
+OK   gutenberg-zh-doupeng-xianhua
+OK   gutenberg-zh-xizhongxi
+OK   nasa-news-1
+OK   nasa-news-2
+OK   nasa-news-3
+OK   rust-book-en-collections
+OK   rust-book-en-generics
+OK   rust-book-en-ownership
+OK   rust-book-zh-collections
+OK   rust-book-zh-ownership
+wrote E:\M\Rust\grain\preflight\results\p0-residual-hardening\corpus\public-corpus-verify.json
+RESULT public-corpus verify: docs=14 ok=14 failures=0 absolutePathViolations=0

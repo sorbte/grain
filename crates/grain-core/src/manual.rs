@@ -44,7 +44,9 @@ Grain 是本地优先的个人知识库：Markdown（notes/<project>/<slug>.md�
   grain drift list | show <ts> | restore <ts> <path> | purge [--older-than D]
   grain trash list | restore <id> | purge [--older-than D]
   grain disk usage [--json]
-  grain bench [--docs N] [--out FILE] [--baseline FILE] [--tolerance X] [--json]
+  grain bench [--docs N] [--corpus DIR] [--corpus-source-kind synthetic|public|operator]
+              [--corpus-source-label TEXT] [--corpus-license-note TEXT]
+              [--out FILE] [--baseline FILE] [--tolerance X] [--json]
 
 六、错误与退出码
   E_INVALID(2) E_NOT_FOUND(3；检索零命中为 1) E_CONFLICT(3) E_AUTH(3)

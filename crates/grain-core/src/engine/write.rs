@@ -38,7 +38,9 @@ impl Engine {
         let keywords = notes::normalize_keywords(&input.keywords)?;
         let tags = notes::normalize_list_named(&input.tags, "tags")?;
         let note_type = notes::normalize_note_type(input.note_type.as_deref())?;
-        let body = notes::normalize_body(&input.body);
+        // Move the owned body into normalization: `kb_store` no longer needs it,
+        // so the common (no `\r`) case avoids an 8 MiB copy (design D4).
+        let body = notes::normalize_body_owned(input.body);
         let created = match input.created.as_deref() {
             Some(value) => notes::normalize_date(value)?,
             None => today_utc(),
@@ -134,8 +136,9 @@ impl Engine {
         if let Some(keywords) = input.keywords.as_deref() {
             frontmatter.keywords = notes::normalize_keywords(keywords)?;
         }
-        let body = match input.body.as_deref() {
-            Some(body) => notes::normalize_body(body),
+        let body = match input.body {
+            // Owned input: move instead of cloning the (possibly 8 MiB) body.
+            Some(body) => notes::normalize_body_owned(body),
             None => old_body,
         };
         frontmatter.updated = today_utc();
@@ -1766,6 +1769,112 @@ mod tests {
             .unwrap();
         let (_, body) = read_note(&harness.engine, &stored.path);
         assert_eq!(body, "new body");
+    }
+
+    /// Design D8 / task 7.2: the double-fault branch. The directory fsync of the
+    /// new bytes fails (E_IO `dir_fsync_failed`) and the rollback `atomic_write`
+    /// fails as well, so the engine must:
+    /// - never report success,
+    /// - keep the write intent for recovery (no `failed` cleanup),
+    /// - mark the engine degraded (`dir_fsync_failed_rollback`), per
+    ///   `§6.1`/`§6.13` and design D8.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn update_dir_fsync_and_rollback_failure_keeps_intent_and_degrades() {
+        let harness = engine();
+        let stored = harness
+            .engine
+            .store_note(store_input("Demo", "old body"))
+            .unwrap();
+        let absolute = harness.engine.data_dir().absolute(&stored.path);
+        let old_bytes = std::fs::read(&absolute).unwrap();
+        let old_record = harness
+            .engine
+            .authority
+            .file(&stored.path)
+            .unwrap()
+            .expect("stored note is authoritative");
+
+        // Two injected faults: ① the note file's directory fsync (bytes already
+        // published), ② the rollback `atomic_write` directory fsync. The
+        // rollback failure is what this test covers (`dir_fsync_failed_rollback`).
+        crate::platform::fail_next_dir_fsync_n(2);
+
+        let error = harness
+            .engine
+            .update_note(UpdateInput {
+                path: stored.path.clone(),
+                body: Some("new body".to_string()),
+                ..Default::default()
+            })
+            .unwrap_err();
+        assert_eq!(error.code, crate::error::ErrorCode::Io, "{}", error.message);
+        assert_eq!(
+            error.reason(),
+            Some(crate::platform::DIR_FSYNC_FAILED_REASON),
+            "the caller must see the documented E_IO dir_fsync_failed, never success"
+        );
+
+        // The authoritative record was never committed: it still points at the
+        // old object even though the working-tree bytes may be the new ones (the
+        // failed rollback leaves the recovery site as-is).
+        let record = harness
+            .engine
+            .authority
+            .file(&stored.path)
+            .unwrap()
+            .expect("authority row kept");
+        assert_eq!(record.sha256, old_record.sha256);
+        assert_eq!(harness.engine.authority.file_count().unwrap(), 1);
+
+        // The write intent is retained in its pre-change state so startup
+        // recovery converges (`§5.11`/`§6.13`); its trash row is retained too.
+        let intents = harness.engine.authority.intents().unwrap();
+        let prepared: Vec<&IntentRecord> = intents
+            .iter()
+            .filter(|intent| {
+                intent.path == stored.path
+                    && intent.kind == intent_kind::WRITE
+                    && intent.state == intent_state::PREPARED
+            })
+            .collect();
+        assert_eq!(
+            prepared.len(),
+            1,
+            "rollback failure must retain exactly the prepared write intent: {intents:?}"
+        );
+        assert_eq!(
+            prepared[0].old_sha256.as_deref(),
+            Some(old_record.sha256.as_str()),
+            "retained intent must reference the old bytes for recovery"
+        );
+        assert!(
+            harness.engine.authority.trash_count().unwrap() >= 1,
+            "the overwrite trash row must be kept when the rollback failed"
+        );
+
+        // Degraded state is recorded (repair/restart hint surfaces it); no
+        // success outcome was returned by the failed update.
+        assert!(harness.engine.is_degraded());
+        assert!(
+            harness
+                .engine
+                .degraded_reasons()
+                .contains(&"dir_fsync_failed_rollback".to_string()),
+            "degraded reasons: {:?}",
+            harness.engine.degraded_reasons()
+        );
+
+        // Crash-site evidence: the rollback `atomic_write` publishes the old
+        // bytes via rename before its own directory fsync fails, so the working
+        // tree is already back to the old bytes while the durability step (and
+        // the intent cleanup that depends on it) failed. The contract assertions
+        // above are what matter: error surfaced, intent retained, degraded.
+        assert_eq!(
+            std::fs::read(&absolute).unwrap(),
+            old_bytes,
+            "the rollback rename restores the old bytes before its fsync failure"
+        );
     }
 
     #[cfg(target_os = "linux")]

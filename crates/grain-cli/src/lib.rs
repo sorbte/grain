@@ -298,6 +298,17 @@ pub struct BenchCmd {
     /// 不复制/不修改语料、不记录正文与绝对路径；缺失/不可读/非目录在测量前返回 E_INVALID。
     #[arg(long, value_name = "DIR")]
     pub corpus: Option<PathBuf>,
+    /// 语料来源类别（bench JSON 只增 provenance 字段）：synthetic|public|operator。
+    /// public/operator 需要配合 --corpus；public 还必须提供 --corpus-source-label 与
+    /// --corpus-license-note。
+    #[arg(long, value_name = "KIND")]
+    pub corpus_source_kind: Option<String>,
+    /// 语料来源说明（<=200 字符，不得含绝对路径/正文），仅在 --corpus 模式有效。
+    #[arg(long, value_name = "TEXT")]
+    pub corpus_source_label: Option<String>,
+    /// 语料许可/使用说明（<=200 字符），仅在 --corpus 模式有效。
+    #[arg(long, value_name = "TEXT")]
+    pub corpus_license_note: Option<String>,
     #[arg(long)]
     pub out: Option<PathBuf>,
     #[arg(long)]
@@ -347,6 +358,9 @@ impl Entry {
                 baseline: bench.baseline.clone(),
                 corpus: bench.corpus.clone(),
                 tolerance: bench.tolerance,
+                source_kind: bench.corpus_source_kind.clone(),
+                source_label: bench.corpus_source_label.clone(),
+                license_note: bench.corpus_license_note.clone(),
             }),
             _ => None,
         }
@@ -457,6 +471,52 @@ mod tests {
         assert!(
             help.contains("--tolerance"),
             "bench --help 应列出 --tolerance：{help}"
+        );
+    }
+
+    #[test]
+    fn bench_corpus_provenance_flags_are_forwarded_and_documented() {
+        // Design D5: only-add provenance flags are forwarded verbatim; the core
+        // validates kinds/requirements (E_INVALID) before measuring.
+        let entry = parse_entry_from([
+            "grain",
+            "bench",
+            "--corpus",
+            "C:/tmp/corpus",
+            "--corpus-source-kind",
+            "public",
+            "--corpus-source-label",
+            "public docs set A",
+            "--corpus-license-note",
+            "CC-BY-4.0",
+        ])
+        .expect("parse provenance flags");
+        let options = entry.bench_options().expect("bench options");
+        assert_eq!(options.corpus, Some(PathBuf::from("C:/tmp/corpus")));
+        assert_eq!(options.source_kind.as_deref(), Some("public"));
+        assert_eq!(options.source_label.as_deref(), Some("public docs set A"));
+        assert_eq!(options.license_note.as_deref(), Some("CC-BY-4.0"));
+
+        // Defaults stay untouched when the flags are absent.
+        let entry = parse_entry_from(["grain", "bench"]).expect("parse bench");
+        let options = entry.bench_options().expect("bench options");
+        assert!(options.source_kind.is_none());
+        assert!(options.source_label.is_none());
+        assert!(options.license_note.is_none());
+
+        let help = parse_entry_from(["grain", "bench", "--help"])
+            .expect_err("--help is surfaced as a clap DisplayHelp error")
+            .to_string();
+        for flag in [
+            "--corpus-source-kind",
+            "--corpus-source-label",
+            "--corpus-license-note",
+        ] {
+            assert!(help.contains(flag), "bench --help 应列出 {flag}：{help}");
+        }
+        assert!(
+            help.contains("synthetic|public|operator"),
+            "bench --help 应说明来源类别：{help}"
         );
     }
 
