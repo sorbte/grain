@@ -28,7 +28,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 env:
   CARGO_TERM_COLOR: always
@@ -41,8 +41,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Install Rust 1.100.1
-        uses: dtolnay/rust-toolchain@1.100.1
+        uses: dtolnay/rust-toolchain@master
         with:
+          toolchain: 1.100.1
           components: rustfmt, clippy
       - name: Cache cargo
         uses: actions/cache@v4
@@ -77,8 +78,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Install Rust 1.100.1
-        uses: dtolnay/rust-toolchain@1.100.1
+        uses: dtolnay/rust-toolchain@master
         with:
+          toolchain: 1.100.1
           components: rustfmt, clippy
           targets: x86_64-unknown-linux-musl
       - name: Install native build deps
@@ -115,8 +117,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Install Rust 1.100.1
-        uses: dtolnay/rust-toolchain@1.100.1
+        uses: dtolnay/rust-toolchain@master
         with:
+          toolchain: 1.100.1
           targets: x86_64-unknown-linux-musl
       - name: Install musl tools
         run: sudo apt-get update && sudo apt-get install -y build-essential musl-tools
@@ -152,6 +155,8 @@ jobs:
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - name: Download closeout artifacts
         uses: actions/download-artifact@v4
         with:
@@ -167,3 +172,24 @@ jobs:
           name: closeout-evidence-merged
           path: artifacts/
           if-no-files-found: warn
+      - name: Publish merged evidence to ci-evidence branch
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if [ ! -d artifacts ]; then
+            echo "no artifacts to publish"
+            exit 0
+          fi
+          mkdir -p preflight/results/p0-final-closure/ci/github-actions
+          cp -a artifacts/. preflight/results/p0-final-closure/ci/github-actions/
+          git config user.name "grain-ci"
+          git config user.email "grain-ci@users.noreply.github.com"
+          git checkout -B ci-evidence
+          git add -f preflight/results/p0-final-closure/ci/github-actions
+          if git diff --cached --quiet; then
+            echo "evidence unchanged"
+            exit 0
+          fi
+          git commit -m "ci: publish P0 evidence for ${GITHUB_SHA}"
+          git push --force origin ci-evidence
