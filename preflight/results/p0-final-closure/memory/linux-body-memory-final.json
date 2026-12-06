@@ -1,0 +1,1906 @@
+{
+  "v": 1,
+  "schema": "grain/residual-body-memory-linux/1",
+  "kind": "daemon-body-memory",
+  "platform": "linux",
+  "status": "pass",
+  "statusSemantics": "pass = every case completed on a real daemon through the real HTTP /mcp kb_store path, each write succeeded, the stored note body matched the requested UTF-8 byte length, and every daemon stopped cleanly (no forced kill). The provisional design-D4 memory budget is reported separately in budgetComparison; a budget miss does not turn the raw measurement into a pass.",
+  "processBoundary": {
+    "kind": "daemon",
+    "description": "Real `grain daemon` process + real stateless HTTP /mcp JSON-RPC write path; `grain bench` is NOT used."
+  },
+  "contractNote": "Write-path peak memory for legal bodies up to 8 MiB. This is NOT the §9.1 idle steady-state RSS budget and must not be merged with it; the 8 MiB body limit, error codes and storage format are unchanged.",
+  "measurementMethod": {
+    "writePath": "stateless HTTP /mcp JSON-RPC tools/call kb_store (protocol 2026-07-28, Bearer token from .grain/token); the daemon process is started/stopped by this harness",
+    "sampling": "Linux /proc/<daemon_pid>/status VmRSS/VmHWM/VmPeak/RssAnon/RssFile at idle (ready+2s, 3x1s), write-after, +1s, +5s and restart-after (stop -> fresh daemon -> ready+2s, 3x1s)",
+    "contentLengthAssertion": "after each write the stored note file is read and checked to contain the exact requested body bytes; storedFileBytes is recorded",
+    "bodyGeneration": "single-token = one long ASCII token; multi-token = repeated mixed CJK+ASCII chunks padded to the exact UTF-8 byte size",
+    "reps": 1,
+    "note": "All numbers come from this harness run; unavailable samples are null, never estimated."
+  },
+  "provenance": {
+    "schema": "grain/residual-body-memory-linux/1",
+    "repId": "wsl2-ubuntu2204-dev-01",
+    "platform": "linux",
+    "osVersion": "22.04",
+    "osCaption": "Ubuntu 22.04.5 LTS",
+    "kernel": "5.15.167.4-microsoft-standard-WSL2",
+    "arch": "x86_64",
+    "vmOrPhysical": "vm",
+    "vmOrPhysicalBasis": "systemd-detect-virt -> wsl",
+    "wsl2": true,
+    "native": false,
+    "cpuModel": "11th Gen Intel(R) Core(TM) i7-11700 @ 2.50GHz",
+    "physicalCores": 2,
+    "logicalCores": 4,
+    "ramMb": 7946,
+    "dataDirFs": "ext4",
+    "dataDirFsSource": "df -T (nearest existing probe path)",
+    "diskType": "HDD",
+    "diskTypeSource": "lsblk ROTA=1",
+    "powerPlan": "unknown",
+    "powerPlanSource": "unavailable",
+    "binary": "/root/grain/target/release/grain",
+    "binaryBytes": 18613240,
+    "binarySha256": "1e646e772b995480f07dd9f14baf962112705ba6daa69e82e8a31d8deec47f14",
+    "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+    "runner": {
+      "kind": "developer-host",
+      "isCi": false,
+      "ciProvider": null,
+      "runnerName": null
+    },
+    "hostIdentity": {
+      "hostName": "root",
+      "hostIdentityNote": "Linux measurement host identified by hostname/REP only; no user name, user path or token is recorded."
+    },
+    "concurrency": {
+      "note": "Other builds/tests/daemons may run on this host while the harness runs; process counts are captured at collection time. Per-process RSS is unaffected, write latency can be noisier on a busy host.",
+      "processCounts": {
+        "grain": 0,
+        "cargo": 0,
+        "rustc": 0
+      }
+    },
+    "concurrencyNote": "Other builds/tests/daemons may run on this host while the harness runs; process counts are captured at collection time. Per-process RSS is unaffected, write latency can be noisier on a busy host.",
+    "collectedAt": "2026-12-06T11:34:50+08:00",
+    "harnessCommandLine": "/usr/bin/python3 /root/grain/preflight/p0-bench/measure-body-memory-linux.py --exe /root/grain/target/release/grain --data-dir /root/p0-final-closure/body-memory-final --out /mnt/e/M/Rust/grain/preflight/results/p0-final-closure/memory/linux-body-memory-final.json",
+    "reproCommand": "python3 preflight/p0-bench/measure-body-memory-linux.py --exe /root/grain/target/release/grain --data-dir <ext4-temp-data-dir> --out <json> --reps 1 --sizes 1048576,2097152,4194304,8388608 --cases single,multi",
+    "notes": [
+      "Unavailable best-effort fields are null/unknown, never guessed.",
+      "Data directory must be ext4 on this host; /mnt/* (drvfs/9p), overlayfs and tmpfs are refused.",
+      "The 8 MiB body contract and error codes are unchanged; this harness measures resource usage only."
+    ]
+  },
+  "harnessWorkDir": null,
+  "settings": {
+    "path": ".grain/settings.json",
+    "daemonStartTimeoutSeconds": 600,
+    "daemonPort": "ephemeral port per daemon start"
+  },
+  "cases": [
+    {
+      "bodyBytes": 1048576,
+      "tokenMode": "single-token",
+      "rep": 1,
+      "status": "pass",
+      "error": null,
+      "write": {
+        "ok": true,
+        "wallMs": 741.45,
+        "httpStatus": 200,
+        "path": "notes/body-memory-probe/body memory body-memory-1048576-single-1-3606.md",
+        "action": "created",
+        "error": null
+      },
+      "bodyBytesUtf8": 1048576,
+      "storedFileBytes": 1048760,
+      "bodyVerified": true,
+      "idle": {
+        "phase": "case-1048576-single-rep1/idle",
+        "samples": [
+          {
+            "phase": "case-1048576-single-rep1/idle/sample1",
+            "at": "2026-12-06T11:34:53+08:00",
+            "vmrsskb": 18092,
+            "vmrssmb": 17.67,
+            "vmhwmkb": 23916,
+            "vmhwmmb": 23.36,
+            "vmpeakkb": 75228,
+            "vmpeakmb": 73.46,
+            "rssanonkb": 6720,
+            "rssanonmb": 6.56,
+            "rssfilekb": 11372,
+            "rssfilemb": 11.11
+          },
+          {
+            "phase": "case-1048576-single-rep1/idle/sample2",
+            "at": "2026-12-06T11:34:54+08:00",
+            "vmrsskb": 18092,
+            "vmrssmb": 17.67,
+            "vmhwmkb": 23916,
+            "vmhwmmb": 23.36,
+            "vmpeakkb": 75228,
+            "vmpeakmb": 73.46,
+            "rssanonkb": 6720,
+            "rssanonmb": 6.56,
+            "rssfilekb": 11372,
+            "rssfilemb": 11.11
+          },
+          {
+            "phase": "case-1048576-single-rep1/idle/sample3",
+            "at": "2026-12-06T11:34:55+08:00",
+            "vmrsskb": 18092,
+            "vmrssmb": 17.67,
+            "vmhwmkb": 23916,
+            "vmhwmmb": 23.36,
+            "vmpeakkb": 75228,
+            "vmpeakmb": 73.46,
+            "rssanonkb": 6720,
+            "rssanonmb": 6.56,
+            "rssfilekb": 11372,
+            "rssfilemb": 11.11
+          }
+        ],
+        "vmRssMedianMb": 17.67,
+        "vmHwmMaxMb": 23.36,
+        "vmPeakMaxMb": 73.46,
+        "rssAnonMedianKb": 6720
+      },
+      "writeAfter": {
+        "phase": "case-1048576-single-rep1/write-after",
+        "at": "2026-12-06T11:34:56+08:00",
+        "vmrsskb": 33724,
+        "vmrssmb": 32.93,
+        "vmhwmkb": 33724,
+        "vmhwmmb": 32.93,
+        "vmpeakkb": 83736,
+        "vmpeakmb": 81.77,
+        "rssanonkb": 21944,
+        "rssanonmb": 21.43,
+        "rssfilekb": 11780,
+        "rssfilemb": 11.5
+      },
+      "plus1s": {
+        "phase": "case-1048576-single-rep1/plus1s",
+        "at": "2026-12-06T11:34:57+08:00",
+        "vmrsskb": 33724,
+        "vmrssmb": 32.93,
+        "vmhwmkb": 33724,
+        "vmhwmmb": 32.93,
+        "vmpeakkb": 83748,
+        "vmpeakmb": 81.79,
+        "rssanonkb": 21944,
+        "rssanonmb": 21.43,
+        "rssfilekb": 11780,
+        "rssfilemb": 11.5
+      },
+      "plus5s": {
+        "phase": "case-1048576-single-rep1/plus5s",
+        "at": "2026-12-06T11:35:01+08:00",
+        "vmrsskb": 33732,
+        "vmrssmb": 32.94,
+        "vmhwmkb": 33732,
+        "vmhwmmb": 32.94,
+        "vmpeakkb": 83748,
+        "vmpeakmb": 81.79,
+        "rssanonkb": 21952,
+        "rssanonmb": 21.44,
+        "rssfilekb": 11780,
+        "rssfilemb": 11.5
+      },
+      "writePeakVmHwmMb": 32.94,
+      "settledVmRssMb": 32.94,
+      "restartAfter": {
+        "phase": "case-1048576-single-rep1/restart-after",
+        "samples": [
+          {
+            "phase": "case-1048576-single-rep1/restart-after/sample1",
+            "at": "2026-12-06T11:35:04+08:00",
+            "vmrsskb": 14888,
+            "vmrssmb": 14.54,
+            "vmhwmkb": 15764,
+            "vmhwmmb": 15.39,
+            "vmpeakkb": 57204,
+            "vmpeakmb": 55.86,
+            "rssanonkb": 4772,
+            "rssanonmb": 4.66,
+            "rssfilekb": 10116,
+            "rssfilemb": 9.88
+          },
+          {
+            "phase": "case-1048576-single-rep1/restart-after/sample2",
+            "at": "2026-12-06T11:35:05+08:00",
+            "vmrsskb": 14888,
+            "vmrssmb": 14.54,
+            "vmhwmkb": 15764,
+            "vmhwmmb": 15.39,
+            "vmpeakkb": 57204,
+            "vmpeakmb": 55.86,
+            "rssanonkb": 4772,
+            "rssanonmb": 4.66,
+            "rssfilekb": 10116,
+            "rssfilemb": 9.88
+          },
+          {
+            "phase": "case-1048576-single-rep1/restart-after/sample3",
+            "at": "2026-12-06T11:35:06+08:00",
+            "vmrsskb": 14888,
+            "vmrssmb": 14.54,
+            "vmhwmkb": 15764,
+            "vmhwmmb": 15.39,
+            "vmpeakkb": 57204,
+            "vmpeakmb": 55.86,
+            "rssanonkb": 4772,
+            "rssanonmb": 4.66,
+            "rssfilekb": 10116,
+            "rssfilemb": 9.88
+          }
+        ],
+        "vmRssMedianMb": 14.54,
+        "vmHwmMaxMb": 15.39,
+        "vmPeakMaxMb": 55.86,
+        "rssAnonMedianKb": 4772
+      },
+      "daemonStart": {
+        "exitCode": 0,
+        "externalStartupMs": 831.41,
+        "stdout": "daemon 已就绪（http://127.0.0.1:58729/mcp）\npid: 4745\nport: 58729\n",
+        "stderr": "正在启动 daemon…\n",
+        "daemonPid": 4745,
+        "port": 58729,
+        "healthy": true,
+        "health": {
+          "version": "0.1.0",
+          "protocolVersion": "2026-07-28",
+          "ready": true,
+          "indexReady": true,
+          "state": "ready",
+          "host": "root"
+        }
+      },
+      "writeReadiness": {
+        "ok": true,
+        "attempts": 1,
+        "waitMs": 344.51,
+        "lastError": null
+      },
+      "storedFile": "notes/body-memory-probe/body memory body-memory-1048576-single-1-3606.md",
+      "writePeakVmPeakMb": 81.79,
+      "writeAfterVmRssMb": 32.93,
+      "writeWallMs": 741.45,
+      "stopBeforeRestart": {
+        "daemonPid": 4745,
+        "exitCode": 0,
+        "processExited": true,
+        "forced": false,
+        "wallMs": 654.12
+      },
+      "restartStart": {
+        "exitCode": 0,
+        "externalStartupMs": 172.19,
+        "stdout": "daemon 已就绪（http://127.0.0.1:58729/mcp）\npid: 14969\nport: 58729\n",
+        "stderr": "正在启动 daemon…\n",
+        "daemonPid": 14969,
+        "port": 58729,
+        "healthy": true,
+        "health": {
+          "version": "0.1.0",
+          "protocolVersion": "2026-07-28",
+          "ready": true,
+          "indexReady": true,
+          "state": "ready",
+          "host": "root"
+        }
+      },
+      "finalStop": {
+        "daemonPid": 14969,
+        "exitCode": 0,
+        "processExited": true,
+        "forced": false,
+        "wallMs": 655.83
+      },
+      "caseId": "1B-single-rep1"
+    },
+    {
+      "bodyBytes": 1048576,
+      "tokenMode": "multi-token",
+      "rep": 1,
+      "status": "pass",
+      "error": null,
+      "write": {
+        "ok": true,
+        "wallMs": 827.18,
+        "httpStatus": 200,
+        "path": "notes/body-memory-probe/body memory body-memory-1048576-multi-1-3606.md",
+        "action": "created",
+        "error": null
+      },
+      "bodyBytesUtf8": 1048576,
+      "storedFileBytes": 1048759,
+      "bodyVerified": true,
+      "idle": {
+        "phase": "case-1048576-multi-rep1/idle",
+        "samples": [
+          {
+            "phase": "case-1048576-multi-rep1/idle/sample1",
+            "at": "2026-12-06T11:35:09+08:00",
+            "vmrsskb": 17600,
+            "vmrssmb": 17.19,
+            "vmhwmkb": 24036,
+            "vmhwmmb": 23.47,
+            "vmpeakkb": 75280,
+            "vmpeakmb": 73.52,
+            "rssanonkb": 6876,
+            "rssanonmb": 6.71,
+            "rssfilekb": 10724,
+            "rssfilemb": 10.47
+          },
+          {
+            "phase": "case-1048576-multi-rep1/idle/sample2",
+            "at": "2026-12-06T11:35:10+08:00",
+            "vmrsskb": 17600,
+            "vmrssmb": 17.19,
+            "vmhwmkb": 24036,
+            "vmhwmmb": 23.47,
+            "vmpeakkb": 75280,
+            "vmpeakmb": 73.52,
+            "rssanonkb": 6876,
+            "rssanonmb": 6.71,
+            "rssfilekb": 10724,
+            "rssfilemb": 10.47
+          },
+          {
+            "phase": "case-1048576-multi-rep1/idle/sample3",
+            "at": "2026-12-06T11:35:11+08:00",
+            "vmrsskb": 17600,
+            "vmrssmb": 17.19,
+            "vmhwmkb": 24036,
+            "vmhwmmb": 23.47,
+            "vmpeakkb": 75280,
+            "vmpeakmb": 73.52,
+            "rssanonkb": 6876,
+            "rssanonmb": 6.71,
+            "rssfilekb": 10724,
+            "rssfilemb": 10.47
+          }
+        ],
+        "vmRssMedianMb": 17.19,
+        "vmHwmMaxMb": 23.47,
+        "vmPeakMaxMb": 73.52,
+        "rssAnonMedianKb": 6876
+      },
+      "writeAfter": {
+        "phase": "case-1048576-multi-rep1/write-after",
+        "at": "2026-12-06T11:35:12+08:00",
+        "vmrsskb": 57352,
+        "vmrssmb": 56.01,
+        "vmhwmkb": 59776,
+        "vmhwmmb": 58.38,
+        "vmpeakkb": 103528,
+        "vmpeakmb": 101.1,
+        "rssanonkb": 45132,
+        "rssanonmb": 44.07,
+        "rssfilekb": 12220,
+        "rssfilemb": 11.93
+      },
+      "plus1s": {
+        "phase": "case-1048576-multi-rep1/plus1s",
+        "at": "2026-12-06T11:35:13+08:00",
+        "vmrsskb": 57352,
+        "vmrssmb": 56.01,
+        "vmhwmkb": 59776,
+        "vmhwmmb": 58.38,
+        "vmpeakkb": 103528,
+        "vmpeakmb": 101.1,
+        "rssanonkb": 45132,
+        "rssanonmb": 44.07,
+        "rssfilekb": 12220,
+        "rssfilemb": 11.93
+      },
+      "plus5s": {
+        "phase": "case-1048576-multi-rep1/plus5s",
+        "at": "2026-12-06T11:35:17+08:00",
+        "vmrsskb": 57356,
+        "vmrssmb": 56.01,
+        "vmhwmkb": 59776,
+        "vmhwmmb": 58.38,
+        "vmpeakkb": 103528,
+        "vmpeakmb": 101.1,
+        "rssanonkb": 45136,
+        "rssanonmb": 44.08,
+        "rssfilekb": 12220,
+        "rssfilemb": 11.93
+      },
+      "writePeakVmHwmMb": 58.38,
+      "settledVmRssMb": 56.01,
+      "restartAfter": {
+        "phase": "case-1048576-multi-rep1/restart-after",
+        "samples": [
+          {
+            "phase": "case-1048576-multi-rep1/restart-after/sample1",
+            "at": "2026-12-06T11:35:21+08:00",
+            "vmrsskb": 15236,
+            "vmrssmb": 14.88,
+            "vmhwmkb": 15920,
+            "vmhwmmb": 15.55,
+            "vmpeakkb": 57340,
+            "vmpeakmb": 56.0,
+            "rssanonkb": 4884,
+            "rssanonmb": 4.77,
+            "rssfilekb": 10352,
+            "rssfilemb": 10.11
+          },
+          {
+            "phase": "case-1048576-multi-rep1/restart-after/sample2",
+            "at": "2026-12-06T11:35:22+08:00",
+            "vmrsskb": 15236,
+            "vmrssmb": 14.88,
+            "vmhwmkb": 15920,
+            "vmhwmmb": 15.55,
+            "vmpeakkb": 57340,
+            "vmpeakmb": 56.0,
+            "rssanonkb": 4884,
+            "rssanonmb": 4.77,
+            "rssfilekb": 10352,
+            "rssfilemb": 10.11
+          },
+          {
+            "phase": "case-1048576-multi-rep1/restart-after/sample3",
+            "at": "2026-12-06T11:35:23+08:00",
+            "vmrsskb": 15236,
+            "vmrssmb": 14.88,
+            "vmhwmkb": 15920,
+            "vmhwmmb": 15.55,
+            "vmpeakkb": 57340,
+            "vmpeakmb": 56.0,
+            "rssanonkb": 4884,
+            "rssanonmb": 4.77,
+            "rssfilekb": 10352,
+            "rssfilemb": 10.11
+          }
+        ],
+        "vmRssMedianMb": 14.88,
+        "vmHwmMaxMb": 15.55,
+        "vmPeakMaxMb": 56.0,
+        "rssAnonMedianKb": 4884
+      },
+      "daemonStart": {
+        "exitCode": 0,
+        "externalStartupMs": 216.56,
+        "stdout": "daemon 已就绪（http://127.0.0.1:46615/mcp）\npid: 18247\nport: 46615\n",
+        "stderr": "正在启动 daemon…\n",
+        "daemonPid": 18247,
+        "port": 46615,
+        "healthy": true,
+        "health": {
+          "version": "0.1.0",
+          "protocolVersion": "2026-07-28",
+          "ready": true,
+          "indexReady": true,
+          "state": "ready",
+          "host": "root"
+        }
+      },
+      "writeReadiness": {
+        "ok": true,
+        "attempts": 1,
+        "waitMs": 287.92,
+        "lastError": null
+      },
+      "storedFile": "notes/body-memory-probe/body memory body-memory-1048576-multi-1-3606.md",
+      "writePeakVmPeakMb": 101.1,
+      "writeAfterVmRssMb": 56.01,
+      "writeWallMs": 827.18,
+      "stopBeforeRestart": {
+        "daemonPid": 18247,
+        "exitCode": 0,
+        "processExited": true,
+        "forced": false,
+        "wallMs": 628.59
+      },
+      "restartStart": {
+        "exitCode": 0,
+        "externalStartupMs": 253.44,
+        "stdout": "daemon 已就绪（http://127.0.0.1:46615/mcp）\npid: 20279\nport: 46615\n",
+        "stderr": "正在启动 daemon…\n",
+        "daemonPid": 20279,
+        "port": 46615,
+        "healthy": true,
+        "health": {
+          "version": "0.1.0",
+          "protocolVersion": "2026-07-28",
+          "ready": true,
+          "indexReady": true,
+          "state": "ready",
+          "host": "root"
+        }
+      },
+      "finalStop": {
+        "daemonPid": 20279,
+        "exitCode": 0,
+        "processExited": true,
+        "forced": false,
+        "wallMs": 708.72
+      },
+      "caseId": "1B-multi-rep1"
+    },
+    {
+      "bodyBytes": 2097152,
+      "tokenMode": "single-token",
+      "rep": 1,
+      "status": "pass",
+      "error": null,
+      "write": {
+        "ok": true,
+        "wallMs": 702.84,
+        "httpStatus": 200,
+        "path": "notes/body-memory-probe/body memory body-memory-2097152-single-1-3606.md",
+        "action": "created",
+        "error": null
+      },
+      "bodyBytesUtf8": 2097152,
+      "storedFileBytes": 2097336,
+      "bodyVerified": true,
+      "idle": {
+        "phase": "case-2097152-single-rep1/idle",
+        "samples": [
+          {
+            "phase": "case-2097152-single-rep1/idle/sample1",
+            "at": "2026-12-06T11:35:27+08:00",
+            "vmrsskb": 17896,
+            "vmrssmb": 17.48,
+            "vmhwmkb": 24332,
+            "vmhwmmb": 23.76,
+            "vmpeakkb": 75428,
+            "vmpeakmb": 73.66,
+            "rssanonkb": 6908,
+            "rssanonmb": 6.75,
+            "rssfilekb": 10988,
+            "rssfilemb": 10.73
+          },
+          {
+            "phase": "case-2097152-single-rep1/idle/sample2",
+            "at": "2026-12-06T11:35:28+08:00",
+            "vmrsskb": 17896,
+            "vmrssmb": 17.48,
+            "vmhwmkb": 24332,
+            "vmhwmmb": 23.76,
+            "vmpeakkb": 75428,
+            "vmpeakmb": 73.66,
+            "rssanonkb": 6908,
+            "rssanonmb": 6.75,
+            "rssfilekb": 10988,
+            "rssfilemb": 10.73
+          },
+          {
+            "phase": "case-2097152-single-rep1/idle/sample3",
+            "at": "2026-12-06T11:35:29+08:00",
+            "vmrsskb": 17896,
+            "vmrssmb": 17.48,
+            "vmhwmkb": 24332,
+            "vmhwmmb": 23.76,
+            "vmpeakkb": 75428,
+            "vmpeakmb": 73.66,
+            "rssanonkb": 6908,
+            "rssanonmb": 6.75,
+            "rssfilekb": 10988,
+            "rssfilemb": 10.73
+          }
+        ],
+        "vmRssMedianMb": 17.48,
+        "vmHwmMaxMb": 23.76,
+        "vmPeakMaxMb": 73.66,
+        "rssAnonMedianKb": 6908
+      },
+      "writeAfter": {
+        "phase": "case-2097152-single-rep1/write-after",
+        "at": "2026-12-06T11:35:29+08:00",
+        "vmrsskb": 43332,
+        "vmrssmb": 42.32,
+        "vmhwmkb": 51424,
+        "vmhwmmb": 50.22,
+        "vmpeakkb": 95412,
+        "vmpeakmb": 93.18,
+        "rssanonkb": 30336,
+        "rssanonmb": 29.62,
+        "rssfilekb": 12996,
+        "rssfilemb": 12.69
+      },
+      "plus1s": {
+        "phase": "case-2097152-single-rep1/plus1s",
+        "at": "2026-12-06T11:35:30+08:00",
+        "vmrsskb": 43332,
+        "vmrssmb": 42.32,
+        "vmhwmkb": 51424,
+        "vmhwmmb": 50.22,
+        "vmpeakkb": 95412,
+        "vmpeakmb": 93.18,
+        "rssanonkb": 30336,
+        "rssanonmb": 29.62,
+        "rssfilekb": 12996,
+        "rssfilemb": 12.69
+      },
+      "plus5s": {
+        "phase": "case-2097152-single-rep1/plus5s",
+        "at": "2026-12-06T11:35:34+08:00",
+        "vmrsskb": 43464,
+        "vmrssmb": 42.45,
+        "vmhwmkb": 51424,
+        "vmhwmmb": 50.22,
+        "vmpeakkb": 95412,
+        "vmpeakmb": 93.18,
+        "rssanonkb": 30340,
+        "rssanonmb": 29.63,
+        "rssfilekb": 13124,
+        "rssfilemb": 12.82
+      },
+      "writePeakVmHwmMb": 50.22,
+      "settledVmRssMb": 42.45,
+      "restartAfter": {
+        "phase": "case-2097152-single-rep1/restart-after",
+        "samples": [
+          {
+            "phase": "case-2097152-single-rep1/restart-after/sample1",
+            "at": "2026-12-06T11:35:37+08:00",
+            "vmrsskb": 16304,
+            "vmrssmb": 15.92,
+            "vmhwmkb": 18180,
+            "vmhwmmb": 17.75,
+            "vmpeakkb": 58428,
+            "vmpeakmb": 57.06,
+            "rssanonkb": 5908,
+            "rssanonmb": 5.77,
+            "rssfilekb": 10396,
+            "rssfilemb": 10.15
+          },
+          {
+            "phase": "case-2097152-single-rep1/restart-after/sample2",
+            "at": "2026-12-06T11:35:38+08:00",
+            "vmrsskb": 16304,
+            "vmrssmb": 15.92,
+            "vmhwmkb": 18180,
+            "vmhwmmb": 17.75,
+            "vmpeakkb": 58428,
+            "vmpeakmb": 57.06,
+            "rssanonkb": 5908,
+            "rssanonmb": 5.77,
+            "rssfilekb": 10396,
+            "rssfilemb": 10.15
+          },
+          {
+            "phase": "case-2097152-single-rep1/restart-after/sample3",
+            "at": "2026-12-06T11:35:39+08:00",
+            "vmrsskb": 16304,
+            "vmrssmb": 15.92,
+            "vmhwmkb": 18180,
+            "vmhwmmb": 17.75,
+            "vmpeakkb": 58428,
+            "vmpeakmb": 57.06,
+            "rssanonkb": 5908,
+            "rssanonmb": 5.77,
+            "rssfilekb": 10396,
+            "rssfilemb": 10.15
+          }
+        ],
+        "vmRssMedianMb": 15.92,
+        "vmHwmMaxMb": 17.75,
+        "vmPeakMaxMb": 57.06,
+        "rssAnonMedianKb": 5908
+      },
+      "daemonStart": {
+        "exitCode": 0,
+        "externalStartupMs": 320.25,
+        "stdout": "daemon 已就绪（http://127.0.0.1:37685/mcp）\npid: 21624\nport: 37685\n",
+        "stderr": "正在启动 daemon…\n",
+        "daemonPid": 21624,
+        "port": 37685,
+        "healthy": true,
+        "health": {
+          "version": "0.1.0",
+          "protocolVersion": "2026-07-28",
+          "ready": true,
+          "indexReady": true,
+          "state": "ready",
+          "host": "root"
+        }
+      },
+      "writeReadiness": {
+        "ok": true,
+        "attempts": 2,
+        "waitMs": 551.1,
+        "lastError": "{\"jsonrpc\":\"2.0\",\"id\":900,\"result\":{\"resultType\":\"complete\",\"content\":[{\"type\":\"text\",\"text\":\"错误 [E_BUSY]: daemon 维护中或正在退出，写操作暂不可用；请稍后重试\"}],\"isError\":true}}"
+      },
+      "storedFile": "notes/body-memory-probe/body memory body-memory-2097152-single-1-3606.md",
+      "writePeakVmPeakMb": 93.18,
+      "writeAfterVmRssMb": 42.32,
+      "writeWallMs": 702.84,
+      "stopBeforeRestart": {
+        "daemonPid": 21624,
+        "exitCode": 0,
+        "processExited": true,
+        "forced": false,
+        "wallMs": 705.23
+      },
+      "restartStart": {
+        "exitCode": 0,
+        "externalStartupMs": 162.16,
+        "stdout": "daemon 已就绪（http://127.0.0.1:37685/mcp）\npid: 24441\nport: 37685\n",
+        "stderr": "正在启动 daemon…\n",
+        "daemonPid": 24441,
+        "port": 37685,
+        "healthy": true,
+        "health": {
+          "version": "0.1.0",
+          "protocolVersion": "2026-07-28",
+          "ready": true,
+          "indexReady": true,
+          "state": "ready",
+          "host": "root"
+        }
+      },
+      "finalStop": {
+        "daemonPid": 24441,
+        "exitCode": 0,
+        "processExited": true,
+        "forced": false,
+        "wallMs": 678.19
+      },
+      "caseId": "2B-single-rep1"
+    },
+    {
+      "bodyBytes": 2097152,
+      "tokenMode": "multi-token",
+      "rep": 1,
+      "status": "pass",
+      "error": null,
+      "write": {
+        "ok": true,
+        "wallMs": 726.39,
+        "httpStatus": 200,
+        "path": "notes/body-memory-probe/body memory body-memory-2097152-multi-1-3606.md",
+        "action": "created",
+        "error": null
+      },
+      "bodyBytesUtf8": 2097152,
+      "storedFileBytes": 2097335,
+      "bodyVerified": true,
+      "idle": {
+        "phase": "case-2097152-multi-rep1/idle",
+        "samples": [
+          {
+            "phase": "case-2097152-multi-rep1/idle/sample1",
+            "at": "2026-12-06T11:35:43+08:00",
+            "vmrsskb": 18552,
+            "vmrssmb": 18.12,
+            "vmhwmkb": 24992,
+            "vmhwmmb": 24.41,
+            "vmpeakkb": 75504,
+            "vmpeakmb": 73.73,
+            "rssanonkb": 7684,
+            "rssanonmb": 7.5,
+            "rssfilekb": 10868,
+            "rssfilemb": 10.61
+          },
+          {
+            "phase": "case-2097152-multi-rep1/idle/sample2",
+            "at": "2026-12-06T11:35:44+08:00",
+            "vmrsskb": 18552,
+            "vmrssmb": 18.12,
+            "vmhwmkb": 24992,
+            "vmhwmmb": 24.41,
+            "vmpeakkb": 75504,
+            "vmpeakmb": 73.73,
+            "rssanonkb": 7684,
+            "rssanonmb": 7.5,
+            "rssfilekb": 10868,
+            "rssfilemb": 10.61
+          },
+          {
+            "phase": "case-2097152-multi-rep1/idle/sample3",
+            "at": "2026-12-06T11:35:45+08:00",
+            "vmrsskb": 18552,
+            "vmrssmb": 18.12,
+            "vmhwmkb": 24992,
+            "vmhwmmb": 24.41,
+            "vmpeakkb": 75504,
+            "vmpeakmb": 73.73,
+            "rssanonkb": 7684,
+            "rssanonmb": 7.5,
+            "rssfilekb": 10868,
+            "rssfilemb": 10.61
+          }
+        ],
+        "vmRssMedianMb": 18.12,
+        "vmHwmMaxMb": 24.41,
+        "vmPeakMaxMb": 73.73,
+        "rssAnonMedianKb": 7684
+      },
+      "writeAfter": {
+        "phase": "case-2097152-multi-rep1/write-after",
+        "at": "2026-12-06T11:35:46+08:00",
+        "vmrsskb": 96376,
+        "vmrssmb": 94.12,
+        "vmhwmkb": 104460,
+        "vmhwmmb": 102.01,
+        "vmpeakkb": 148464,
+        "vmpeakmb": 144.98,
+        "rssanonkb": 83948,
+        "rssanonmb": 81.98,
+        "rssfilekb": 12428,
+        "rssfilemb": 12.14
+      },
+      "plus1s": {
+        "phase": "case-2097152-multi-rep1/plus1s",
+        "at": "2026-12-06T11:35:47+08:00",
+        "vmrsskb": 96328,
+        "vmrssmb": 94.07,
+        "vmhwmkb": 104460,
+        "vmhwmmb": 102.01,
+        "vmpeakkb": 148464,
+        "vmpeakmb": 144.98,
+        "rssanonkb": 83972,
+        "rssanonmb": 82.0,
+        "rssfilekb": 12356,
+        "rssfilemb": 12.07
+      },
+      "plus5s": {
+        "phase": "case-2097152-multi-rep1/plus5s",
+        "at": "2026-12-06T11:35:51+08:00",
+        "vmrsskb": 96332,
+        "vmrssmb": 94.07,
+        "vmhwmkb": 104460,
+        "vmhwmmb": 102.01,
+        "vmpeakkb": 148464,
+        "vmpeakmb": 144.98,
+        "rssanonkb": 83976,
+        "rssanonmb": 82.01,
+        "rssfilekb": 12356,
+        "rssfilemb": 12.07
+      },
+      "writePeakVmHwmMb": 102.01,
+      "settledVmRssMb": 94.07,
+      "restartAfter": {
+        "phase": "case-2097152-multi-rep1/restart-after",
+        "samples": [
+          {
+            "phase": "case-2097152-multi-rep1/restart-after/sample1",
+            "at": "2026-12-06T11:35:54+08:00",
+            "vmrsskb": 15744,
+            "vmrssmb": 15.38,
+            "vmhwmkb": 17552,
+            "vmhwmmb": 17.14,
+            "vmpeakkb": 58388,
+            "vmpeakmb": 57.02,
+            "rssanonkb": 5872,
+            "rssanonmb": 5.73,
+            "rssfilekb": 9872,
+            "rssfilemb": 9.64
+          },
+          {
+            "phase": "case-2097152-multi-rep1/restart-after/sample2",
+            "at": "2026-12-06T11:35:55+08:00",
+            "vmrsskb": 15744,
+            "vmrssmb": 15.38,
+            "vmhwmkb": 17552,
+            "vmhwmmb": 17.14,
+            "vmpeakkb": 58388,
+            "vmpeakmb": 57.02,
+            "rssanonkb": 5872,
+            "rssanonmb": 5.73,
+            "rssfilekb": 9872,
+            "rssfilemb": 9.64
+          },
+          {
+            "phase": "case-2097152-multi-rep1/restart-after/sample3",
+            "at": "2026-12-06T11:35:56+08:00",
+            "vmrsskb": 15744,
+            "vmrssmb": 15.38,
+            "vmhwmkb": 17552,
+            "vmhwmmb": 17.14,
+            "vmpeakkb": 58388,
+            "vmpeakmb": 57.02,
+            "rssanonkb": 5872,
+            "rssanonmb": 5.73,
+            "rssfilekb": 9872,
+            "rssfilemb": 9.64
+          }
+        ],
+        "vmRssMedianMb": 15.38,
+        "vmHwmMaxMb": 17.14,
+        "vmPeakMaxMb": 57.02,
+        "rssAnonMedianKb": 5872
+      },
+      "daemonStart": {
+        "exitCode": 0,
+        "externalStartupMs": 279.14,
+        "stdout": "daemon 已就绪（http://127.0.0.1:35309/mcp）\npid: 25011\nport: 35309\n",
+        "stderr": "正在启动 daemon…\n",
+        "daemonPid": 25011,
+        "port": 35309,
+        "healthy": true,
+        "health": {
+          "version": "0.1.0",
+          "protocolVersion": "2026-07-28",
+          "ready": true,
+          "indexReady": true,
+          "state": "ready",
+          "host": "root"
+        }
+      },
+      "writeReadiness": {
+        "ok": true,
+        "attempts": 1,
+        "waitMs": 255.06,
+        "lastError": null
+      },
+      "storedFile": "notes/body-memory-probe/body memory body-memory-2097152-multi-1-3606.md",
+      "writePeakVmPeakMb": 144.98,
+      "writeAfterVmRssMb": 94.12,
+      "writeWallMs": 726.39,
+      "stopBeforeRestart": {
+        "daemonPid": 25011,
+        "exitCode": 0,
+        "processExited": true,
+        "forced": false,
+        "wallMs": 653.56
+      },
+      "restartStart": {
+        "exitCode": 0,
+        "externalStartupMs": 156.33,
+        "stdout": "daemon 已就绪（http://127.0.0.1:35309/mcp）\npid: 29477\nport: 35309\n",
+        "stderr": "正在启动 daemon…\n",
+        "daemonPid": 29477,
+        "port": 35309,
+        "healthy": true,
+        "health": {
+          "version": "0.1.0",
+          "protocolVersion": "2026-07-28",
+          "ready": true,
+          "indexReady": true,
+          "state": "ready",
+          "host": "root"
+        }
+      },
+      "finalStop": {
+        "daemonPid": 29477,
+        "exitCode": 0,
+        "processExited": true,
+        "forced": false,
+        "wallMs": 602.84
+      },
+      "caseId": "2B-multi-rep1"
+    },
+    {
+      "bodyBytes": 4194304,
+      "tokenMode": "single-token",
+      "rep": 1,
+      "status": "pass",
+      "error": null,
+      "write": {
+        "ok": true,
+        "wallMs": 396.5,
+        "httpStatus": 200,
+        "path": "notes/body-memory-probe/body memory body-memory-4194304-single-1-3606.md",
+        "action": "created",
+        "error": null
+      },
+      "bodyBytesUtf8": 4194304,
+      "storedFileBytes": 4194488,
+      "bodyVerified": true,
+      "idle": {
+        "phase": "case-4194304-single-rep1/idle",
+        "samples": [
+          {
+            "phase": "case-4194304-single-rep1/idle/sample1",
+            "at": "2026-12-06T11:35:59+08:00",
+            "vmrsskb": 18660,
+            "vmrssmb": 18.22,
+            "vmhwmkb": 25096,
+            "vmhwmmb": 24.51,
+            "vmpeakkb": 75456,
+            "vmpeakmb": 73.69,
+            "rssanonkb": 7756,
+            "rssanonmb": 7.57,
+            "rssfilekb": 10904,
+            "rssfilemb": 10.65
+          },
+          {
+            "phase": "case-4194304-single-rep1/idle/sample2",
+            "at": "2026-12-06T11:36:00+08:00",
+            "vmrsskb": 18660,
+            "vmrssmb": 18.22,
+            "vmhwmkb": 25096,
+            "vmhwmmb": 24.51,
+            "vmpeakkb": 75456,
+            "vmpeakmb": 73.69,
+            "rssanonkb": 7756,
+            "rssanonmb": 7.57,
+            "rssfilekb": 10904,
+            "rssfilemb": 10.65
+          },
+          {
+            "phase": "case-4194304-single-rep1/idle/sample3",
+            "at": "2026-12-06T11:36:01+08:00",
+            "vmrsskb": 18660,
+            "vmrssmb": 18.22,
+            "vmhwmkb": 25096,
+            "vmhwmmb": 24.51,
+            "vmpeakkb": 75456,
+            "vmpeakmb": 73.69,
+            "rssanonkb": 7756,
+            "rssanonmb": 7.57,
+            "rssfilekb": 10904,
+            "rssfilemb": 10.65
+          }
+        ],
+        "vmRssMedianMb": 18.22,
+        "vmHwmMaxMb": 24.51,
+        "vmPeakMaxMb": 73.69,
+        "rssAnonMedianKb": 7756
+      },
+      "writeAfter": {
+        "phase": "case-4194304-single-rep1/write-after",
+        "at": "2026-12-06T11:36:02+08:00",
+        "vmrsskb": 57612,
+        "vmrssmb": 56.26,
+        "vmhwmkb": 75936,
+        "vmhwmmb": 74.16,
+        "vmpeakkb": 117960,
+        "vmpeakmb": 115.2,
+        "rssanonkb": 44636,
+        "rssanonmb": 43.59,
+        "rssfilekb": 12976,
+        "rssfilemb": 12.67
+      },
+      "plus1s": {
+        "phase": "case-4194304-single-rep1/plus1s",
+        "at": "2026-12-06T11:36:03+08:00",
+        "vmrsskb": 57612,
+        "vmrssmb": 56.26,
+        "vmhwmkb": 75936,
+        "vmhwmmb": 74.16,
+        "vmpeakkb": 117960,
+        "vmpeakmb": 115.2,
+        "rssanonkb": 44636,
+        "rssanonmb": 43.59,
+        "rssfilekb": 12976,
+        "rssfilemb": 12.67
+      },
+      "plus5s": {
+        "phase": "case-4194304-single-rep1/plus5s",
+        "at": "2026-12-06T11:36:07+08:00",
+        "vmrsskb": 57612,
+        "vmrssmb": 56.26,
+        "vmhwmkb": 75936,
+        "vmhwmmb": 74.16,
+        "vmpeakkb": 117960,
+        "vmpeakmb": 115.2,
+        "rssanonkb": 44636,
+        "rssanonmb": 43.59,
+        "rssfilekb": 12976,
+        "rssfilemb": 12.67
+      },
+      "writePeakVmHwmMb": 74.16,
+      "settledVmRssMb": 56.26,
+      "restartAfter": {
+        "phase": "case-4194304-single-rep1/restart-after",
+        "samples": [
+          {
+            "phase": "case-4194304-single-rep1/restart-after/sample1",
+            "at": "2026-12-06T11:36:10+08:00",
+            "vmrsskb": 18292,
+            "vmrssmb": 17.86,
+            "vmhwmkb": 22204,
+            "vmhwmmb": 21.68,
+            "vmpeakkb": 60504,
+            "vmpeakmb": 59.09,
+            "rssanonkb": 7920,
+            "rssanonmb": 7.73,
+            "rssfilekb": 10372,
+            "rssfilemb": 10.13
+          },
+          {
+            "phase": "case-4194304-single-rep1/restart-after/sample2",
+            "at": "2026-12-06T11:36:11+08:00",
+            "vmrsskb": 18292,
+            "vmrssmb": 17.86,
+            "vmhwmkb": 22204,
+            "vmhwmmb": 21.68,
+            "vmpeakkb": 60504,
+            "vmpeakmb": 59.09,
+            "rssanonkb": 7920,
+            "rssanonmb": 7.73,
+            "rssfilekb": 10372,
+            "rssfilemb": 10.13
+          },
+          {
+            "phase": "case-4194304-single-rep1/restart-after/sample3",
+            "at": "2026-12-06T11:36:12+08:00",
+            "vmrsskb": 18292,
+            "vmrssmb": 17.86,
+            "vmhwmkb": 22204,
+            "vmhwmmb": 21.68,
+            "vmpeakkb": 60504,
+            "vmpeakmb": 59.09,
+            "rssanonkb": 7920,
+            "rssanonmb": 7.73,
+            "rssfilekb": 10372,
+            "rssfilemb": 10.13
+          }
+        ],
+        "vmRssMedianMb": 17.86,
+        "vmHwmMaxMb": 21.68,
+        "vmPeakMaxMb": 59.09,
+        "rssAnonMedianKb": 7920
+      },
+      "daemonStart": {
+        "exitCode": 0,
+        "externalStartupMs": 115.33,
+        "stdout": "daemon 已就绪（http://127.0.0.1:47577/mcp）\npid: 29498\nport: 47577\n",
+        "stderr": "正在启动 daemon…\n",
+        "daemonPid": 29498,
+        "port": 47577,
+        "healthy": true,
+        "health": {
+          "version": "0.1.0",
+          "protocolVersion": "2026-07-28",
+          "ready": true,
+          "indexReady": true,
+          "state": "ready",
+          "host": "root"
+        }
+      },
+      "writeReadiness": {
+        "ok": true,
+        "attempts": 1,
+        "waitMs": 241.5,
+        "lastError": null
+      },
+      "storedFile": "notes/body-memory-probe/body memory body-memory-4194304-single-1-3606.md",
+      "writePeakVmPeakMb": 115.2,
+      "writeAfterVmRssMb": 56.26,
+      "writeWallMs": 396.5,
+      "stopBeforeRestart": {
+        "daemonPid": 29498,
+        "exitCode": 0,
+        "processExited": true,
+        "forced": false,
+        "wallMs": 653.76
+      },
+      "restartStart": {
+        "exitCode": 0,
+        "externalStartupMs": 170.06,
+        "stdout": "daemon 已就绪（http://127.0.0.1:47577/mcp）\npid: 29526\nport: 47577\n",
+        "stderr": "正在启动 daemon…\n",
+        "daemonPid": 29526,
+        "port": 47577,
+        "healthy": true,
+        "health": {
+          "version": "0.1.0",
+          "protocolVersion": "2026-07-28",
+          "ready": true,
+          "indexReady": true,
+          "state": "ready",
+          "host": "root"
+        }
+      },
+      "finalStop": {
+        "daemonPid": 29526,
+        "exitCode": 0,
+        "processExited": true,
+        "forced": false,
+        "wallMs": 602.89
+      },
+      "caseId": "4B-single-rep1"
+    },
+    {
+      "bodyBytes": 4194304,
+      "tokenMode": "multi-token",
+      "rep": 1,
+      "status": "pass",
+      "error": null,
+      "write": {
+        "ok": true,
+        "wallMs": 765.06,
+        "httpStatus": 200,
+        "path": "notes/body-memory-probe/body memory body-memory-4194304-multi-1-3606.md",
+        "action": "created",
+        "error": null
+      },
+      "bodyBytesUtf8": 4194304,
+      "storedFileBytes": 4194487,
+      "bodyVerified": true,
+      "idle": {
+        "phase": "case-4194304-multi-rep1/idle",
+        "samples": [
+          {
+            "phase": "case-4194304-multi-rep1/idle/sample1",
+            "at": "2026-12-06T11:36:15+08:00",
+            "vmrsskb": 20080,
+            "vmrssmb": 19.61,
+            "vmhwmkb": 24228,
+            "vmhwmmb": 23.66,
+            "vmpeakkb": 75508,
+            "vmpeakmb": 73.74,
+            "rssanonkb": 9264,
+            "rssanonmb": 9.05,
+            "rssfilekb": 10816,
+            "rssfilemb": 10.56
+          },
+          {
+            "phase": "case-4194304-multi-rep1/idle/sample2",
+            "at": "2026-12-06T11:36:16+08:00",
+            "vmrsskb": 20080,
+            "vmrssmb": 19.61,
+            "vmhwmkb": 24228,
+            "vmhwmmb": 23.66,
+            "vmpeakkb": 75508,
+            "vmpeakmb": 73.74,
+            "rssanonkb": 9264,
+            "rssanonmb": 9.05,
+            "rssfilekb": 10816,
+            "rssfilemb": 10.56
+          },
+          {
+            "phase": "case-4194304-multi-rep1/idle/sample3",
+            "at": "2026-12-06T11:36:17+08:00",
+            "vmrsskb": 20080,
+            "vmrssmb": 19.61,
+            "vmhwmkb": 24228,
+            "vmhwmmb": 23.66,
+            "vmpeakkb": 75508,
+            "vmpeakmb": 73.74,
+            "rssanonkb": 9264,
+            "rssanonmb": 9.05,
+            "rssfilekb": 10816,
+            "rssfilemb": 10.56
+          }
+        ],
+        "vmRssMedianMb": 19.61,
+        "vmHwmMaxMb": 23.66,
+        "vmPeakMaxMb": 73.74,
+        "rssAnonMedianKb": 9264
+      },
+      "writeAfter": {
+        "phase": "case-4194304-multi-rep1/write-after",
+        "at": "2026-12-06T11:36:18+08:00",
+        "vmrsskb": 175324,
+        "vmrssmb": 171.21,
+        "vmhwmkb": 191780,
+        "vmhwmmb": 187.29,
+        "vmpeakkb": 237568,
+        "vmpeakmb": 232.0,
+        "rssanonkb": 162560,
+        "rssanonmb": 158.75,
+        "rssfilekb": 12764,
+        "rssfilemb": 12.46
+      },
+      "plus1s": {
+        "phase": "case-4194304-multi-rep1/plus1s",
+        "at": "2026-12-06T11:36:19+08:00",
+        "vmrsskb": 175324,
+        "vmrssmb": 171.21,
+        "vmhwmkb": 191780,
+        "vmhwmmb": 187.29,
+        "vmpeakkb": 237568,
+        "vmpeakmb": 232.0,
+        "rssanonkb": 162560,
+        "rssanonmb": 158.75,
+        "rssfilekb": 12764,
+        "rssfilemb": 12.46
+      },
+      "plus5s": {
+        "phase": "case-4194304-multi-rep1/plus5s",
+        "at": "2026-12-06T11:36:23+08:00",
+        "vmrsskb": 175328,
+        "vmrssmb": 171.22,
+        "vmhwmkb": 191780,
+        "vmhwmmb": 187.29,
+        "vmpeakkb": 237568,
+        "vmpeakmb": 232.0,
+        "rssanonkb": 162564,
+        "rssanonmb": 158.75,
+        "rssfilekb": 12764,
+        "rssfilemb": 12.46
+      },
+      "writePeakVmHwmMb": 187.29,
+      "settledVmRssMb": 171.22,
+      "restartAfter": {
+        "phase": "case-4194304-multi-rep1/restart-after",
+        "samples": [
+          {
+            "phase": "case-4194304-multi-rep1/restart-after/sample1",
+            "at": "2026-12-06T11:36:26+08:00",
+            "vmrsskb": 18228,
+            "vmrssmb": 17.8,
+            "vmhwmkb": 22140,
+            "vmhwmmb": 21.62,
+            "vmpeakkb": 60832,
+            "vmpeakmb": 59.41,
+            "rssanonkb": 7952,
+            "rssanonmb": 7.77,
+            "rssfilekb": 10276,
+            "rssfilemb": 10.04
+          },
+          {
+            "phase": "case-4194304-multi-rep1/restart-after/sample2",
+            "at": "2026-12-06T11:36:27+08:00",
+            "vmrsskb": 18228,
+            "vmrssmb": 17.8,
+            "vmhwmkb": 22140,
+            "vmhwmmb": 21.62,
+            "vmpeakkb": 60832,
+            "vmpeakmb": 59.41,
+            "rssanonkb": 7952,
+            "rssanonmb": 7.77,
+            "rssfilekb": 10276,
+            "rssfilemb": 10.04
+          },
+          {
+            "phase": "case-4194304-multi-rep1/restart-after/sample3",
+            "at": "2026-12-06T11:36:28+08:00",
+            "vmrsskb": 18228,
+            "vmrssmb": 17.8,
+            "vmhwmkb": 22140,
+            "vmhwmmb": 21.62,
+            "vmpeakkb": 60832,
+            "vmpeakmb": 59.41,
+            "rssanonkb": 7952,
+            "rssanonmb": 7.77,
+            "rssfilekb": 10276,
+            "rssfilemb": 10.04
+          }
+        ],
+        "vmRssMedianMb": 17.8,
+        "vmHwmMaxMb": 21.62,
+        "vmPeakMaxMb": 59.41,
+        "rssAnonMedianKb": 7952
+      },
+      "daemonStart": {
+        "exitCode": 0,
+        "externalStartupMs": 161.88,
+        "stdout": "daemon 已就绪（http://127.0.0.1:40247/mcp）\npid: 29547\nport: 40247\n",
+        "stderr": "正在启动 daemon…\n",
+        "daemonPid": 29547,
+        "port": 40247,
+        "healthy": true,
+        "health": {
+          "version": "0.1.0",
+          "protocolVersion": "2026-07-28",
+          "ready": true,
+          "indexReady": true,
+          "state": "ready",
+          "host": "root"
+        }
+      },
+      "writeReadiness": {
+        "ok": true,
+        "attempts": 1,
+        "waitMs": 213.67,
+        "lastError": null
+      },
+      "storedFile": "notes/body-memory-probe/body memory body-memory-4194304-multi-1-3606.md",
+      "writePeakVmPeakMb": 232.0,
+      "writeAfterVmRssMb": 171.21,
+      "writeWallMs": 765.06,
+      "stopBeforeRestart": {
+        "daemonPid": 29547,
+        "exitCode": 0,
+        "processExited": true,
+        "forced": false,
+        "wallMs": 554.06
+      },
+      "restartStart": {
+        "exitCode": 0,
+        "externalStartupMs": 198.31,
+        "stdout": "daemon 已就绪（http://127.0.0.1:40247/mcp）\npid: 29575\nport: 40247\n",
+        "stderr": "正在启动 daemon…\n",
+        "daemonPid": 29575,
+        "port": 40247,
+        "healthy": true,
+        "health": {
+          "version": "0.1.0",
+          "protocolVersion": "2026-07-28",
+          "ready": true,
+          "indexReady": true,
+          "state": "ready",
+          "host": "root"
+        }
+      },
+      "finalStop": {
+        "daemonPid": 29575,
+        "exitCode": 0,
+        "processExited": true,
+        "forced": false,
+        "wallMs": 452.83
+      },
+      "caseId": "4B-multi-rep1"
+    },
+    {
+      "bodyBytes": 8388608,
+      "tokenMode": "single-token",
+      "rep": 1,
+      "status": "pass",
+      "error": null,
+      "write": {
+        "ok": true,
+        "wallMs": 585.63,
+        "httpStatus": 200,
+        "path": "notes/body-memory-probe/body memory body-memory-8388608-single-1-3606.md",
+        "action": "created",
+        "error": null
+      },
+      "bodyBytesUtf8": 8388608,
+      "storedFileBytes": 8388792,
+      "bodyVerified": true,
+      "idle": {
+        "phase": "case-8388608-single-rep1/idle",
+        "samples": [
+          {
+            "phase": "case-8388608-single-rep1/idle/sample1",
+            "at": "2026-12-06T11:36:31+08:00",
+            "vmrsskb": 21212,
+            "vmrssmb": 20.71,
+            "vmhwmkb": 27404,
+            "vmhwmmb": 26.76,
+            "vmpeakkb": 76576,
+            "vmpeakmb": 74.78,
+            "rssanonkb": 10192,
+            "rssanonmb": 9.95,
+            "rssfilekb": 11020,
+            "rssfilemb": 10.76
+          },
+          {
+            "phase": "case-8388608-single-rep1/idle/sample2",
+            "at": "2026-12-06T11:36:32+08:00",
+            "vmrsskb": 21212,
+            "vmrssmb": 20.71,
+            "vmhwmkb": 27404,
+            "vmhwmmb": 26.76,
+            "vmpeakkb": 76576,
+            "vmpeakmb": 74.78,
+            "rssanonkb": 10192,
+            "rssanonmb": 9.95,
+            "rssfilekb": 11020,
+            "rssfilemb": 10.76
+          },
+          {
+            "phase": "case-8388608-single-rep1/idle/sample3",
+            "at": "2026-12-06T11:36:33+08:00",
+            "vmrsskb": 21212,
+            "vmrssmb": 20.71,
+            "vmhwmkb": 27404,
+            "vmhwmmb": 26.76,
+            "vmpeakkb": 76576,
+            "vmpeakmb": 74.78,
+            "rssanonkb": 10192,
+            "rssanonmb": 9.95,
+            "rssfilekb": 11020,
+            "rssfilemb": 10.76
+          }
+        ],
+        "vmRssMedianMb": 20.71,
+        "vmHwmMaxMb": 26.76,
+        "vmPeakMaxMb": 74.78,
+        "rssAnonMedianKb": 10192
+      },
+      "writeAfter": {
+        "phase": "case-8388608-single-rep1/write-after",
+        "at": "2026-12-06T11:36:34+08:00",
+        "vmrsskb": 38736,
+        "vmrssmb": 37.83,
+        "vmhwmkb": 136216,
+        "vmhwmmb": 133.02,
+        "vmpeakkb": 180752,
+        "vmpeakmb": 176.52,
+        "rssanonkb": 27188,
+        "rssanonmb": 26.55,
+        "rssfilekb": 11548,
+        "rssfilemb": 11.28
+      },
+      "plus1s": {
+        "phase": "case-8388608-single-rep1/plus1s",
+        "at": "2026-12-06T11:36:35+08:00",
+        "vmrsskb": 38996,
+        "vmrssmb": 38.08,
+        "vmhwmkb": 136216,
+        "vmhwmmb": 133.02,
+        "vmpeakkb": 180752,
+        "vmpeakmb": 176.52,
+        "rssanonkb": 27448,
+        "rssanonmb": 26.8,
+        "rssfilekb": 11548,
+        "rssfilemb": 11.28
+      },
+      "plus5s": {
+        "phase": "case-8388608-single-rep1/plus5s",
+        "at": "2026-12-06T11:36:39+08:00",
+        "vmrsskb": 39000,
+        "vmrssmb": 38.09,
+        "vmhwmkb": 136216,
+        "vmhwmmb": 133.02,
+        "vmpeakkb": 180752,
+        "vmpeakmb": 176.52,
+        "rssanonkb": 27452,
+        "rssanonmb": 26.81,
+        "rssfilekb": 11548,
+        "rssfilemb": 11.28
+      },
+      "writePeakVmHwmMb": 133.02,
+      "settledVmRssMb": 38.09,
+      "restartAfter": {
+        "phase": "case-8388608-single-rep1/restart-after",
+        "samples": [
+          {
+            "phase": "case-8388608-single-rep1/restart-after/sample1",
+            "at": "2026-12-06T11:36:42+08:00",
+            "vmrsskb": 22276,
+            "vmrssmb": 21.75,
+            "vmhwmkb": 30180,
+            "vmhwmmb": 29.47,
+            "vmpeakkb": 64992,
+            "vmpeakmb": 63.47,
+            "rssanonkb": 12080,
+            "rssanonmb": 11.8,
+            "rssfilekb": 10196,
+            "rssfilemb": 9.96
+          },
+          {
+            "phase": "case-8388608-single-rep1/restart-after/sample2",
+            "at": "2026-12-06T11:36:43+08:00",
+            "vmrsskb": 22276,
+            "vmrssmb": 21.75,
+            "vmhwmkb": 30180,
+            "vmhwmmb": 29.47,
+            "vmpeakkb": 64992,
+            "vmpeakmb": 63.47,
+            "rssanonkb": 12080,
+            "rssanonmb": 11.8,
+            "rssfilekb": 10196,
+            "rssfilemb": 9.96
+          },
+          {
+            "phase": "case-8388608-single-rep1/restart-after/sample3",
+            "at": "2026-12-06T11:36:44+08:00",
+            "vmrsskb": 22276,
+            "vmrssmb": 21.75,
+            "vmhwmkb": 30180,
+            "vmhwmmb": 29.47,
+            "vmpeakkb": 64992,
+            "vmpeakmb": 63.47,
+            "rssanonkb": 12080,
+            "rssanonmb": 11.8,
+            "rssfilekb": 10196,
+            "rssfilemb": 9.96
+          }
+        ],
+        "vmRssMedianMb": 21.75,
+        "vmHwmMaxMb": 29.47,
+        "vmPeakMaxMb": 63.47,
+        "rssAnonMedianKb": 12080
+      },
+      "daemonStart": {
+        "exitCode": 0,
+        "externalStartupMs": 102.63,
+        "stdout": "daemon 已就绪（http://127.0.0.1:46033/mcp）\npid: 29596\nport: 46033\n",
+        "stderr": "正在启动 daemon…\n",
+        "daemonPid": 29596,
+        "port": 46033,
+        "healthy": true,
+        "health": {
+          "version": "0.1.0",
+          "protocolVersion": "2026-07-28",
+          "ready": true,
+          "indexReady": true,
+          "state": "ready",
+          "host": "root"
+        }
+      },
+      "writeReadiness": {
+        "ok": true,
+        "attempts": 2,
+        "waitMs": 413.68,
+        "lastError": "{\"jsonrpc\":\"2.0\",\"id\":900,\"result\":{\"resultType\":\"complete\",\"content\":[{\"type\":\"text\",\"text\":\"错误 [E_BUSY]: daemon 维护中或正在退出，写操作暂不可用；请稍后重试\"}],\"isError\":true}}"
+      },
+      "storedFile": "notes/body-memory-probe/body memory body-memory-8388608-single-1-3606.md",
+      "writePeakVmPeakMb": 176.52,
+      "writeAfterVmRssMb": 37.83,
+      "writeWallMs": 585.63,
+      "stopBeforeRestart": {
+        "daemonPid": 29596,
+        "exitCode": 0,
+        "processExited": true,
+        "forced": false,
+        "wallMs": 653.39
+      },
+      "restartStart": {
+        "exitCode": 0,
+        "externalStartupMs": 152.98,
+        "stdout": "daemon 已就绪（http://127.0.0.1:46033/mcp）\npid: 29624\nport: 46033\n",
+        "stderr": "正在启动 daemon…\n",
+        "daemonPid": 29624,
+        "port": 46033,
+        "healthy": true,
+        "health": {
+          "version": "0.1.0",
+          "protocolVersion": "2026-07-28",
+          "ready": true,
+          "indexReady": true,
+          "state": "ready",
+          "host": "root"
+        }
+      },
+      "finalStop": {
+        "daemonPid": 29624,
+        "exitCode": 0,
+        "processExited": true,
+        "forced": false,
+        "wallMs": 452.65
+      },
+      "caseId": "8B-single-rep1"
+    },
+    {
+      "bodyBytes": 8388608,
+      "tokenMode": "multi-token",
+      "rep": 1,
+      "status": "pass",
+      "error": null,
+      "write": {
+        "ok": true,
+        "wallMs": 1309.78,
+        "httpStatus": 200,
+        "path": "notes/body-memory-probe/body memory body-memory-8388608-multi-1-3606.md",
+        "action": "created",
+        "error": null
+      },
+      "bodyBytesUtf8": 8388608,
+      "storedFileBytes": 8388791,
+      "bodyVerified": true,
+      "idle": {
+        "phase": "case-8388608-multi-rep1/idle",
+        "samples": [
+          {
+            "phase": "case-8388608-multi-rep1/idle/sample1",
+            "at": "2026-12-06T11:36:47+08:00",
+            "vmrsskb": 23812,
+            "vmrssmb": 23.25,
+            "vmhwmkb": 30640,
+            "vmhwmmb": 29.92,
+            "vmpeakkb": 76680,
+            "vmpeakmb": 74.88,
+            "rssanonkb": 12836,
+            "rssanonmb": 12.54,
+            "rssfilekb": 10976,
+            "rssfilemb": 10.72
+          },
+          {
+            "phase": "case-8388608-multi-rep1/idle/sample2",
+            "at": "2026-12-06T11:36:48+08:00",
+            "vmrsskb": 23812,
+            "vmrssmb": 23.25,
+            "vmhwmkb": 30640,
+            "vmhwmmb": 29.92,
+            "vmpeakkb": 76680,
+            "vmpeakmb": 74.88,
+            "rssanonkb": 12836,
+            "rssanonmb": 12.54,
+            "rssfilekb": 10976,
+            "rssfilemb": 10.72
+          },
+          {
+            "phase": "case-8388608-multi-rep1/idle/sample3",
+            "at": "2026-12-06T11:36:49+08:00",
+            "vmrsskb": 23812,
+            "vmrssmb": 23.25,
+            "vmhwmkb": 30640,
+            "vmhwmmb": 29.92,
+            "vmpeakkb": 76680,
+            "vmpeakmb": 74.88,
+            "rssanonkb": 12836,
+            "rssanonmb": 12.54,
+            "rssfilekb": 10976,
+            "rssfilemb": 10.72
+          }
+        ],
+        "vmRssMedianMb": 23.25,
+        "vmHwmMaxMb": 29.92,
+        "vmPeakMaxMb": 74.88,
+        "rssAnonMedianKb": 12836
+      },
+      "writeAfter": {
+        "phase": "case-8388608-multi-rep1/write-after",
+        "at": "2026-12-06T11:36:50+08:00",
+        "vmrsskb": 333632,
+        "vmrssmb": 325.81,
+        "vmhwmkb": 369148,
+        "vmhwmmb": 360.5,
+        "vmpeakkb": 416424,
+        "vmpeakmb": 406.66,
+        "rssanonkb": 320576,
+        "rssanonmb": 313.06,
+        "rssfilekb": 13056,
+        "rssfilemb": 12.75
+      },
+      "plus1s": {
+        "phase": "case-8388608-multi-rep1/plus1s",
+        "at": "2026-12-06T11:36:51+08:00",
+        "vmrsskb": 333632,
+        "vmrssmb": 325.81,
+        "vmhwmkb": 369148,
+        "vmhwmmb": 360.5,
+        "vmpeakkb": 416424,
+        "vmpeakmb": 406.66,
+        "rssanonkb": 320576,
+        "rssanonmb": 313.06,
+        "rssfilekb": 13056,
+        "rssfilemb": 12.75
+      },
+      "plus5s": {
+        "phase": "case-8388608-multi-rep1/plus5s",
+        "at": "2026-12-06T11:36:55+08:00",
+        "vmrsskb": 333636,
+        "vmrssmb": 325.82,
+        "vmhwmkb": 369148,
+        "vmhwmmb": 360.5,
+        "vmpeakkb": 416424,
+        "vmpeakmb": 406.66,
+        "rssanonkb": 320580,
+        "rssanonmb": 313.07,
+        "rssfilekb": 13056,
+        "rssfilemb": 12.75
+      },
+      "writePeakVmHwmMb": 360.5,
+      "settledVmRssMb": 325.82,
+      "restartAfter": {
+        "phase": "case-8388608-multi-rep1/restart-after",
+        "samples": [
+          {
+            "phase": "case-8388608-multi-rep1/restart-after/sample1",
+            "at": "2026-12-06T11:36:58+08:00",
+            "vmrsskb": 30212,
+            "vmrssmb": 29.5,
+            "vmhwmkb": 30292,
+            "vmhwmmb": 29.58,
+            "vmpeakkb": 73544,
+            "vmpeakmb": 71.82,
+            "rssanonkb": 19996,
+            "rssanonmb": 19.53,
+            "rssfilekb": 10216,
+            "rssfilemb": 9.98
+          },
+          {
+            "phase": "case-8388608-multi-rep1/restart-after/sample2",
+            "at": "2026-12-06T11:36:59+08:00",
+            "vmrsskb": 30212,
+            "vmrssmb": 29.5,
+            "vmhwmkb": 30292,
+            "vmhwmmb": 29.58,
+            "vmpeakkb": 73544,
+            "vmpeakmb": 71.82,
+            "rssanonkb": 19996,
+            "rssanonmb": 19.53,
+            "rssfilekb": 10216,
+            "rssfilemb": 9.98
+          },
+          {
+            "phase": "case-8388608-multi-rep1/restart-after/sample3",
+            "at": "2026-12-06T11:37:00+08:00",
+            "vmrsskb": 30212,
+            "vmrssmb": 29.5,
+            "vmhwmkb": 30292,
+            "vmhwmmb": 29.58,
+            "vmpeakkb": 73544,
+            "vmpeakmb": 71.82,
+            "rssanonkb": 19996,
+            "rssanonmb": 19.53,
+            "rssfilekb": 10216,
+            "rssfilemb": 9.98
+          }
+        ],
+        "vmRssMedianMb": 29.5,
+        "vmHwmMaxMb": 29.58,
+        "vmPeakMaxMb": 71.82,
+        "rssAnonMedianKb": 19996
+      },
+      "daemonStart": {
+        "exitCode": 0,
+        "externalStartupMs": 154.08,
+        "stdout": "daemon 已就绪（http://127.0.0.1:55043/mcp）\npid: 29645\nport: 55043\n",
+        "stderr": "正在启动 daemon…\n",
+        "daemonPid": 29645,
+        "port": 55043,
+        "healthy": true,
+        "health": {
+          "version": "0.1.0",
+          "protocolVersion": "2026-07-28",
+          "ready": true,
+          "indexReady": true,
+          "state": "ready",
+          "host": "root"
+        }
+      },
+      "writeReadiness": {
+        "ok": true,
+        "attempts": 1,
+        "waitMs": 230.98,
+        "lastError": null
+      },
+      "storedFile": "notes/body-memory-probe/body memory body-memory-8388608-multi-1-3606.md",
+      "writePeakVmPeakMb": 406.66,
+      "writeAfterVmRssMb": 325.81,
+      "writeWallMs": 1309.78,
+      "stopBeforeRestart": {
+        "daemonPid": 29645,
+        "exitCode": 0,
+        "processExited": true,
+        "forced": false,
+        "wallMs": 553.54
+      },
+      "restartStart": {
+        "exitCode": 0,
+        "externalStartupMs": 157.9,
+        "stdout": "daemon 已就绪（http://127.0.0.1:55043/mcp）\npid: 29675\nport: 55043\n",
+        "stderr": "正在启动 daemon…\n",
+        "daemonPid": 29675,
+        "port": 55043,
+        "healthy": true,
+        "health": {
+          "version": "0.1.0",
+          "protocolVersion": "2026-07-28",
+          "ready": true,
+          "indexReady": true,
+          "state": "ready",
+          "host": "root"
+        }
+      },
+      "finalStop": {
+        "daemonPid": 29675,
+        "exitCode": 0,
+        "processExited": true,
+        "forced": false,
+        "wallMs": 453.1
+      },
+      "caseId": "8B-multi-rep1"
+    }
+  ],
+  "medians": {
+    "maxWritePeakVmHwmMb": 360.5,
+    "maxSettledVmRssMb": 325.82,
+    "caseCount": 8,
+    "passCount": 8,
+    "bodySizesBytes": [
+      1048576,
+      2097152,
+      4194304,
+      8388608
+    ]
+  },
+  "budgetComparison": {
+    "writePeakVmHwmMb": {
+      "target": "<= 256 MB",
+      "thresholdKind": "expected-provisional",
+      "measured": 360.5,
+      "status": "fail",
+      "note": "provisional design-D4 worst-token peak budget (initial 256 MB, adjustable after pre-validation/measurement via the actual-threshold review); write-path peak only, NOT the §9.1 idle steady-state budget"
+    },
+    "writeSettledVmRssMb": {
+      "target": "<= 128 MB",
+      "thresholdKind": "expected-provisional",
+      "measured": 325.82,
+      "status": "fail",
+      "note": "provisional design-D4 settled budget (initial 128 MB, adjustable per the actual-threshold review); measured +5 s after the write"
+    }
+  },
+  "errors": [],
+  "previousEvidence": null,
+  "generatedAt": "2026-12-06T11:37:01+08:00",
+  "startedAt": "2026-12-06T11:34:49+08:00",
+  "limitations": [
+    "Synthetic temp data dir; the large bodies are generated by this harness, so content is synthetic (the point is resource usage, not search quality).",
+    "VmHWM/VmPeak are process-lifetime maxima; the write-after sample captures the peak observed after the kb_store response, so a transient peak released before the response can be invisible. The steady-state RSS budget must not be read from these numbers.",
+    "Windows counterpart (measure-body-memory-windows.ps1) uses WorkingSet64/PeakWorkingSet64 approximations and is best-effort; not comparable 1:1 with Linux VmRSS.",
+    "The provisional expected budgets are design-D4 initial values; only the actual-threshold review can change them (docs/architecture.md §9.1).",
+    "RSS includes mmap'd index pages (§9.4); body-memory numbers are write-path resource evidence, not index-size evidence."
+  ]
+}

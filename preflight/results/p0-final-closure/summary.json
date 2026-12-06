@@ -1,0 +1,161 @@
+{
+  "v": 1,
+  "kind": "p0-final-closure-summary",
+  "generatedAt": "2026-12-06T13:05:23+08:00",
+  "evidenceRoot": "preflight/results/p0-final-closure",
+  "groups": {
+    "bench": {
+      "windows": {
+        "2000": {
+          "files": 3,
+          "insertMs": 1312,
+          "queryP50Ms": 0.1513,
+          "queryP95Ms": 0.4279,
+          "indexTotalRatio": 1.5638,
+          "segments": 1,
+          "rssMb": 16.12,
+          "source": "preflight/results/p0-final-closure/bench/windows-2000-rep{1,2,3}.json"
+        },
+        "10000": {
+          "files": 3,
+          "insertMs": 2077,
+          "queryP50Ms": 0.3847,
+          "queryP95Ms": 1.7559,
+          "indexTotalRatio": 1.4964,
+          "segments": 1,
+          "rssMb": 19.06,
+          "source": "preflight/results/p0-final-closure/bench/windows-10000-rep{1,2,3}.json"
+        },
+        "50000": {
+          "files": 3,
+          "insertMs": 4432,
+          "queryP50Ms": 1.6267,
+          "queryP95Ms": 8.3783,
+          "indexTotalRatio": 1.4751,
+          "segments": 1,
+          "rssMb": 21.48,
+          "source": "preflight/results/p0-final-closure/bench/windows-50000-rep{1,2,3}.json"
+        }
+      },
+      "linux": {
+        "2000": {
+          "files": 3,
+          "insertMs": 2219,
+          "queryP50Ms": 0.1244,
+          "queryP95Ms": 0.3889,
+          "indexTotalRatio": 1.5638,
+          "segments": 1,
+          "rssMb": 19.6,
+          "source": "preflight/results/p0-final-closure/bench/linux-2000-rep{1,2,3}.json"
+        },
+        "10000": {
+          "files": 3,
+          "insertMs": 2179,
+          "queryP50Ms": 0.3454,
+          "queryP95Ms": 1.6425,
+          "indexTotalRatio": 1.4964,
+          "segments": 1,
+          "rssMb": 32.54,
+          "source": "preflight/results/p0-final-closure/bench/linux-10000-rep{1,2,3}.json"
+        },
+        "50000": {
+          "files": 3,
+          "insertMs": 5533,
+          "queryP50Ms": 1.6137,
+          "queryP95Ms": 8.3802,
+          "indexTotalRatio": 1.4751,
+          "segments": 1,
+          "rssMb": 89.8,
+          "source": "preflight/results/p0-final-closure/bench/linux-50000-rep{1,2,3}.json"
+        }
+      },
+      "status": "complete"
+    },
+    "memory": {
+      "platforms": {
+        "windows": {
+          "peakMb": 358.46,
+          "settledMb": 20.64,
+          "cases": 8,
+          "pass": true,
+          "actualThresholdPeakMb": 384,
+          "expectedSettledMb": 128,
+          "peakStatus": "pass",
+          "settledStatus": "pass",
+          "source": "preflight/results/p0-final-closure/memory/windows-body-memory-final2.json"
+        },
+        "linux": {
+          "peakMb": 357.75,
+          "settledMb": 41.16,
+          "cases": 8,
+          "pass": true,
+          "actualThresholdPeakMb": 384,
+          "expectedSettledMb": 128,
+          "peakStatus": "pass",
+          "settledStatus": "pass",
+          "source": "preflight/results/p0-final-closure/memory/linux-body-memory-final2.json"
+        }
+      },
+      "status": "complete"
+    },
+    "commitP95": {
+      "platforms": {
+        "windows": {
+          "status": "measured",
+          "sampleCount": 31,
+          "p50Ms": 69.689,
+          "p95Ms": 93.012,
+          "maxMs": 94.571,
+          "processBoundary": "daemon-internal Tantivy commit + reader reload (not an MCP/CLI client round-trip)",
+          "source": "preflight/results/p0-final-closure/commit-p95/windows-commit-p95.json"
+        },
+        "linux": {
+          "status": "measured",
+          "sampleCount": 30,
+          "p50Ms": 127.321,
+          "p95Ms": 192.119,
+          "maxMs": 354.583,
+          "processBoundary": "daemon-internal Tantivy commit + reader reload (not an MCP/CLI client round-trip)",
+          "source": "preflight/results/p0-final-closure/commit-p95/linux-commit-p95.json"
+        }
+      },
+      "status": "complete"
+    },
+    "coldRebuild": {
+      "...": {
+        "linux": {
+          "status": "observed",
+          "successfulRounds": 3,
+          "medianWallMs": 19563.552,
+          "medianPeakRssMb": 17.95,
+          "source": "preflight/results/p0-final-closure/rebuild/linux-cold-rebuild.json",
+          "note": "end-to-end cold CLI observation including daemon startup/recovery; NOT the §9.1 bench insertMs budget"
+        },
+        "windows": {
+          "status": "not completed within 300 s CLI wait",
+          "successfulRounds": 0,
+          "source": "preflight/results/p0-final-closure/rebuild/windows-cold-rebuild-smoke2.json",
+          "note": "50k startup reconciliation did not finish within the CLI wait; recorded as an operational risk, not a §9.1 bench pass/fail"
+        }
+      },
+      "status": "observed"
+    },
+    "ci": {
+      "status": "pending"
+    },
+    "soak": {
+      "status": "deferred to P4",
+      "note": "24 h soak not run; not a §13 P0 exit criterion"
+    }
+  },
+  "totals": {
+    "benchFiles": 18,
+    "benchSizes": [
+      2000,
+      10000,
+      50000
+    ],
+    "memoryCases": 16,
+    "commitSamples": 61
+  }
+}

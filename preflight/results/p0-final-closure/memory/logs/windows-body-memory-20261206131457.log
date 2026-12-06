@@ -1,0 +1,4 @@
+[13:15:07] provenance: rep=win11-dev-01 os=10.0.26100 build=26100 cpu='11th Gen Intel(R) Core(TM) i7-11700 @ 2.50GHz' physicalCores=8 logicalCores=16 ramMb=32637 dataDirFs=NTFS diskType=SSD sha256=7e9fd0057ebff21c...
+[13:15:08] case 8388608B-multi-rep1: starting
+[13:18:11] case 8388608B-multi-rep1: status=failed idleRss=MB peakWorkingSet=MB settled=MB verified=False
+[13:18:11] wrote E:\M\Rust\grain\preflight\results\p0-final-closure\memory\windows-body-memory-prechange.json

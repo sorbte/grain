@@ -57,6 +57,27 @@ pub fn tune_process_allocator() {
     // musl has no glibc arenas and Windows uses the system heap: nothing to do.
 }
 
+/// Large-body write threshold above which the glibc allocator is trimmed after
+/// the write completes. The peak itself is unaffected (it already happened);
+/// trimming releases the retained free pages so the post-write settled RSS does
+/// not stay at the peak (design D4 residual candidate).
+pub const LARGE_BODY_TRIM_THRESHOLD_BYTES: usize = 1 << 20;
+
+/// Return freed glibc arena pages to the OS after a large-body write.
+///
+/// `malloc_trim(0)` is a documented glibc extension; musl and Windows have no
+/// equivalent, so they are a no-op. It is called only after a legal body at or
+/// above [`LARGE_BODY_TRIM_THRESHOLD_BYTES`] has been written, so normal small
+/// writes never pay the trim cost. The 8 MiB contract is unchanged.
+pub fn trim_allocator_after_large_body() {
+    #[cfg(all(target_os = "linux", target_env = "gnu"))]
+    {
+        // SAFETY: `malloc_trim` takes no pointers and only returns free arena
+        // pages to the OS; a zero return means nothing was trimmed.
+        let _ = unsafe { libc::malloc_trim(0) };
+    }
+}
+
 /// Apply the daemon allocator environment to a spawned daemon process.
 ///
 /// `tune_process_allocator()` covers direct invocations (`daemon start
@@ -1898,6 +1919,20 @@ mod tests {
             // Documented no-op path: Windows (system heap) and musl (no glibc
             // arenas) have no arena cap to apply, so nothing else to assert.
         }
+    }
+
+    /// §9.1 large-body residue: trimming after a large write must be callable,
+    /// idempotent and a no-op on platforms without glibc arenas.
+    #[test]
+    fn trim_allocator_after_large_body_is_idempotent_and_platform_safe() {
+        let value = std::thread::spawn(|| {
+            trim_allocator_after_large_body();
+            trim_allocator_after_large_body();
+            vec![0u8; 4096].len()
+        })
+        .join()
+        .expect("allocations/threads must keep working after trimming");
+        assert_eq!(value, 4096);
     }
 
     /// §5.11/D7: a failed parent-directory fsync after the rename must surface

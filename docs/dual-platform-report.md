@@ -271,6 +271,18 @@ windows-gnu: PE32+ executable 5,290,425 B -> 运行 OK（WSL interop 调 Windows
 - **环境阻塞（仍为 ⚠️，不伪造通过）**：原生 Linux x64（非 WSL2）`ci/native-linux.json` = `blocked`（WSL2 不算原生）；Windows 跨会话/RDP `ci/windows-cross-session.json` = `blocked`（本机仅 1 个交互 WTS session）。复跑命令见两个 JSON 的 `reproCommands`。
 - **最终门禁与 verify（已完成）**：双平台最终门禁均 **pass**——Windows `ci/windows.json`：`status=pass`，10/10 stage（smoke/fmt/fmt-mcp-e2e/clippy/clippy-mcp-e2e/test/e2e/build-release/bench/mcp-product-e2e；e2e 19/19、mcp product e2e pass，`gitHead=475e3fa`）；Linux/WSL2 ext4 `ci/linux.json`：`status=pass`，12/12 stage（含 build-musl/musl-smoke；e2e 19/19；`isWsl2=true`/`isNativeLinux=false`——**WSL2 不是原生 Linux**，原生 Linux 仍 ⚠️ blocked）。3 个 spec verify（iteration 3 最终，`verify/{local-daemon,note-store,search-index}.json`）均 **PASS、0 CRITICAL、0 warning**（round-2 的 W1–W5/W2/W5 已逐项关闭；W1 frozen-binary 由本节冻结树 startup 重测关闭，W4 门禁文档已修正）。
 
+### 6.6 `p0-final-closure` 最终收口（2026-12-06）
+
+> 证据根：`preflight/results/p0-final-closure/`（索引见其 `README.md`、汇总 `summary.{json,md}`）；§6.5 的 `p0-residual-hardening` 数字保留为历史记录。
+
+- **8 MiB 写路径内存（actual-threshold 校准）**：final worst-token peak Linux **357.75 MB** / settled **41.16 MB**、Windows WorkingSet64 近似 **358.46 / 20.64 MB**；按 `docs/architecture.md` §9.1.1 记录 **actual threshold = 384 MB peak（REP 绑定，`wsl2-ubuntu2204-dev-01` / `win11-dev-01`）**，settled 保持 expected ≤128 MB 并达标；优化链：整串 NFKC+拷贝削减 → 流式 `preprocess_text` → 大正文后 `malloc_trim`；8 MiB 契约未改。
+- **最终树 bench（2k/10k/50k，3 次中位）**：Windows 50k insert **4432 ms**、p50 **1.6267 ms**、p95 **8.3783 ms**、index/语料 **1.4751×**、1 段；Linux/WSL2 50k insert **5533 ms**、p50 **1.6137 ms**、p95 **8.3802 ms**、index/语料 **1.4751×**、1 段；三档均达 §9.1。
+- **daemon 内部 commit p95**：Windows **93.012 ms**（31 samples）、Linux/WSL2 **192.119 ms**（30 samples），由 `index.commit.timing` 事件计算（非 MCP/CLI 往返代理）。
+- **严格冷重建观察（auxiliary）**：Linux/WSL2 ext4 3/3 中位 **19.56 s**（端到端含 daemon startup/recovery，不是 §9.1 bench insertMs 预算）；Windows 50k 在 300 s CLI 等待内未完成（startup reconciliation 扫描），记录为**运维风险**，不据此改 §9.1 bench 判定。
+- **原生 Linux/远端 CI**：GitHub Actions `sorbte/grain` 的 `linux-gnu`（ubuntu-22.04）运行 `native-linux-verify.sh --use-existing-matrix`；最终 `native-linux.json`/`ci/linux.json` 与 run id 见 `preflight/results/p0-final-closure/ci/`（本次提交后取回）。WSL2 仍不作为原生 Linux 证据。
+- **Windows 跨会话/RDP**：本机仍只有 1 个交互 WTS session，复跑探针保持 `status=blocked`；不伪造 pass。
+- **延期/已知偏差**：24 h soak `deferred to P4` / not measured；Linux gnu release 17.75 MiB > 14 MB expected（Windows 16.87 MiB ✅）为信息性偏差；operator 私有语料未测、仅公开语料替代。
+
 ---
 
 ## 附录 A：本次现场探针的复跑方式

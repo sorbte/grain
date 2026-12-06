@@ -1,0 +1,16 @@
+[12:14:06] provenance: rep=win11-dev-01 exe=E:\M\Rust\grain\target\release\grain.exe sha256=bdda818eb72d21da019c5176c6f68883d1be90e66b90cbb3090fe4348911e439 docs=50126 fs=NTFS gitHead=2b8405a50e5512597906e7bca905c7665468f210
+[12:14:08] round1: copying E:\M\Rust\grain\.buildtmp\rss-closeout-windows
+[12:24:51] round1: copied in 643,155 ms
+[12:24:51] round1: cold rebuild
+[12:29:57] round1: stopped 1 leftover grain process(es) for this round
+[12:29:57] round1: exit=3 wallMs=303542.685 peakWorkingSetMb=57.88
+[12:29:57] round1: stderr=正在重建索引（不阻塞读；未确认的外部修改会返回 E_CONFLICT，需要 --accept-external）…
+daemon 未运行，正在启动（首次启动/恢复可能需要一些时间）…
+错误 [E_IO]: daemon 未能在 300 秒内就绪：等待 daemon 就绪超时（300 秒，最后状态：未响应）；请运行 grain daemon logs 查看日志，或调大 daemon.startTimeoutSeconds；可运行 `grain daemon logs` 查看日志（E:\M\Rust\grain\.buildtmp\p0-final-closure\cold-rebuild-smoke2\round1\.grain\daemon.log）
+最近 daemon 日志：
+  2026-12-06T04:24:55.259Z INFO pid=21684 daemon 启动中 pid=21684 dataDir=E:\M\Rust\grain\.buildtmp\p0-final-closure\cold-rebuild-smoke2\round1 protocolVersion=2026-07-28
+  2026-12-06T04:24:55.271Z INFO pid=21684 单实例锁已取得
+  2026-12-06T04:24:55.280Z INFO pid=21684 token 就绪（值不写日志）
+  2026-12-06T04:24:55.283Z INFO pid=21684 authority 已打开；writer 线程就绪（启动维护门已上锁）
+  2026-12-06T04:24:55.283Z INFO pid=21684 开始 recovery.run
+[12:30:18] wrote E:\M\Rust\grain\preflight\results\p0-final-closure\rebuild\windows-cold-rebuild-smoke2.json

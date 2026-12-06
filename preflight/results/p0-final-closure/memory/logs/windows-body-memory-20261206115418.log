@@ -1,0 +1,18 @@
+[11:54:28] provenance: rep=win11-dev-01 os=10.0.26100 build=26100 cpu='11th Gen Intel(R) Core(TM) i7-11700 @ 2.50GHz' physicalCores=8 logicalCores=16 ramMb=32637 dataDirFs=NTFS diskType=SSD sha256=bdda818eb72d21da...
+[11:54:28] case 1048576B-single-rep1: starting
+[11:54:51] case 1048576B-single-rep1: status=pass idleRss=15.91MB peakWorkingSet=31.07MB settled=17.88MB verified=True
+[11:54:51] case 1048576B-multi-rep1: starting
+[11:55:14] case 1048576B-multi-rep1: status=pass idleRss=16.36MB peakWorkingSet=59.67MB settled=18.52MB verified=True
+[11:55:14] case 2097152B-single-rep1: starting
+[11:55:37] case 2097152B-single-rep1: status=pass idleRss=16.54MB peakWorkingSet=45.76MB settled=19.33MB verified=True
+[11:55:37] case 2097152B-multi-rep1: starting
+[11:56:00] case 2097152B-multi-rep1: status=pass idleRss=16.63MB peakWorkingSet=102.64MB settled=19.96MB verified=True
+[11:56:00] case 4194304B-single-rep1: starting
+[11:56:23] case 4194304B-single-rep1: status=pass idleRss=16.29MB peakWorkingSet=72.45MB settled=18.62MB verified=True
+[11:56:23] case 4194304B-multi-rep1: starting
+[11:56:46] case 4194304B-multi-rep1: status=pass idleRss=16.45MB peakWorkingSet=187.29MB settled=19.55MB verified=True
+[11:56:46] case 8388608B-single-rep1: starting
+[11:57:10] case 8388608B-single-rep1: status=pass idleRss=16.49MB peakWorkingSet=128.63MB settled=18.73MB verified=True
+[11:57:10] case 8388608B-multi-rep1: starting
+[11:57:34] case 8388608B-multi-rep1: status=pass idleRss=16.8MB peakWorkingSet=358.46MB settled=20.64MB verified=True
+[11:57:34] wrote E:\M\Rust\grain\preflight\results\p0-final-closure\memory\windows-body-memory-final2.json

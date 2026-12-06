@@ -1,0 +1,4 @@
+[12:30:49] provenance: rep=wsl2-ubuntu2204-dev-01 exe=/root/grain/target/release/grain sha256=28f037e9dff3a9e060b7797189053c0ab1c0b6e5e2f12c6c0ffa4c21b396ee70 source=/root/grain-data-50k workFs=ext4 sourceFs=ext4 gitHead=unknown
+[12:30:49] round1: copying /root/grain-data-50k -> /root/p0-final-closure/cold-rebuild/round1
+[12:31:50] round1: exit=0 wallMs=22532.711 peakRssMb=17.84
+[12:31:53] wrote /mnt/e/M/Rust/grain/preflight/results/p0-final-closure/rebuild/linux-cold-rebuild-smoke.json

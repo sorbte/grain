@@ -1,0 +1,13 @@
+[12:44:26] binary: target\release\grain.exe (17692160 bytes, 2026-12-06T11:51:46.5525520+08:00, sha256=bdda818eb72d21da...)
+[12:44:35] provenance: rep=win11-dev-01 os=10.0.26100 build=26100 arch=x86_64 vmOrPhysical=physical cpu='11th Gen Intel(R) Core(TM) i7-11700 @ 2.50GHz' physicalCores=8 logicalCores=16 ramMb=32637 dataDirFs=NTFS diskType=SSD
+[12:44:37] round 1/1: preparing foreground daemon
+[12:44:41] round 1: internal startup 1721.78 ms (event source .grain\daemon.log:12, phases=resolve>settings>lock>token>engine>recovery>listen>daemon_json>ready); external CLI start 2079.53 ms (auxiliary, NOT the §9.1 budget basis)
+[12:44:41] round 1: /health.ready in 2079.53 ms (external, indexReady in 2079.53 ms), daemon pid=91820
+[12:44:41] round 1: index ready rows=50525 segments=8 unindexed=0 state=ok
+[12:49:34] round 1: write-ready after 292626 ms / 1405 attempt(s) (startup maintenance gate released)
+[12:49:38] round 1: steady RSS workingSetMedian=41.89 MB privateMedian=33.52 MB
+[12:49:41] round 1: CLI hot median=126.5 ms p95=216.67 ms (min=39.57 max=219.88, allExitZero=True)
+[12:49:45] round 1: commit-p95 proxy median=139.96 ms p95=182.65 ms storeOk=30/30 readYourWrites=True (hits=30)
+[12:49:49] round 1: RSS after CLI+writes workingSetMedian=27.71 MB (auxiliary, not the §9.1 idle budget)
+[12:49:54] round 1: daemon stopped (exit=0 forced=False)
+[12:49:57] wrote E:\M\Rust\grain\preflight\results\p0-final-closure\commit-p95\windows-daemon.json

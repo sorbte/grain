@@ -1,0 +1,26 @@
+[12:58:54] provenance: rep=wsl2-ubuntu2204-dev-01 exe=/root/grain/target/release/grain sha256=28f037e9dff3a9e060b7797189053c0ab1c0b6e5e2f12c6c0ffa4c21b396ee70 source=/root/grain-data-50k workFs=ext4 sourceFs=ext4 gitHead=unknown
+[12:58:54] round1: copying /root/grain-data-50k -> /root/p0-final-closure/cold-rebuild-final/round1
+[12:59:48] round1: exit=0 wallMs=20125.763 peakRssMb=17.91
+[12:59:52] round2: copying /root/grain-data-50k -> /root/p0-final-closure/cold-rebuild-final/round2
+[13:00:06] round2: exit=3 wallMs=11185.249 peakRssMb=68.7
+[13:00:06] round2: stderr=正在重建索引（不阻塞读；未确认的外部修改会返回 E_CONFLICT，需要 --accept-external）…
+daemon 未运行，正在启动（首次启动/恢复可能需要一些时间）…
+错误 [E_IO]: daemon 在就绪前退出：daemon 子进程在就绪前退出（退出码 3）；常见原因：端口被占用、数据目录锁/权限、设置非法；可运行 `grain daemon logs` 查看日志（/root/p0-final-closure/cold-rebuild-final/round2/.grain/daemon.log）
+最近 daemon 日志：
+  错误 [E_LOCKED]: 该数据目录已有 Grain 在运行（pid 15837）；请运行 grain daemon status 查看，或先 grain daemon stop 停止已有实例
+  错误 [E_LOCKED]: 该数据目录已有 Grain 在运行（pid 15837）；请运行 grain daemon status 查看，或先 grain daemon stop 停止已有实例
+  错误 [E_LOCKED]: 该数据目录已有 Grain 在运行（pid 4089）；请运行 grain daemon status 查看，或先 grain daemon stop 停止已有实例
+  错误 [E_LOCKED]: 该数据目录已有 Grain 在运行（pid 4089）；请运行 grain daemon status 查看，或先 grain daemon stop 停止已有实例
+  错误 [E_IO]: 无法监听 HTTP 127.0.0.1:34397：Address already in use (os error 98)；端口被占用时请停止占用进程，或用 grain daemon set-port <新端口> 修改 daemon.port（Grain 不会自动递增端口）
+[13:00:07] round3: copying /root/grain-data-50k -> /root/p0-final-closure/cold-rebuild-final/round3
+[13:00:18] round3: exit=3 wallMs=8220.11 peakRssMb=69.63
+[13:00:18] round3: stderr=正在重建索引（不阻塞读；未确认的外部修改会返回 E_CONFLICT，需要 --accept-external）…
+daemon 未运行，正在启动（首次启动/恢复可能需要一些时间）…
+错误 [E_IO]: daemon 在就绪前退出：daemon 子进程在就绪前退出（退出码 3）；常见原因：端口被占用、数据目录锁/权限、设置非法；可运行 `grain daemon logs` 查看日志（/root/p0-final-closure/cold-rebuild-final/round3/.grain/daemon.log）
+最近 daemon 日志：
+  错误 [E_LOCKED]: 该数据目录已有 Grain 在运行（pid 15837）；请运行 grain daemon status 查看，或先 grain daemon stop 停止已有实例
+  错误 [E_LOCKED]: 该数据目录已有 Grain 在运行（pid 15837）；请运行 grain daemon status 查看，或先 grain daemon stop 停止已有实例
+  错误 [E_LOCKED]: 该数据目录已有 Grain 在运行（pid 4089）；请运行 grain daemon status 查看，或先 grain daemon stop 停止已有实例
+  错误 [E_LOCKED]: 该数据目录已有 Grain 在运行（pid 4089）；请运行 grain daemon status 查看，或先 grain daemon stop 停止已有实例
+  错误 [E_IO]: 无法监听 HTTP 127.0.0.1:34397：Address already in use (os error 98)；端口被占用时请停止占用进程，或用 grain daemon set-port <新端口> 修改 daemon.port（Grain 不会自动递增端口）
+[13:00:19] wrote /mnt/e/M/Rust/grain/preflight/results/p0-final-closure/rebuild/linux-cold-rebuild.json

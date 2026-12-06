@@ -1,0 +1,5 @@
+[11:37:11] provenance: rep=win11-dev-01 exe=E:\M\Rust\grain\target\release\grain.exe sha256=f5abf34a14f29289f9df0745a15876960c69c554b950e0873b64e68a6b95b3ce docs=50126 fs=NTFS gitHead=2b8405a50e5512597906e7bca905c7665468f210
+[11:37:11] round1: copying E:\M\Rust\grain\.buildtmp\rss-closeout-windows
+[11:38:46] round1: cold rebuild
+[11:47:42] round1: exit=0 wallMs=535106.908 peakWorkingSetMb=7.48
+[11:47:42] wrote E:\M\Rust\grain\preflight\results\p0-final-closure\rebuild\windows-cold-rebuild-smoke.json

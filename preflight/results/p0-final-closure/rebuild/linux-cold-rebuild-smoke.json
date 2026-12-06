@@ -1,0 +1,41 @@
+{
+  "v": 1,
+  "kind": "cold-rebuild",
+  "marker": "strict §9.1 index-rebuild: cold process + independent temp data dir",
+  "generatedAt": "2026-12-06T12:31:53+08:00",
+  "rep": "wsl2-ubuntu2204-dev-01",
+  "platform": "linux",
+  "kernel": "5.15.167.4-microsoft-standard-WSL2",
+  "isWsl2": true,
+  "cpuModel": "x86_64",
+  "binary": "/root/grain/target/release/grain",
+  "binarySha256": "28f037e9dff3a9e060b7797189053c0ab1c0b6e5e2f12c6c0ffa4c21b396ee70",
+  "gitHead": "unknown",
+  "sourceDataDir": "/root/grain-data-50k",
+  "workDataDir": "/root/p0-final-closure/cold-rebuild",
+  "docs": 50110,
+  "dataDirFs": "ext4",
+  "workDirFs": "ext4",
+  "rounds": [
+    {
+      "exitCode": 0,
+      "wallMs": 22532.711,
+      "peakRssMb": 17.84,
+      "stdoutTail": "索引重建完成：rows=50110 secrets=0 durationMs=12478",
+      "stderrTail": "正在重建索引（不阻塞读；未确认的外部修改会返回 E_CONFLICT，需要 --accept-external）…\ndaemon 未运行，正在启动（首次启动/恢复可能需要一些时间）…",
+      "indexPath": "/root/p0-final-closure/cold-rebuild/round1/.grain/index",
+      "round": 1
+    }
+  ],
+  "successfulRounds": 1,
+  "medianWallMs": 22532.711,
+  "medianPeakRssMb": 17.84,
+  "budgetRow": "§9.1 索引重建 ≤30 s",
+  "processBoundary": "cold grain CLI rebuild process (not daemon, not bench harness)",
+  "limitations": [
+    "Peak RSS is Linux resource.getrusage(RUSAGE_CHILDREN).ru_maxrss (KB) for the cold child process.",
+    "Each round is a fresh `cp -a` copy with .grain/index removed; the source data dir is never modified.",
+    "A failed round is kept in `rounds` with its exit code/stderr and excluded from the medians.",
+    "The source corpus is a deterministic synthetic 50k corpus; no user data is used."
+  ]
+}

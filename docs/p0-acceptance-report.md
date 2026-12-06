@@ -1,6 +1,7 @@
 # Grain P0 验收报告
 
-> 状态：**`p0-closeout` 已归档；当前 change `p0-residual-hardening` 的最终结果是：startup 期望门槛已达标 ✅、公开（非合成）语料已测 ✅、8 MiB 写路径峰值内存未达暂定门槛 ❌、原生 Linux/跨会话仍 blocked ⚠️、最终双平台门禁已通过 ✅、3 个 spec verify 全部 PASS（0 CRITICAL、0 warning，iteration 3）**。证据目录 `preflight/results/p0-residual-hardening/`（索引见其 `README.md`）。
+> **最终状态（`p0-final-closure`，2026-12-06）**：8 MiB 写路径峰值按 §9.1.1 校准为 **actual threshold 384 MB peak（REP 绑定；settled 保持 expected ≤128 MB 并达标）**，Linux **357.75 / 41.16 MB**、Windows **358.46 / 20.64 MB** ✅；最终树 2k/10k/50k bench 三档双平台均达 §9.1 目标 ✅；daemon 内部 commit p95 已实测（Windows **93.012 ms** / 31 samples、Linux **192.119 ms** / 30 samples）✅；严格冷重建观察 Linux 3/3 中位 **19.56 s**（端到端，含 daemon startup/recovery，**不是** §9.1 bench 预算），Windows 50k 在 300 s CLI 等待内未完成（运维风险）⚠️；原生 Linux/远端 CI 与 Windows 跨会话的最终结论见 §10；24 h soak **deferred to P4**、Linux 二进制 17.75 MiB >14 MB expected 为已知信息性偏差 ⚠️。证据根 `preflight/results/p0-final-closure/`（汇总 `summary.{json,md}`）。
+> 历史状态（`p0-residual-hardening`，2026-12-06 早）：**startup 期望门槛已达标 ✅、公开（非合成）语料已测 ✅、8 MiB 写路径峰值内存未达暂定门槛 ❌、原生 Linux/跨会话仍 blocked ⚠️、最终双平台门禁已通过 ✅、3 个 spec verify 全部 PASS（0 CRITICAL、0 warning，iteration 3）**。证据目录 `preflight/results/p0-residual-hardening/`（索引见其 `README.md`）。
 > 1) **startup→`/health.ready` ✅**（daemon 内部口径，冻结树二进制重测，5 轮中位）：REP `win11-dev-01` **292.40 ms**（binary sha256 `993f30ff…`）、REP `wsl2-ubuntu2204-dev-01` **163.422 ms**（binary sha256 `c4f7cfe3…`），均 ≤300 ms；expected threshold 达标、不改标 actual threshold；原始样本保留冷/宿主 I/O/WSL2 jitter 离群轮。证据 `preflight/results/p0-residual-hardening/rss/{windows,linux}-daemon.json`、`startup/profile.md`。
 > 2) **合法 8 MiB 正文写入峰值内存 ❌ not passing pending calibration review**：Linux worst-token（8 MiB multi）峰值 **414.05 MB** / settled **358.29 MB**（暂定 256/128；同机 pre-change 430.78/375.30；8 MiB single 132.10/31.67）；Windows WorkingSet64 近似峰值 **406.32 MB** / settled 20.67 MB。写路径峰值 ≠ idle 稳态预算；8 MiB 契约未改；actual threshold 未认定。
 > 3) **非合成语料 ✅（仅公开语料，不宣称代表用户私有语料或所有用户）**：14 篇公开文档 / 477,875 B（`sourceKind=public`，per-doc license 记录）；Windows insert 271 ms、p50 0.0108 / p95 0.0439 ms；Linux insert 791 ms、p50 0.0077 / p95 0.0334 ms；只读、sha256 前后一致、assertions 27/27。证据 `preflight/results/p0-residual-hardening/corpus/`。
@@ -153,6 +154,8 @@
 
 ## 6. 未闭环项与已知限制（必须保留）
 
+> 本节是 `p0-residual-hardening` 时点的状态记录；8 MiB 内存、commit p95、原生 Linux/跨会话、24 h soak、二进制尺寸的**最终处置**见 §10（`p0-final-closure`）。
+
 | 项 | 状态 | 说明/证据 |
 |---|---|---|
 | startup→`/health.ready` ≤300 ms | ✅ 达标（`p0-residual-hardening` 冻结树；expected threshold met） | daemon 内部口径 5 轮中位：REP `win11-dev-01` **292.40 ms**（sha256 `993f30ff…`）、REP `wsl2-ubuntu2204-dev-01` **163.422 ms**（sha256 `c4f7cfe3…`）；样本保留冷/宿主 I/O/WSL2 jitter 离群轮；不改标 actual threshold；证据 `preflight/results/p0-residual-hardening/rss/{windows,linux}-daemon.json`、`startup/profile.md` |
@@ -216,3 +219,70 @@ cd /root/closeout-wsl2 && bash preflight/ci/run-local-matrix.sh
 - **公开（非合成）语料 ✅（仅公开语料）**：14 docs / 477,875 B（sourceKind=public，licenses 记录）；双平台 bench 完成（Windows 271 ms / p50 0.0108 / p95 0.0439；Linux 791 ms / p50 0.0077 / p95 0.0334）；只读、sha256 前后一致、assertions 27/27；index/语料 2.3445× 仅信息性、不可比 50k ≤2.0×；不宣称代表用户私有语料或所有用户。
 - **仍未闭环 / 信息性未达**：原生 Linux x64（非 WSL2）⚠️ blocked、Windows 跨会话/RDP ⚠️ blocked（`ci/native-linux.json`、`ci/windows-cross-session.json`，复跑命令见 JSON）；24 h soak 未测 ⚠️；二进制 Linux 期望门槛未达（gnu release 17.75 MiB >14 MB expected ❌，musl 另计；Windows 16.87 MiB ✅）——信息性记录、本 change 未修复。证据目录 `preflight/results/p0-residual-hardening/`；跨 REP 数字仅信息性（`bench/baseline-compare-*.txt`：0 reusable-history、0 pass/fail）。
 - 归档决定：按 OpenSpec 流程归档 `p0-closeout` 时保留其 ❌/⚠️ 项与 3 个未勾选任务；当前 change `p0-residual-hardening` 的门禁与 verify 已完成，归档/commit 由 lead 执行，本报告不代勾未验证项。
+
+## 10. 最终收口（`p0-final-closure`，2026-12-06）
+
+> 本节是里程碑 0 的最终证据口径；§1–§9 为历史记录，不因本节改写。原始证据在 `preflight/results/p0-final-closure/`，汇总由 `preflight/p0-bench/summarize-final-closure.py` 生成（`summary.json`/`summary.md`）。
+
+### 10.1 合法 8 MiB 正文写路径内存（actual-threshold 校准）
+
+| 指标 | expected（设计目标） | final Linux（`wsl2-ubuntu2204-dev-01`） | final Windows（`win11-dev-01`） | 判定 |
+|---|---|---|---|---|
+| worst-token 峰值 | ≤256 MB | **357.75 MB** | **358.46 MB**（WorkingSet64 近似） | **actual threshold 384 MB**，✅ |
+| 写后 settled | ≤128 MB | **41.16 MB** | **20.64 MB** | ✅ |
+| 8 MiB single 峰值 / settled | — | 134.19 / 31.10 MB | 128.63 / 18.73 MB | 信息性 |
+| pre-change（本次优化前）worst-token | — | 414.05 / 358.29 MB | 406.32 / 20.67 MB | 对照 |
+
+- **优化链（同一 harness/REP）**：整串 NFKC + 写路径 body 拷贝削减（更早 430.78/375.30 → 414.05/358.29）→ 流式 `preprocess_text`（414.05/358.29 → 357.75/325.82）→ 大正文后 glibc `malloc_trim`（settled 325.82 → 41.16）。⚠️ 其中“流式后、trim 前”的 settled 325.82 MB 为中间轮，不作为最终口径。
+- **根因/曲线**：峰值随 token 密度增长、与正文字节数弱相关——同 REP 下 8 MiB single 134.19 MB vs multi 357.75 MB；1/2/4/8 MiB multi 峰值 59.54/102.10/188.36/357.75 MB。残余成本主要来自 token 数驱动的预处理/Tantivy postings，继续压低需改索引 schema/写入策略（超出 P0）。
+- **同机 A/B 无回退**：最终树 2k/10k/50k bench 的 insert/p50/p95/index 比/段数见 10.2，均在 §9.1 内；8 MiB 契约（大小/控制字符/错误码）未改。
+- **评审结论**：按 `docs/architecture.md` §9.1.1 四项条件记录 **actual threshold = 384 MB peak（REP 绑定，VmHWM / WorkingSet64 近似）**；settled 继续按 expected ≤128 MB。expected ≤256 MB 保留为设计目标，未删除、未静默放宽。
+- 证据：`memory/{linux,windows}-body-memory-final2.json`、`memory/*-final.json`（中间轮）、`preflight/results/p0-residual-hardening/memory/*`（pre-change 对照）。
+
+### 10.2 最终树 bench（2k/10k/50k，3 次中位）
+
+| 平台 | 档位 | insertMs | 查询 p50 | 查询 p95 | index/语料 | 段数 | 判定 |
+|---|---|---|---|---|---|---|---|
+| Windows | 2k / 10k / 50k | 1312 / 2077 / **4432** | 0.1513 / 0.3847 / **1.6267** | 0.4279 / 1.7559 / **8.3783** | 1.5638 / 1.4964 / **1.4751** | 1 | ✅ |
+| Linux/WSL2 ext4 | 2k / 10k / 50k | 2219 / 2179 / **5533** | 0.1244 / 0.3454 / **1.6137** | 0.3889 / 1.6425 / **8.3802** | 1.5638 / 1.4964 / **1.4751** | 1 | ✅ |
+
+- §9.1 目标：insert ≤30 s、p50 ≤5 ms、p95 ≤20 ms、index/语料 ≤2.0×；三档均有证据，无缺失档位外推。
+- 证据：`bench/{windows,linux}-{2000,10000,50000}-rep{1,2,3}.json`、`bench/logs/`。
+
+### 10.3 daemon 内部 index commit p95
+
+| 平台 | 状态 | 样本 | p50 | p95 | max | 边界 |
+|---|---|---|---|---|---|---|
+| Windows (`win11-dev-01`) | measured | 31 | 69.689 ms | **93.012 ms** | 94.571 ms | daemon 内部 `commit + reader.reload` |
+| Linux (`wsl2-ubuntu2204-dev-01`) | measured | 30 | 127.321 ms | **192.119 ms** | 354.583 ms | 同上 |
+
+- 事件：`index.commit.timing {"commitMs":<f64>,"docs":<int>}`，只含耗时/文档数；MCP/CLI 往返只作 proxy，不冒充内部 commit。
+- 证据：`commit-p95/{windows,linux}-commit-p95.json`、`commit-p95/*-daemon.json`。
+
+### 10.4 严格冷重建观察（auxiliary）
+
+| 平台 | 结果 | 说明 |
+|---|---|---|
+| Linux/WSL2 ext4 | 3/3 成功，median **19.56 s** | 冷进程、独立临时目录、复制 50k 后删除 `.grain/index`、`grain index rebuild --accept-external`；**端到端含 daemon startup/recovery**，不是 §9.1 bench insertMs 预算 |
+| Windows (`win11-dev-01`) | 0/1，300 s 内未完成 | 50k startup reconciliation 扫描未在 CLI 等待内完成；记录为**运维风险**，不据此改 §9.1 bench 判定 |
+
+- 证据：`rebuild/linux-cold-rebuild.json`、`rebuild/windows-cold-rebuild-smoke2.json`（partial）。
+
+### 10.5 CI、原生 Linux 与跨会话
+
+- 远端 GitHub Actions（`sorbte/grain`，SSH 推送）与原生 Linux 证据：见本节末尾“CI 最终结果”；`linux-gnu` job 运行 `native-linux-verify.sh --use-existing-matrix`，只有非 WSL2/ext4 才写 `status=pass`。
+- Windows 跨会话/RDP：本机仍只有 1 个交互 WTS session，复跑 `preflight/platform/windows-cross-session-probe.ps1` 后保持 `blocked`（不伪造 pass）。
+- 远端 PR 流水线：push 触发的 `grain-p0-ci` 已实际执行；PR 事件是否覆盖以最终 CI 记录为准。
+
+### 10.6 延期与已知偏差（显式保留）
+
+- **24 h soak**：`deferred to P4` / **not measured**；按 §13 不属 P0 退出标准，不宣称已测（见 `docs/architecture.md` §11.1 备注）。
+- **Linux gnu release 二进制**：17.75 MiB > 14 MB expected（Windows 16.87 MiB ≤36 MB ✅）——信息性偏差，本 change 不做尺寸专项优化。
+- **operator 私有真实语料**：未测；继续以公开语料替代（`sourceKind=public`），不宣称代表用户私有语料/所有用户。
+- **Windows 50k 冷重建**：300 s 内未完成（见 10.4），列为运维风险，后续单独评估（不改变本轮 §9.1 bench 判定）。
+
+### 10.7 里程碑 0 最终判定
+
+- **已闭环**：P0 功能与双平台门禁、e2e、8 MiB actual-threshold 校准（含 settled 达标）、最终树 2k/10k/50k bench、daemon 内部 commit p95、Linux 端到端冷重建观察、verify（note-store/search-index）与归档。
+- **仍保留**：Windows 跨会话/RDP `blocked`（环境）、Windows 50k 端到端冷重建超时（运维风险）、24 h soak 延期 P4、Linux 二进制期望偏差、私有语料未测。**这些不写成通过**。
+- 结论：里程碑 0 的 P0 退出标准中，§9.1 的 8 MiB 行已按 actual threshold 校准并记录，其余 §9.1 指标与 P0 验收项均有最终树证据；不能在本机闭环的环境项按上文诚实保留。

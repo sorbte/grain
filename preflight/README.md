@@ -10,7 +10,7 @@
 | `ci/` | 双平台 CI 骨架与本地门禁矩阵（Windows 原生 / Ubuntu gnu / musl） | `preflight-matrix.md`、`run-local-matrix.ps1`、`run-local-matrix.sh`、`windows-smoke.ps1`、`linux-smoke.sh` |
 | `p0-bench/` | P0 测量 harness（真实 daemon / 大正文内存 / 基线登记 / REP / 汇总）与合成语料生成器；脚本清单见 `p0-bench/README.md` | `measure-daemon-windows.ps1`、`measure-daemon-linux.sh`、`measure-body-memory-*.{py,ps1}`、`compare-baseline.py`、`summarize-residual.py`、`collect-host-profile.{ps1,sh}` |
 | `corpus/` | 公开（非合成）语料抓取与 provenance manifest（内容不入库，放 `.buildtmp/`） | `fetch-public-corpus.py`、`public-corpus-manifest.json`（见 `corpus/README.md`） |
-| `results/` | 探针与基准的 JSON/Markdown 输出（**生成文件不得手改**） | 由各入口生成；`p0-closeout/` 为已归档历史证据，`p0-residual-hardening/` 为本轮证据根（见其 `README.md`） |
+| `results/` | 探针与基准的 JSON/Markdown 输出（**生成文件不得手改**） | 由各入口生成；`p0-closeout/` 为已归档历史证据，`p0-residual-hardening/` 为残余加固证据根，`p0-final-closure/` 为最终收口证据根（见各自 `README.md`） |
 
 注意：
 

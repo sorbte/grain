@@ -41,16 +41,16 @@ CLI ──────本机 IPC──────┘
 - 密码库：AES-256-GCM 信封加密（DEK/KEK/wrap），AAD 绑定相对路径；agent 凭据可单独授权 secrets 工具。
 - 分享默认不含 secrets；快照密钥独立；备份/分享包是 zip/目录，确定性写出。
 
-## 4. 当前状态（2026-12-05）
+## 4. 当前状态（2026-12-06）
 
 | 项 | 状态 |
 |---|---|
 | 设计 | **v2.1 定稿**（评审后修订，[architecture.md](architecture.md)） |
 | 可行性 | 总体可落地；有明确“不能承诺”清单与 P0 验证计划（[feasibility-report.md](feasibility-report.md)） |
-| 双平台 | Windows 11 + Linux x64（WSL2 为测试环境）；差异与对策见 [dual-platform-report.md](dual-platform-report.md) |
-| P0 前置 Go/No-Go #1 | ✅ 有条件通过：50k **合成语料**的 Tantivy 索引 0.4234×、建库 3.575 s、最慢查询 p95 1.35 ms；含侧车 index/语料与 daemon RSS、Windows bench、真实语料待 P0 |
-| P0 前置 Go/No-Go #2 | ✅ 通过：rmcp HTTP+stdio 33/33 用例；旧 `initialize` 客户端拒绝、GET/DELETE 405、强制头校验；旧版本头 + 无 `_meta` 的 rmcp legacy 兼容路径需应用层版本门，SSE/分页/20 MiB body 待 P0 |
-| 产品代码 | 尚未开始；下一步进入 P0 实现 |
+| 双平台 | Windows 11 + Linux x64（WSL2 为本地测试环境，GitHub Actions ubuntu-22.04 为原生 Linux CI）；差异与对策见 [dual-platform-report.md](dual-platform-report.md) |
+| P0 前置 Go/No-Go #1 | ✅ 有条件通过（历史）：50k **合成语料**的 Tantivy 索引 0.4234×、建库 3.575 s、最慢查询 p95 1.35 ms；后续 P0 已补设计 schema/daemon RSS/Windows bench/公开语料 |
+| P0 前置 Go/No-Go #2 | ✅ 通过（历史）：rmcp HTTP+stdio 33/33 用例；旧 `initialize` 客户端拒绝、GET/DELETE 405、强制头校验；严格 2026-07-28-only 门面由产品级 MCP e2e 覆盖 |
+| 产品代码 / P0 | ✅ **P0 已实现并完成最终收口**（`p0-final-closure`）：双平台门禁、e2e 19/19、最终树 2k/10k/50k bench 达标；8 MiB 峰值按 actual threshold 384 MB（REP）校准、settled 达标；commit p95 内部测量完成。仍保留：Windows 跨会话 blocked、Windows 50k 冷重建超时、24 h soak 延期 P4、Linux 二进制 17.75>14 MB 信息性偏差（见 [p0-acceptance-report.md](p0-acceptance-report.md) §10） |
 
 ## 5. 关键限制（先知道）
 
@@ -59,7 +59,7 @@ CLI ──────本机 IPC──────┘
 - Linux 数据目录必须 ext4；`/mnt/*`（drvfs）的 inotify/AF_UNIX/POSIX 权限不可靠。
 - MCP 只服务 2026-07-28 stateless；旧 `initialize` 客户端不兼容；仅带旧版本头且无 per-request `_meta` 时 rmcp 会走 legacy 兼容路径（严格 2026-07-28-only 门面需应用层版本门；见 [preflight-report.md](preflight-report.md) §4）。
 - 50k 默认 `auto` 时单字 CJK/emoji 不触发子串兜底（返回 `fallback_skipped`），检索不完整会显式标记。
-- 设计 schema 的 daemon 稳态 RSS 与含 `notes_scan` 侧车的 index/语料尚未闭环；原型 schema 的 0.358× 不能直接当设计 schema 数字。
+- 设计 schema 的 50k bench 已在最终树复测（2k/10k/50k 均达标）；8 MiB 峰值按 actual threshold 384 MB 校准，settled ≤128 MB 达标；Windows 50k 端到端冷重建超过 300 s（运维风险），24 h soak 延期 P4；原型 schema 的 0.358× 仍不能直接当设计 schema 数字。
 
 > 完整“不可达/不承诺”清单见 [feasibility-report.md](feasibility-report.md) §6；平台细节见 [dual-platform-report.md](dual-platform-report.md) §6。
 

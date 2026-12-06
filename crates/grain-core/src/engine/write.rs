@@ -110,6 +110,9 @@ impl Engine {
         if index_ok {
             self.clear_intent(&intent.id);
         }
+        if body.len() >= crate::platform::LARGE_BODY_TRIM_THRESHOLD_BYTES {
+            crate::platform::trim_allocator_after_large_body();
+        }
         Ok(StoreOutcome {
             path,
             action: StoreAction::Created,
@@ -226,6 +229,9 @@ impl Engine {
         let index_ok = self.sync_index_after_commit(&[path.as_str()], &[]);
         if index_ok {
             self.clear_intent(&intent.id);
+        }
+        if body.len() >= crate::platform::LARGE_BODY_TRIM_THRESHOLD_BYTES {
+            crate::platform::trim_allocator_after_large_body();
         }
         Ok(StoreOutcome {
             path,
@@ -834,7 +840,14 @@ impl Engine {
             self.index.commit_and_reload()
         }));
         match outcome {
-            Ok(Ok(())) => true,
+            Ok(Ok(())) => {
+                let payload = serde_json::json!({
+                    "commitMs": self.index.last_commit_ms(),
+                    "docs": upserts.len(),
+                });
+                self.emit_log_line(&format!("index.commit.timing {payload}"));
+                true
+            }
             Ok(Err(_)) | Err(_) => false,
         }
     }
@@ -912,6 +925,29 @@ mod tests {
         let bytes = engine.objects.get(&record.sha256).unwrap();
         let parsed = notes::parse_note(&bytes);
         (parsed.frontmatter.unwrap(), parsed.body)
+    }
+
+    #[test]
+    fn store_emits_commit_timing_event() {
+        let harness = engine();
+        harness.engine.rebuild_index(false).unwrap();
+        harness
+            .engine
+            .store_note(store_input("Timing", "small body"))
+            .unwrap();
+        let log = std::fs::read_to_string(harness.engine.data_dir().daemon_log_path()).unwrap();
+        let line = log
+            .lines()
+            .find(|line| line.contains("index.commit.timing"))
+            .expect("commit timing event");
+        let payload = line
+            .split_once("index.commit.timing ")
+            .expect("event marker")
+            .1;
+        let value: serde_json::Value = serde_json::from_str(payload).unwrap();
+        assert!(value["commitMs"].as_f64().unwrap() >= 0.0);
+        assert_eq!(value["docs"], 1);
+        assert!(!line.contains("small body"), "body must not be logged");
     }
 
     #[test]

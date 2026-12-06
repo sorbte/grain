@@ -1,0 +1,1 @@
+错误 [E_IO]: 路径权限过宽 E:\M\Rust\grain\.buildtmp\p0-final-closure\body-memory-prechange\.grain：存在允许非授权主体的 ACE（S-1-4-134470155-703632237）；数据目录必须仅当前用户可访问（可用 grain doctor --fix-acl 修复）

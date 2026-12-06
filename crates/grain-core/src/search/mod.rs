@@ -291,8 +291,52 @@ pub fn preprocess(text: &str, settings: &Settings) -> Vec<String> {
 }
 
 /// Join preprocessed tokens with single spaces (the value written to Tantivy).
+///
+/// This is the index-write hot path: emit directly from `parse_runs` instead of
+/// flattening every token into a second `Vec<String>` and cloning it again in
+/// `flatten_tokens` (the 8 MiB body memory amplifier). `preprocess` keeps the
+/// flattened form for query construction, where the token list is small.
 pub fn preprocess_text(text: &str, settings: &Settings) -> String {
-    preprocess(text, settings).join(" ")
+    let segments = parse_runs(text, settings);
+    let mut out = String::with_capacity(text.len());
+    let mut first = true;
+    for segment in &segments {
+        for run in segment {
+            match run {
+                Run::Cjk(values) => {
+                    for value in values {
+                        push_space_joined(&mut out, &mut first, value);
+                    }
+                }
+                Run::Other(OtherKind::Plain(value)) => {
+                    push_space_joined(&mut out, &mut first, value);
+                }
+                Run::Other(OtherKind::Camel { whole, parts }) => {
+                    push_space_joined(&mut out, &mut first, whole);
+                    for part in parts {
+                        push_space_joined(&mut out, &mut first, part);
+                    }
+                }
+                Run::Other(OtherKind::Separator(parts)) => {
+                    for part in parts {
+                        push_space_joined(&mut out, &mut first, part);
+                    }
+                }
+            }
+        }
+    }
+    out
+}
+
+fn push_space_joined(out: &mut String, first: &mut bool, value: &str) {
+    if value.is_empty() {
+        return;
+    }
+    if !*first {
+        out.push(' ');
+    }
+    out.push_str(value);
+    *first = false;
 }
 
 /// Normalize a literal (non-tokenized) string: NFKC + lowercase + collapse
@@ -1242,6 +1286,56 @@ mod tests {
             .set("search.nfkc", serde_json::json!(false))
             .unwrap();
         assert_eq!(preprocess("ＡＢＣ", &settings), vec!["ａｂｃ"]);
+    }
+
+    #[test]
+    fn preprocess_text_matches_flattened_preprocess() {
+        let mut settings = default_settings();
+        let inputs = [
+            "",
+            "   ",
+            "连接到数据库",
+            "缓存，穿透",
+            "GetNamedSecurityInfo",
+            "kb_store",
+            "v1.2.3",
+            "HTTP/2",
+            "GORM连接池",
+            "C++",
+            "ＡＢＣ１２３",
+            "!!!",
+            "🔥🔥 emoji 混排",
+            "e\u{0301} combining",
+            "a  b\tc\nd",
+            "缓存 cache index 链路追踪 throughput ",
+        ];
+        for input in inputs {
+            assert_eq!(
+                preprocess_text(input, &settings),
+                preprocess(input, &settings).join(" "),
+                "default settings mismatch for {input:?}"
+            );
+        }
+        settings
+            .set("search.asciiIdentifierSplit", serde_json::json!(false))
+            .unwrap();
+        for input in inputs {
+            assert_eq!(
+                preprocess_text(input, &settings),
+                preprocess(input, &settings).join(" "),
+                "split-off mismatch for {input:?}"
+            );
+        }
+        settings
+            .set("search.nfkc", serde_json::json!(false))
+            .unwrap();
+        for input in inputs {
+            assert_eq!(
+                preprocess_text(input, &settings),
+                preprocess(input, &settings).join(" "),
+                "nfkc-off mismatch for {input:?}"
+            );
+        }
     }
 
     #[test]

@@ -1,0 +1,38 @@
+{
+  "v": 1,
+  "kind": "cold-rebuild",
+  "marker": "strict §9.1 index-rebuild: cold process + independent temp data dir",
+  "generatedAt": "2026-12-06T04:09:08.8108751Z",
+  "rep": "win11-dev-01",
+  "platform": "windows",
+  "osCaption": "Microsoft Windows NT 10.0.26100.0",
+  "cpuModel": "11th Gen Intel(R) Core(TM) i7-11700 @ 2.50GHz",
+  "ramMb": 32637.0,
+  "binary": "E:\\M\\Rust\\grain\\target\\release\\grain.exe",
+  "binarySha256": "bdda818eb72d21da019c5176c6f68883d1be90e66b90cbb3090fe4348911e439",
+  "gitHead": "2b8405a50e5512597906e7bca905c7665468f210",
+  "sourceDataDir": "E:\\M\\Rust\\grain\\.buildtmp\\rss-closeout-windows",
+  "docs": 50126,
+  "dataDirFs": "NTFS",
+  "rounds": [
+    {
+      "round": 1,
+      "exitCode": 0,
+      "wallMs": 557603.83,
+      "peakWorkingSetMb": 7.31,
+      "stdoutTail": "索引重建完成：rows=50126 secrets=0 durationMs=265480",
+      "stderrTail": "正在重建索引（不阻塞读；未确认的外部修改会返回 E_CONFLICT，需要 --accept-external）…\ndaemon 未运行，正在启动（首次启动/恢复可能需要一些时间）…",
+      "indexPath": ".buildtmp\\p0-final-closure\\cold-rebuild-smoke\\round1\\.grain\\index"
+    }
+  ],
+  "successfulRounds": 1,
+  "medianWallMs": 557603.83,
+  "medianPeakWorkingSetMb": 7.31,
+  "budgetRow": "§9.1 索引重建 ≤30 s",
+  "processBoundary": "cold grain CLI rebuild process (not daemon, not bench harness)",
+  "limitations": [
+    "Peak working set is Get-Process PeakWorkingSet64 (Windows approximation), not Linux VmHWM.",
+    "Each round is a fresh robocopy mirror with .grain/index removed; the source data dir is never modified.",
+    "A failed round is kept in \rounds with its exit code and stderr tail and is excluded from the medians."
+  ]
+}

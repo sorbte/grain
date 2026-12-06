@@ -504,6 +504,9 @@ pub struct IndexManager {
     root: PathBuf,
     fields: IndexFields,
     state: Mutex<ManagerState>,
+    /// Wall-clock duration of the last successful `commit_and_reload`, in
+    /// microseconds. Sampled by the daemon benchmark harness; never persisted.
+    last_commit_us: std::sync::atomic::AtomicU64,
 }
 
 impl std::fmt::Debug for IndexManager {
@@ -588,6 +591,7 @@ impl IndexManager {
             root,
             fields,
             state: Mutex::new(state),
+            last_commit_us: std::sync::atomic::AtomicU64::new(0),
         };
         manager.prune_generations();
         Ok(manager)
@@ -596,6 +600,17 @@ impl IndexManager {
     /// Index directory root (`.../.grain/index`).
     pub fn root(&self) -> &Path {
         &self.root
+    }
+
+    /// Duration of the last successful `commit_and_reload`, in milliseconds.
+    ///
+    /// The value is measured inside the daemon process (Tantivy commit + reader
+    /// reload) and is used by the commit-p95 harness; it is not a client
+    /// round-trip proxy. `0.0` means no successful commit has been observed yet.
+    pub fn last_commit_ms(&self) -> f64 {
+        self.last_commit_us
+            .load(std::sync::atomic::Ordering::Relaxed) as f64
+            / 1000.0
     }
 
     pub fn fields(&self) -> &IndexFields {
@@ -705,6 +720,7 @@ impl IndexManager {
         let Some(generation) = state.current.as_mut() else {
             return Err(GrainError::busy("索引尚未初始化，请先重建索引"));
         };
+        let started = std::time::Instant::now();
         generation
             .writer
             .commit()
@@ -713,6 +729,9 @@ impl IndexManager {
             .reader
             .reload()
             .map_err(|error| tantivy_error("索引 reader reload 失败", error))?;
+        let elapsed_us = started.elapsed().as_micros().min(u64::MAX as u128) as u64;
+        self.last_commit_us
+            .store(elapsed_us, std::sync::atomic::Ordering::Relaxed);
         let doc_count = generation.reader.searcher().num_docs() as usize;
         let segments = generation.reader.searcher().segment_readers().len();
         state.health.doc_count = doc_count;

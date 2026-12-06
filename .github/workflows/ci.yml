@@ -55,8 +55,28 @@ jobs:
           key: ${{ runner.os }}-cargo-${{ hashFiles('Cargo.lock', 'preflight/mcp-e2e/Cargo.lock') }}
           restore-keys: |
             ${{ runner.os }}-cargo-
+      - name: Toolchain diagnostics
+        if: always()
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force preflight/results/p0-closeout/ci/logs | Out-Null
+          $diag = "preflight/results/p0-closeout/ci/logs/toolchain-windows.txt"
+          "pwsh=$($PSVersionTable.PSVersion)" | Out-File -FilePath $diag -Encoding utf8
+          "cargo=$((Get-Command cargo -ErrorAction SilentlyContinue).Source)" | Out-File -FilePath $diag -Append -Encoding utf8
+          "rustup=$((Get-Command rustup -ErrorAction SilentlyContinue).Source)" | Out-File -FilePath $diag -Append -Encoding utf8
+          (cargo --version 2>&1) | Out-File -FilePath $diag -Append -Encoding utf8
+          (rustc --version 2>&1) | Out-File -FilePath $diag -Append -Encoding utf8
+          "PATH=$env:PATH" | Out-File -FilePath $diag -Append -Encoding utf8
       - name: Closeout local matrix (fmt/clippy/test/e2e/bench/mcp-product)
-        run: pwsh -NoProfile -File preflight/ci/run-local-matrix.ps1 -OutFile preflight/results/p0-closeout/ci/windows.json
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force preflight/results/p0-closeout/ci/logs | Out-Null
+          pwsh -NoProfile -File preflight/ci/run-local-matrix.ps1 -OutFile preflight/results/p0-closeout/ci/windows.json *>&1 |
+            Tee-Object -FilePath preflight/results/p0-closeout/ci/logs/matrix-windows-step.log
+          if ($LASTEXITCODE -ne 0) {
+            Get-Content preflight/results/p0-closeout/ci/logs/matrix-windows-step.log -Tail 120
+            exit $LASTEXITCODE
+          }
       - name: Cross-session/RDP single-instance probe (task 5.4; blocked evidence expected on CI)
         if: always()
         continue-on-error: true
@@ -95,8 +115,26 @@ jobs:
           key: ${{ runner.os }}-cargo-${{ hashFiles('Cargo.lock', 'preflight/mcp-e2e/Cargo.lock') }}
           restore-keys: |
             ${{ runner.os }}-cargo-
+      - name: Toolchain diagnostics
+        if: always()
+        run: |
+          mkdir -p preflight/results/p0-closeout/ci/logs
+          diag=preflight/results/p0-closeout/ci/logs/toolchain-linux.txt
+          {
+            echo "uname=$(uname -a)"
+            echo "cargo=$(command -v cargo || true)"
+            echo "rustup=$(command -v rustup || true)"
+            cargo --version 2>&1 || true
+            rustc --version 2>&1 || true
+            echo "PATH=$PATH"
+          } | tee "$diag"
       - name: Closeout local matrix (fmt/clippy/test/e2e/musl/bench)
-        run: bash preflight/ci/run-local-matrix.sh
+        run: |
+          mkdir -p preflight/results/p0-closeout/ci/logs
+          set -o pipefail
+          bash preflight/ci/run-local-matrix.sh 2>&1 | tee preflight/results/p0-closeout/ci/logs/matrix-linux-step.log
+          code=${PIPESTATUS[0]}
+          if [ "$code" -ne 0 ]; then tail -120 preflight/results/p0-closeout/ci/logs/matrix-linux-step.log; exit "$code"; fi
       - name: Record native-Linux verification entry (task 5.3)
         if: always()
         run: bash preflight/platform/native-linux-verify.sh --use-existing-matrix

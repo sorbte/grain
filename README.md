@@ -2,7 +2,7 @@
 
 **单用户、本地优先、面向 AI 的个人知识库：人只读，AI 通过 MCP 全权写入笔记与密码条目。**
 
-> 当前状态：**设计定稿（v2.1）+ P0 前置 Go/No-Go #1/#2 已完成（#1 有条件）**；尚无产品实现代码。文档在 [`docs/`](docs/README.md)，可复跑验证工程与原始证据在 [`preflight/`](preflight/README.md)。
+> 当前状态：**设计定稿（v2.1）+ P0 实现与最终收口（`p0-final-closure`）已完成**；里程碑 0 仍有环境阻塞/延期项（Windows 跨会话、24 h soak 延期 P4 等），见 [`docs/p0-acceptance-report.md`](docs/p0-acceptance-report.md) §10。文档在 [`docs/`](docs/README.md)，可复跑验证工程与原始证据在 [`preflight/`](preflight/README.md)。
 
 ## 快速开始（按角色）
 
@@ -27,7 +27,7 @@ Grain 是单用户、本地优先的个人知识库：Markdown 是唯一事实�
 | 双平台 | Windows 11 + Linux x64（WSL2 为测试环境）；平台差异与对策见 `docs/dual-platform-report.md` |
 | Go/No-Go #1 设计 schema 基准 | ✅ 有条件通过：50k **合成语料**、Tantivy 索引 **0.4234×**、建库 **3.575 s**、最慢查询 p95 **1.35 ms**；含侧车体积与 daemon RSS 待补（`preflight/results/BENCH_SUMMARY.md`） |
 | Go/No-Go #2 rmcp 端到端 | ✅ 通过：HTTP+stdio **33/33** 用例 PASS；仅旧版本头 + 无 `_meta` 的 rmcp legacy 兼容路径需应用层版本门，SSE/分页/20 MiB 待补（`preflight/results/MCP_SUMMARY.md`） |
-| 产品代码 | 尚未开始；下一步进入 P0 实现（先补 daemon RSS、侧车体积、Windows bench、真实语料，以及 MCP/双平台专项验证） |
+| 产品代码 | **P0 已实现并通过最终树双平台门禁**：单二进制 `grain`（CLI + daemon + stdio 代理）、e2e 19/19、最终树 2k/10k/50k bench 达标；8 MiB 写路径峰值按 actual threshold（384 MB，REP 绑定）校准、settled 达标；剩余 blocked/延期项见 `docs/p0-acceptance-report.md` §10 |
 
 ## 仓库结构
 
@@ -49,17 +49,19 @@ Grain 是单用户、本地优先的个人知识库：Markdown 是唯一事实�
     └── results/              # JSON/Markdown 原始证据
 ```
 
-## 验证快照（2026-12-05）
+## 验证快照（2026-12-06，`p0-final-closure`）
 
-- 设计 schema 全量基准（WSL2 4 vCPU，Tantivy 0.27，**合成语料**）：50k 篇 → Tantivy 索引 12.98 MB（0.4234× 语料）、建库 3.575 s、最慢查询 p50/p95 1.282/1.348 ms；侧车/daemon RSS 未闭环。
-- rmcp 3.12.1 HTTP+stdio e2e：33/33 PASS（2026-07-28 stateless；旧 `initialize` 客户端被拒；旧版本头 + 无 `_meta` 走 rmcp legacy 兼容路径，严格门面需 P0 加应用层版本门；GET/DELETE 405）。
-- 双平台探针：Windows 原生 Rust 1.100.1 + 三目标交叉构建；ext4 与 drvfs 能力差异已归档。
+- P0 最终树（Windows 11 原生 + Linux/WSL2 ext4）：e2e **19/19**、最终树 2k/10k/50k bench 三档达标（50k：insert **4.432/5.533 s**、p50 **1.63/1.61 ms**、p95 **8.38/8.38 ms**、index/语料 **1.4751×**、1 段）。
+- 8 MiB 写路径：final Linux **357.75 MB** peak / **41.16 MB** settled；Windows **358.46 MB** / **20.64 MB**；峰值按 actual threshold **384 MB**（REP 绑定）校准，settled 按 expected ≤128 MB 达标。
+- daemon 内部 commit p95：Windows **93.012 ms**（31 samples）、Linux **192.119 ms**（30 samples），由 `index.commit.timing` 事件计算，不是客户端往返代理。
+- 严格冷重建观察：Linux 3/3 中位 **19.56 s**（端到端，非 §9.1 bench 预算）；Windows 50k 300 s 内未完成（运维风险）。
+- 历史 preflight 快照（2026-12-05）见 `docs/preflight-report.md`；本机与远端 CI 证据在 `preflight/results/p0-final-closure/`。
 
 ## 明确不做 / 不能承诺
 
 - 不做 GUI/桌面端/macOS/云服务/多人协作/向量检索/本地 LLM/MCP SSE 长连接/移动端/浏览器扩展/插件系统/自研 git 协议；完整清单见 `docs/architecture.md` §1.4。
 - Windows 目录 fsync durability、掉电零丢失、同用户恶意进程防御、WSL 重启免解锁等不承诺；详见 `docs/feasibility-report.md` §6。
-- 设计 schema 的 Tantivy 索引与查询已实测通过；含 `notes_scan` 侧车的 index/语料、daemon 稳态 RSS、Windows 同口径与真实语料仍未闭环，需 P0 复测；原型 schema 数字不能替代。
+- 设计 schema 的 Tantivy 索引与查询已实测通过；含 `notes_scan` 侧车的 index/语料、daemon 稳态 RSS、Windows 同口径与公开语料均已在 P0 最终树复测（见 `preflight/results/p0-final-closure/`）；原型 schema 数字不能替代。8 MiB 峰值按 actual threshold 校准，Windows 50k 冷重建超时与 24 h soak 延期等仍保留在验收报告 §10。
 
 ## 许可
 

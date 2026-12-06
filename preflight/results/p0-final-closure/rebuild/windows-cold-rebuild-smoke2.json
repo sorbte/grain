@@ -1,0 +1,38 @@
+{
+  "v": 1,
+  "kind": "cold-rebuild",
+  "marker": "strict §9.1 index-rebuild: cold process + independent temp data dir",
+  "generatedAt": "2026-12-06T04:30:18.0896542Z",
+  "rep": "win11-dev-01",
+  "platform": "windows",
+  "osCaption": "Microsoft Windows NT 10.0.26100.0",
+  "cpuModel": "11th Gen Intel(R) Core(TM) i7-11700 @ 2.50GHz",
+  "ramMb": 32637.0,
+  "binary": "E:\\M\\Rust\\grain\\target\\release\\grain.exe",
+  "binarySha256": "bdda818eb72d21da019c5176c6f68883d1be90e66b90cbb3090fe4348911e439",
+  "gitHead": "2b8405a50e5512597906e7bca905c7665468f210",
+  "sourceDataDir": "E:\\M\\Rust\\grain\\.buildtmp\\rss-closeout-windows",
+  "docs": 50126,
+  "dataDirFs": "NTFS",
+  "rounds": [
+    {
+      "round": 1,
+      "exitCode": 3,
+      "wallMs": 303542.685,
+      "peakWorkingSetMb": 57.88,
+      "stdoutTail": "",
+      "stderrTail": "正在重建索引（不阻塞读；未确认的外部修改会返回 E_CONFLICT，需要 --accept-external）…\ndaemon 未运行，正在启动（首次启动/恢复可能需要一些时间）…\n错误 [E_IO]: daemon 未能在 300 秒内就绪：等待 daemon 就绪超时（300 秒，最后状态：未响应）；请运行 grain daemon logs 查看日志，或调大 daemon.startTimeoutSeconds；可运行 `grain daemon logs` 查看日志（E:\\M\\Rust\\grain\\.buildtmp\\p0-final-closure\\cold-rebuild-smoke2\\round1\\.grain\\daemon.log）\n最近 daemon 日志：\n  2026-12-06T04:24:55.259Z INFO pid=21684 daemon 启动中 pid=21684 dataDir=E:\\M\\Rust\\grain\\.buildtmp\\p0-final-closure\\cold-rebuild-smoke2\\round1 protocolVersion=2026-07-28\n  2026-12-06T04:24:55.271Z INFO pid=21684 单实例锁已取得\n  2026-12-06T04:24:55.280Z INFO pid=21684 token 就绪（值不写日志）\n  2026-12-06T04:24:55.283Z INFO pid=21684 authority 已打开；writer 线程就绪（启动维护门已上锁）\n  2026-12-06T04:24:55.283Z INFO pid=21684 开始 recovery.run",
+      "indexPath": ".buildtmp\\p0-final-closure\\cold-rebuild-smoke2\\round1\\.grain\\index"
+    }
+  ],
+  "successfulRounds": 0,
+  "medianWallMs": null,
+  "medianPeakWorkingSetMb": null,
+  "budgetRow": "§9.1 索引重建 ≤30 s",
+  "processBoundary": "cold grain CLI rebuild process (not daemon, not bench harness)",
+  "limitations": [
+    "Peak working set is Get-Process PeakWorkingSet64 (Windows approximation), not Linux VmHWM.",
+    "Each round is a fresh robocopy mirror with .grain/index removed; the source data dir is never modified.",
+    "A failed round is kept in \rounds with its exit code and stderr tail and is excluded from the medians."
+  ]
+}

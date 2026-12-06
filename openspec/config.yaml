@@ -24,10 +24,12 @@ context: |
   - 错误码/退出码/限额/数据格式是稳定契约；CLI、MCP、IPC 必须同源，变更需先更新架构文档与测试。
   - 双平台是硬约束：涉及文件、权限、锁、IPC、监听、git/EOL、目录 fsync 的规格必须同时说明 Windows 与 Linux 行为。
 
-  当前状态：设计 v2.1 定稿；尚无产品代码。P0 前置 Go/No-Go #1 有条件通过、#2 通过（见
-  docs/preflight-report.md），但以下仍未闭环（非穷尽，相关规格/任务必须标为待验证）：
-  daemon 50k 稳态 RSS、notes_scan 侧车体积、Windows 同口径 bench、真实语料、MCP SSE/分页/20 MiB body、
-  旧版本头 legacy 兼容路径（应用层版本门）、ASCII 前缀扩张、tags 过滤、Origin/TLS/并发。
+  当前状态：设计 v2.1 定稿；P0 已实现，并已由 p0-foundation → p0-closeout →
+  p0-residual-hardening → p0-final-closure 完成最终收口（双平台门禁、e2e 19/19、
+  最终树 2k/10k/50k bench 达标、8 MiB actual threshold 384 MB 校准、daemon 内部
+  commit p95）。仍未闭环/延期（相关规格/任务必须标为待验证，不得写成通过）：
+  Windows 跨会话/RDP（环境阻塞）、Windows 50k 端到端冷重建超 300 s（运维风险）、
+  24 h soak（延期 P4）、Linux 二进制 17.75>14 MB（信息性偏差）、operator 私有语料未测。
   P0 实现范围内不做非目标功能；不确定的设计决定先提 proposal，不要静默扩大范围。
 
   验证与安全：使用临时数据目录，不读写真实用户 vault/notes/secrets；验证命令与目标见
