@@ -12,7 +12,7 @@
 | `corpus/` | 公开（非合成）语料抓取与 provenance manifest（内容不入库，放 `.buildtmp/`） | `fetch-public-corpus.py`、`public-corpus-manifest.json`（见 `corpus/README.md`） |
 | `vault/` | P1 密码库验证脚本：崩溃注入矩阵、Windows/Linux 权限与真实 keyring 探针、argon2 峰值/稳态内存、spec verify 映射 | `run-crash-matrix.ps1`、`run-windows-evidence.ps1`、`run-linux-evidence.py`、`measure-argon2-memory-{windows,linux}.*`、`verify-specs.py`（见 `vault/README.md`） |
 | `audit/` | P1 审计核心验证脚本：Windows/Linux 证据采集（fmt/clippy/test 门禁、验收 22 的 kill -9/轮转崩溃/半行修复/缺 current/审计不可写 fail-closed e2e、append p95 信息性、Linux 目录 fsync 注入） | `run-windows-evidence.ps1`、`run-linux-evidence.py`（见 `audit/README.md`） |
-| `results/` | 探针与基准的 JSON/Markdown 输出（**生成文件不得手改**） | 由各入口生成；`p0-closeout/` 为已归档历史证据，`p0-residual-hardening/` 为残余加固证据根，`p0-final-closure/` 为最终收口证据根，`p1-vault-core/` 为 P1 密码库证据根，`p1-audit-core/` 为 P1 审计核心与验收 22 证据根（见各自 `README.md`） |
+| `results/` | 探针与基准的 JSON/Markdown 输出（**生成文件不得手改**） | 由各入口生成；`p0-closeout/` 为已归档历史证据，`p0-residual-hardening/` 为残余加固证据根，`p0-final-closure/` 为最终收口证据根，`p1-vault-core/` 为 P1 密码库证据根，`p1-audit-core/` 为 P1 审计核心与验收 22 证据根，`p0-startup-reconcile/` 为 Windows 50k 启动对账优化证据根（见各自 `README.md`） |
 
 注意：
 

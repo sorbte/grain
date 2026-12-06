@@ -1,6 +1,6 @@
 # Grain P0 验收报告
 
-> **最终状态（`p0-final-closure`，2026-12-06）**：8 MiB 写路径峰值按 §9.1.1 校准为 **actual threshold 384 MB peak（REP 绑定；settled 保持 expected ≤128 MB 并达标）**，Linux **357.75 / 41.16 MB**、Windows **358.46 / 20.64 MB** ✅；最终树 2k/10k/50k bench 三档双平台均达 §9.1 目标 ✅；daemon 内部 commit p95 已实测（Windows **93.012 ms** / 31 samples、Linux **192.119 ms** / 30 samples）✅；严格冷重建观察 Linux 3/3 中位 **19.56 s**（端到端，含 daemon startup/recovery，**不是** §9.1 bench 预算），Windows 50k 在 300 s CLI 等待内未完成（运维风险）⚠️；原生 Linux/远端 CI 与 Windows 跨会话的最终结论见 §10；24 h soak **deferred to P4**、Linux 二进制 17.75 MiB >14 MB expected 为已知信息性偏差 ⚠️。证据根 `preflight/results/p0-final-closure/`（汇总 `summary.{json,md}`）。
+> **最终状态（`p0-final-closure`，2026-12-06）**：8 MiB 写路径峰值按 §9.1.1 校准为 **actual threshold 384 MB peak（REP 绑定；settled 保持 expected ≤128 MB 并达标）**，Linux **357.75 / 41.16 MB**、Windows **358.46 / 20.64 MB** ✅；最终树 2k/10k/50k bench 三档双平台均达 §9.1 目标 ✅；daemon 内部 commit p95 已实测（Windows **93.012 ms** / 31 samples、Linux **192.119 ms** / 30 samples）✅；严格冷重建观察 Linux 3/3 中位 **19.56 s**（端到端，含 daemon startup/recovery，**不是** §9.1 bench 预算），Windows 50k 启动对账 293 s（已由 `p0-startup-reconcile` 并行预扫优化，warm cache 6.64→2.94 s；冷缓存未重测）⚠️；原生 Linux/远端 CI 与 Windows 跨会话的最终结论见 §10；24 h soak **deferred to P4**、Linux 二进制 17.75 MiB >14 MB expected 为已知信息性偏差 ⚠️。证据根 `preflight/results/p0-final-closure/`（汇总 `summary.{json,md}`）。
 > 历史状态（`p0-residual-hardening`，2026-12-06 早）：**startup 期望门槛已达标 ✅、公开（非合成）语料已测 ✅、8 MiB 写路径峰值内存未达暂定门槛 ❌、原生 Linux/跨会话仍 blocked ⚠️、最终双平台门禁已通过 ✅、3 个 spec verify 全部 PASS（0 CRITICAL、0 warning，iteration 3）**。证据目录 `preflight/results/p0-residual-hardening/`（索引见其 `README.md`）。
 > 1) **startup→`/health.ready` ✅**（daemon 内部口径，冻结树二进制重测，5 轮中位）：REP `win11-dev-01` **292.40 ms**（binary sha256 `993f30ff…`）、REP `wsl2-ubuntu2204-dev-01` **163.422 ms**（binary sha256 `c4f7cfe3…`），均 ≤300 ms；expected threshold 达标、不改标 actual threshold；原始样本保留冷/宿主 I/O/WSL2 jitter 离群轮。证据 `preflight/results/p0-residual-hardening/rss/{windows,linux}-daemon.json`、`startup/profile.md`。
 > 2) **合法 8 MiB 正文写入峰值内存 ❌ not passing pending calibration review**：Linux worst-token（8 MiB multi）峰值 **414.05 MB** / settled **358.29 MB**（暂定 256/128；同机 pre-change 430.78/375.30；8 MiB single 132.10/31.67）；Windows WorkingSet64 近似峰值 **406.32 MB** / settled 20.67 MB。写路径峰值 ≠ idle 稳态预算；8 MiB 契约未改；actual threshold 未认定。
@@ -268,6 +268,7 @@ cd /root/closeout-wsl2 && bash preflight/ci/run-local-matrix.sh
 
 - 证据：`rebuild/linux-cold-rebuild.json`、`rebuild/windows-cold-rebuild-smoke2.json`（partial）。
 - **Windows 50k 根因诊断（2026-12-06）**：`/health.ready` **1721.78 ms**（daemon 内部 `startup.timing`，§9.1 ready 预算不受影响），但 ready→startup_reconcile 完成耗时 **293,012 ms**（约 293 s；`checked=50525`、`restored=0`、`unregistered=0`，约 5.8 ms/文件）。根因是 `startup_reconcile` 对每个已登记文件做 `fs::read` + SHA-256 全量校验；在当前 Windows REP（Defender 实时开启）上 50k 文件约 5 分钟。这是**既有 P0 启动对账的扩展性/运维风险**，不是 §9.1 startup-budget 回归，也不是 vault/audit 引入的 per-note 成本（vault 只读打开 metadata 为 O(1)，audit 只在读取明文时追加）。**P1 不以此为阻塞**；若需修复（并行哈希预扫/启动后异步对账等）应单开 `p0.1-startup-reconcile` change，不在 P1 功能 change 中静默改。证据 `startup-reconcile/windows-50k.json`。
+- **Windows 50k 修复（2026-12-07，`p0-startup-reconcile`）**：`startup_reconcile` 改为「并行预扫（读+SHA-256+与 authority 期望哈希比较，上限 8 workers）→ 单线程按原顺序分类」；对账语义/报告顺序/intent/恢复写入不变。同一 50k 数据目录、交替运行、warm cache：`ready→reconcile` **6,640 ms → 2,944 ms（-55.66%，2.26×）**，`checked=50556` 与基线一致。P0 的 **293,012 ms** 是冷启动/Defender 参考值，不是同条件基线；**冷缓存未重新做对照**（Windows 文件缓存无法在此环境脚本化清空），因此不宣称冷启动也按同比例下降。证据 `preflight/results/p0-startup-reconcile/`。
 
 ### 10.5 CI、原生 Linux 与跨会话
 
@@ -284,7 +285,7 @@ cd /root/closeout-wsl2 && bash preflight/ci/run-local-matrix.sh
 - **24 h soak**：`deferred to P4` / **not measured**；按 §13 不属 P0 退出标准，不宣称已测（见 `docs/architecture.md` §11.1 备注）。
 - **Linux gnu release 二进制**：17.75 MiB > 14 MB expected（Windows 16.87 MiB ≤36 MB ✅）——信息性偏差，本 change 不做尺寸专项优化。
 - **operator 私有真实语料**：未测；继续以公开语料替代（`sourceKind=public`），不宣称代表用户私有语料/所有用户。
-- **Windows 50k 冷重建/启动对账**：已定位根因（`startup_reconcile` 全量读+SHA-256 50,525 文件，ready 1.72 s、对账 293,012 ms），记录为**运维风险**，不影响 §9.1 ready 预算与 bench 判定；修复建议单开 `p0.1-startup-reconcile`，不阻塞 P1（vault 只读打开 metadata 为 O(1)，audit 只在读明文时追加）。证据 `startup-reconcile/windows-50k.json`。
+- **Windows 50k 冷重建/启动对账**：已定位根因（`startup_reconcile` 全量读+SHA-256 50,525 文件，ready 1.72 s、对账 293,012 ms），记录为**运维风险**，不影响 §9.1 ready 预算与 bench 判定；已由 `p0-startup-reconcile` 做并行预扫优化（warm cache 6,640→2,944 ms，-55.66%；冷缓存未重测，不宣称同比例）。证据 `startup-reconcile/windows-50k.json`、`preflight/results/p0-startup-reconcile/summary.json`。
 
 ### 10.7 里程碑 0 最终判定
 

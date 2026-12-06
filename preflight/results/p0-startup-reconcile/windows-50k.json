@@ -1,0 +1,66 @@
+{
+  "v": 1,
+  "kind": "startup-reconcile-diagnosis",
+  "generatedAt": "2026-12-07T01:00:17+08:00",
+  "rep": "win11-dev-01",
+  "platform": "windows",
+  "sourceRun": "50k warm start, parallel pre-scan 8 workers (final build)",
+  "sourceLog": "preflight\\results\\p0-startup-reconcile\\raw\\windows-50k-daemon.log",
+  "sourceLogMtime": "2026-12-07T01:00:11+08:00",
+  "binary": "target\\release\\grain.exe",
+  "binarySha256": "359ac30a29c9ad67639375a42215a409cad8d39f46fdcedd805dec7ec6672a2f",
+  "gitHeadAtAnalysis": "bd0e02cc6855b229f3d8a3d5566773c46e3d811f",
+  "notesCount": 50556,
+  "ready": {
+    "internalStartupMs": 138.737,
+    "phases": [
+      {
+        "name": "resolve",
+        "ms": 0.937
+      },
+      {
+        "name": "settings",
+        "ms": 1.211
+      },
+      {
+        "name": "lock",
+        "ms": 7.615
+      },
+      {
+        "name": "token",
+        "ms": 7.784
+      },
+      {
+        "name": "engine",
+        "ms": 13.737
+      },
+      {
+        "name": "recovery",
+        "ms": 92.983
+      },
+      {
+        "name": "listen",
+        "ms": 105.646
+      },
+      {
+        "name": "daemon_json",
+        "ms": 122.137
+      },
+      {
+        "name": "ready",
+        "ms": 138.737
+      }
+    ]
+  },
+  "reconcile": {
+    "completed": true,
+    "indexReady": true,
+    "checked": 50556,
+    "restored": 0,
+    "unregistered": 0,
+    "durationMsFromReady": 2944.0,
+    "perFileMs": 0.058
+  },
+  "conclusion": "startup_reconcile reads and SHA-256 hashes every managed file; on this Windows REP 50k notes took hundreds of seconds. /health.ready (internal startup) is emitted before reconciliation, so the §9.1 startup budget is not violated; however write readiness is delayed until reconciliation completes. This is a P0.1 scalability/operability finding, not a P1 vault/audit regression: opening vault metadata is O(1) and does not add per-note work.",
+  "budgetNote": "NOT a §9.1 startup-budget measurement. The ready budget excludes startup reconciliation; this evidence only records the ready→reconcile-complete gap."
+}

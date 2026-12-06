@@ -7,7 +7,7 @@
 //! bytes under `.grain/drift/<ts>/`, restores the authoritative bytes atomically
 //! and never adopts unregistered files.
 
-use std::collections::{BTreeSet, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::fs;
 use std::path::Path;
 
@@ -18,7 +18,7 @@ use crate::authority::{
 };
 use crate::constants::HEALTH_SAMPLE_CAP;
 use crate::error::{GrainError, Result};
-use crate::layout::{normalize_relative, now_rfc3339};
+use crate::layout::{normalize_relative, now_rfc3339, DataDir};
 use crate::objects::sha256_hex;
 use crate::platform;
 use crate::types::{
@@ -86,6 +86,74 @@ enum Classification {
     Unregistered,
     Corrupt(String),
     Failed(String),
+}
+
+/// Cheap result of the read-only parallel pre-scan. Only changed files keep
+/// their bytes; the common unchanged path keeps only the decision.
+enum PreScan {
+    Symlink,
+    SkippedIntent,
+    Unchanged,
+    Changed(Vec<u8>),
+    Missing,
+    ReadFailed(String),
+    /// A managed file present on disk but absent from authority.
+    UnregisteredPresent,
+    /// An unregistered candidate that is no longer a regular file.
+    UnregisteredAbsent,
+}
+
+/// Serial pre-scan below this many candidates (thread startup would cost more
+/// than it saves, and tiny trees keep the exact old code path).
+const PARALLEL_RECONCILE_MIN_CANDIDATES: usize = 256;
+/// Upper bound on pre-scan workers; file I/O parallelism past this point mostly
+/// queues in the OS/Defender and increases memory without helping.
+const PARALLEL_RECONCILE_MAX_WORKERS: usize = 8;
+
+/// One read-only pre-scan unit. Mirrors the serial classification order:
+/// symlink -> intent skip -> registered hash compare/unregistered presence.
+fn pre_scan_one(
+    data: &DataDir,
+    relative: &str,
+    expected: &HashMap<String, String>,
+    intent_paths: &HashSet<String>,
+) -> PreScan {
+    if !watch::is_managed_file(relative) {
+        return PreScan::UnregisteredAbsent;
+    }
+    let abs = data.absolute(relative);
+    let metadata = match fs::symlink_metadata(&abs) {
+        Ok(metadata) => Some(metadata),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
+        Err(error) => {
+            return PreScan::ReadFailed(watch::short_reason(&GrainError::from(error)));
+        }
+    };
+    if metadata
+        .as_ref()
+        .is_some_and(|metadata| metadata.file_type().is_symlink())
+    {
+        return PreScan::Symlink;
+    }
+    if intent_paths.contains(relative) {
+        return PreScan::SkippedIntent;
+    }
+    let Some(expected_hash) = expected.get(relative) else {
+        return if metadata
+            .as_ref()
+            .is_some_and(|metadata| metadata.file_type().is_file())
+        {
+            PreScan::UnregisteredPresent
+        } else {
+            PreScan::UnregisteredAbsent
+        };
+    };
+    match fs::read(&abs) {
+        Ok(bytes) if sha256_hex(&bytes) == *expected_hash => PreScan::Unchanged,
+        Ok(bytes) => PreScan::Changed(bytes),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => PreScan::Missing,
+        Err(error) => PreScan::ReadFailed(watch::short_reason(&GrainError::from(error))),
+    }
 }
 
 impl Engine {
@@ -397,8 +465,27 @@ impl Engine {
                 }
             }
         }
-        for relative in &candidates {
-            self.classify_into(relative, &mut ctx);
+        let expected: HashMap<String, String> = files
+            .iter()
+            .map(|record| (record.path.clone(), record.sha256.clone()))
+            .collect();
+        let candidates: Vec<String> = candidates.into_iter().collect();
+        let workers = std::thread::available_parallelism()
+            .map(|value| value.get())
+            .unwrap_or(1)
+            .min(PARALLEL_RECONCILE_MAX_WORKERS);
+        if workers > 1 && candidates.len() >= PARALLEL_RECONCILE_MIN_CANDIDATES {
+            // Expensive read+hash work is parallel; restore/evidence/health and
+            // every write still run sequentially below, in the original order.
+            let intent_paths = ctx.intent_paths.clone();
+            let scans = self.parallel_pre_scan(&candidates, &expected, &intent_paths, workers);
+            for (relative, scan) in candidates.iter().zip(scans) {
+                self.classify_prepared(relative, &scan, &mut ctx);
+            }
+        } else {
+            for relative in &candidates {
+                self.classify_into(relative, &mut ctx);
+            }
         }
         self.apply_healed_paths(&ctx);
         self.log_unregistered_summary(&ctx.report.unregistered);
@@ -503,6 +590,106 @@ impl Engine {
         prefixes.into_iter().collect()
     }
 
+    /// Read+hash every candidate in parallel and return one `PreScan` per
+    /// candidate in the original order. Only files whose bytes differ from the
+    /// expected authority hash keep their bytes.
+    fn parallel_pre_scan(
+        &self,
+        candidates: &[String],
+        expected: &HashMap<String, String>,
+        intent_paths: &HashSet<String>,
+        workers: usize,
+    ) -> Vec<PreScan> {
+        let data = self.data_dir.clone();
+        let chunk_size = candidates.len().div_ceil(workers);
+        let mut slots: Vec<Option<PreScan>> = (0..candidates.len()).map(|_| None).collect();
+        std::thread::scope(|scope| {
+            let mut handles = Vec::with_capacity(workers);
+            for (chunk_index, chunk) in candidates.chunks(chunk_size).enumerate() {
+                let data = &data;
+                handles.push(scope.spawn(move || {
+                    let base = chunk_index * chunk_size;
+                    let mut results = Vec::with_capacity(chunk.len());
+                    for (offset, relative) in chunk.iter().enumerate() {
+                        results.push((
+                            base + offset,
+                            pre_scan_one(data, relative, expected, intent_paths),
+                        ));
+                    }
+                    results
+                }));
+            }
+            for handle in handles {
+                let results = handle.join().expect("reconcile pre-scan worker panicked");
+                for (index, scan) in results {
+                    slots[index] = Some(scan);
+                }
+            }
+        });
+        slots
+            .into_iter()
+            .map(|scan| scan.expect("pre-scan covers every candidate"))
+            .collect()
+    }
+
+    /// Sequential classification of one pre-scanned candidate. This mirrors
+    /// `classify_into` exactly, but reuses the bytes/hash from the parallel pass
+    /// instead of reading and hashing again.
+    fn classify_prepared(&self, relative: &str, scan: &PreScan, ctx: &mut ReconcileContext) {
+        if !watch::is_managed_file(relative) {
+            return;
+        }
+        ctx.report.checked += 1;
+        match scan {
+            PreScan::Symlink => return,
+            // Matches the serial order: a symlink check wins over the intent
+            // skip; an unfinished intent path is unchanged without touching data.
+            PreScan::SkippedIntent => {
+                ctx.report.unchanged += 1;
+                return;
+            }
+            _ => {}
+        }
+        let record = match self.authority().file(relative) {
+            Ok(record) => record,
+            Err(error) => {
+                self.fail_classification(relative, ctx, &error);
+                return;
+            }
+        };
+        let Some(record) = record else {
+            match scan {
+                PreScan::UnregisteredPresent => {
+                    if ctx.known_unindexed.insert(relative.to_string()) {
+                        ctx.unindexed_added.push(relative.to_string());
+                    }
+                    self.record_outcome(relative, Classification::Unregistered, ctx);
+                }
+                PreScan::UnregisteredAbsent => {
+                    self.mark_unregistered_absent(relative, ctx);
+                }
+                _ => {}
+            }
+            return;
+        };
+        self.mark_unindexed_removed(relative, ctx);
+        let abs = self.data_dir.absolute(relative);
+        let outcome = match scan {
+            PreScan::Unchanged => {
+                self.mark_healed_if_pending(relative, ctx);
+                Classification::Unchanged
+            }
+            PreScan::Changed(bytes) => self.restore_external(relative, &abs, &record, bytes, ctx),
+            PreScan::Missing => self.restore_missing(relative, &abs, &record, ctx),
+            PreScan::ReadFailed(reason) => Classification::Failed(format!("read_failed:{reason}")),
+            PreScan::Symlink
+            | PreScan::SkippedIntent
+            | PreScan::UnregisteredPresent
+            | PreScan::UnregisteredAbsent => Classification::Skipped,
+        };
+        self.record_outcome(relative, outcome, ctx);
+    }
+
     fn classify_into(&self, relative: &str, ctx: &mut ReconcileContext) {
         if !watch::is_managed_file(relative) {
             return;
@@ -530,6 +717,10 @@ impl Engine {
             }
         };
         let outcome = self.classify_managed_path(relative, &abs, record.as_ref(), ctx);
+        self.record_outcome(relative, outcome, ctx);
+    }
+
+    fn record_outcome(&self, relative: &str, outcome: Classification, ctx: &mut ReconcileContext) {
         match outcome {
             Classification::Skipped => {}
             Classification::Unchanged => ctx.report.unchanged += 1,
@@ -617,6 +808,14 @@ impl Engine {
     /// Record one removal from the unindexed sample set (only when it was known
     /// to be counted; this keeps `unindexedCount` honest when samples are capped).
     fn mark_unindexed_removed(&self, relative: &str, ctx: &mut ReconcileContext) {
+        if ctx.known_unindexed.remove(relative) {
+            ctx.unindexed_removed.push(relative.to_string());
+        }
+    }
+
+    /// Unregistered candidate that is no longer a regular file: drop it from the
+    /// health sample set if it was previously counted.
+    fn mark_unregistered_absent(&self, relative: &str, ctx: &mut ReconcileContext) {
         if ctx.known_unindexed.remove(relative) {
             ctx.unindexed_removed.push(relative.to_string());
         }
@@ -1335,6 +1534,57 @@ mod tests {
         assert_eq!(report.restored, 1);
         assert_eq!(report.unregistered, vec!["notes/grain/c.md".to_string()]);
         assert!(report.failed.is_empty() && report.corrupt.is_empty());
+        let health = engine.index().health();
+        assert_eq!(health.unindexed_count, 1);
+        assert_eq!(health.drift_count, 1);
+        assert!(!engine.is_degraded());
+    }
+
+    #[test]
+    fn startup_reconcile_parallel_path_preserves_serial_semantics() {
+        // >256 candidates exercise the parallel pre-scan; the mixed tree still
+        // has to produce exactly the serial counts/order/restores.
+        let (_dir, engine) = harness();
+        for index in 0..260 {
+            let relative = format!("notes/grain/parallel-{index:03}.md");
+            let bytes = format!(
+                "---\ntitle: N{index}\nproject: grain\nkeywords: []\n---\n\nbody {index}\n"
+            );
+            register(&engine, &relative, bytes.as_bytes());
+        }
+        let modified = "notes/grain/parallel-005.md";
+        let missing = "notes/grain/parallel-010.md";
+        fs::write(engine.data_dir().absolute(modified), b"external change").unwrap();
+        fs::remove_file(engine.data_dir().absolute(missing)).unwrap();
+        fs::write(
+            engine.data_dir().absolute("notes/grain/unregistered.md"),
+            b"x",
+        )
+        .unwrap();
+
+        let report = engine.startup_reconcile().unwrap();
+        assert_eq!(report.checked, 261);
+        assert_eq!(report.restored, 1);
+        assert_eq!(report.missing_restored, 1);
+        assert_eq!(report.unchanged, 258);
+        assert_eq!(
+            report.unregistered,
+            vec!["notes/grain/unregistered.md".to_string()]
+        );
+        assert!(report.failed.is_empty() && report.corrupt.is_empty());
+        assert_eq!(
+            worktree_bytes(&engine, modified),
+            b"---\ntitle: N5\nproject: grain\nkeywords: []\n---\n\nbody 5\n".to_vec()
+        );
+        assert_eq!(
+            worktree_bytes(&engine, missing),
+            b"---\ntitle: N10\nproject: grain\nkeywords: []\n---\n\nbody 10\n".to_vec()
+        );
+        assert_eq!(
+            worktree_bytes(&engine, "notes/grain/unregistered.md"),
+            b"x",
+            "unregistered files must never be adopted or rewritten"
+        );
         let health = engine.index().health();
         assert_eq!(health.unindexed_count, 1);
         assert_eq!(health.drift_count, 1);

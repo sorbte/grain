@@ -1,0 +1,35 @@
+{
+  "spec": "p0-startup-reconcile (skip_specs: true)",
+  "change": "p0-startup-reconcile",
+  "iteration": 1,
+  "independent": true,
+  "verifier": "lead (root agent)",
+  "generatedAt": "2026-12-07T01:02:00+08:00",
+  "verdict": "PASS",
+  "critical": [],
+  "warnings": [
+    "Cold-cache behavior was not re-baselined; the historical 293 s cold run is a reference only.",
+    "Only Windows 50k was timed; Linux semantics are covered by tests but not re-timed.",
+    "The prepared data directory has 50,556 files (P0/P1 probe writes) versus 50,525 in the historical run.",
+    "Reconciliation remains synchronous under the maintenance gate; /health and E_BUSY contracts are unchanged.",
+    "The worker cap is 8; 16 workers was only marginally faster and was not kept."
+  ],
+  "suggestions": [
+    "If cold-cache proof is required, rerun on a fresh Windows VM or after a documented cache-eviction procedure."
+  ],
+  "checks": {
+    "taskCompletion": "8/8",
+    "fmt": "PASS",
+    "clippy": "PASS",
+    "maintenanceTests": "PASS 19/19",
+    "workspaceAllTargets": "PASS (core 518, server 69, e2e 31/31, vault e2e 2/2)",
+    "openspecValidateStrict": "PASS",
+    "performance": "warm-cache 50k ready->reconcile 6,640 ms -> 2,944 ms (-55.66%, 2.26x), checked=50556"
+  },
+  "evidence": [
+    "preflight/results/p0-startup-reconcile/summary.json",
+    "preflight/results/p0-startup-reconcile/windows-50k.json",
+    "preflight/results/p0-startup-reconcile/windows-50k-baseline.json",
+    "preflight/results/p0-startup-reconcile/verify/independent-review.md"
+  ]
+}

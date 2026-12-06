@@ -1,0 +1,23 @@
+2026-12-06T17:00:05.662Z INFO pid=74364 daemon 启动中 pid=74364 dataDir=E:\M\Rust\grain\.buildtmp\rss-residual-windows protocolVersion=2026-07-28
+2026-12-06T17:00:05.668Z INFO pid=74364 单实例锁已取得
+2026-12-06T17:00:05.669Z INFO pid=74364 token 就绪（值不写日志）
+2026-12-06T17:00:05.675Z INFO pid=74364 authority 已打开；writer 线程就绪（启动维护门已上锁）
+2026-12-06T17:00:05.675Z INFO pid=74364 开始 recovery.run
+{"degraded":false,"event":"recovery.completed","indexRepaired":0,"intentsConverged":0,"intentsFailed":0,"intentsSeen":0,"objectsChecked":32,"ts":"2026-12-06T17:00:05.754Z","v":1}
+2026-12-06T17:00:05.754Z INFO pid=74364 recovery 完成 intents=0 converged=0 indexRepaired=0 degraded=false
+2026-12-06T17:00:05.766Z INFO pid=74364 IPC 回退通道 127.0.0.1:58767（bearer <redacted>
+2026-12-06T17:00:05.766Z INFO pid=74364 监听就绪：HTTP 127.0.0.1:65378，IPC 模式 http
+2026-12-06T17:00:05.783Z INFO pid=74364 daemon.json 已更新 pid=Some(74364) state=starting port=65378
+2026-12-06T17:00:05.800Z INFO pid=74364 daemon.json 已更新 pid=Some(74364) state=ready port=65378
+2026-12-06T17:00:05.800Z INFO pid=74364 startup.timing {"startupMs":138.737,"phases":[{"name":"resolve","ms":0.937},{"name":"settings","ms":1.211},{"name":"lock","ms":7.615},{"name":"token","ms":7.784},{"name":"engine","ms":13.737},{"name":"recovery","ms":92.983},{"name":"listen","ms":105.646},{"name":"daemon_json","ms":122.137},{"name":"ready","ms":138.737}]}
+2026-12-06T17:00:05.800Z INFO pid=74364 /health ready=true
+2026-12-06T17:00:08.744Z INFO pid=74364 启动对账完成 indexReady=true checked=50556 restored=0 unregistered=0
+2026-12-06T17:00:08.744Z INFO pid=74364 文件监听已启动
+2026-12-06T17:00:09.248Z INFO pid=74364 收到停止请求：daemon.stop
+2026-12-06T17:00:09.265Z INFO pid=74364 daemon.json 已更新 pid=Some(74364) state=stopping port=65378
+2026-12-06T17:00:09.265Z INFO pid=74364 开始优雅退出：停止接受新请求
+2026-12-06T17:00:11.437Z INFO pid=74364 文件监听已停止
+2026-12-06T17:00:11.440Z INFO pid=74364 writer 队列已排空
+2026-12-06T17:00:11.460Z INFO pid=74364 daemon.json 已更新 pid=None state=stopping port=65378
+2026-12-06T17:00:11.461Z INFO pid=74364 daemon 已退出（预算 5 秒，pid=74364）
+2026-12-06T17:00:11.463Z INFO pid=74364 daemon 进程结束

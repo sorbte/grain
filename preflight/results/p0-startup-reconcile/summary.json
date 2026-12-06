@@ -1,0 +1,40 @@
+{
+  "v": 1,
+  "kind": "startup-reconcile-comparison",
+  "generatedAt": "2026-12-07T01:00:17+08:00",
+  "platform": "windows",
+  "rep": "win11-dev-01",
+  "notesCount": 50556,
+  "warmCache": {
+    "baseline": {
+      "source": "preflight\\results\\p0-startup-reconcile\\windows-50k-baseline.json",
+      "readyMs": 138.365,
+      "reconcileMs": 6640.0,
+      "checked": 50556,
+      "binarySha256": "6f74c7683a537affac6590ff21a134f6d060133c1e2a7e3fd20f91f70e5225f0"
+    },
+    "optimized": {
+      "source": "preflight\\results\\p0-startup-reconcile\\windows-50k.json",
+      "readyMs": 138.737,
+      "reconcileMs": 2944.0,
+      "checked": 50556,
+      "binarySha256": "359ac30a29c9ad67639375a42215a409cad8d39f46fdcedd805dec7ec6672a2f"
+    },
+    "reductionPercent": 55.66,
+    "speedup": 2.26,
+    "note": "Both runs use the same prepared 50k data directory and a warm OS file cache; run order alternated to reduce bias."
+  },
+  "historicalColdReference": {
+    "source": "preflight\\results\\p0-final-closure\\startup-reconcile\\windows-50k.json",
+    "readyMs": 1721.78,
+    "reconcileMs": 293012.0,
+    "checked": 50525,
+    "note": "P0 final-closure cold run; not a same-conditions baseline for the warm-cache comparison."
+  },
+  "limitations": [
+    "The warm-cache before/after comparison is the primary evidence; the historical 293 s cold run is a reference only.",
+    "Cold-cache behavior after the change was not independently re-baselined (Windows file-cache eviction is not scriptable here).",
+    "The 50k data directory contains 50,556 files after P0 probe writes; the historical run checked 50,525.",
+    "This is an informational optimization; it does not change §9.1 budgets or the ready/indexReady contract."
+  ]
+}

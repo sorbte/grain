@@ -1,0 +1,23 @@
+2026-12-06T16:45:58.181Z INFO pid=69768 daemon 启动中 pid=69768 dataDir=E:\M\Rust\grain\.buildtmp\rss-residual-windows protocolVersion=2026-07-28
+2026-12-06T16:45:58.188Z INFO pid=69768 单实例锁已取得
+2026-12-06T16:45:58.189Z INFO pid=69768 token 就绪（值不写日志）
+2026-12-06T16:45:58.194Z INFO pid=69768 authority 已打开；writer 线程就绪（启动维护门已上锁）
+2026-12-06T16:45:58.194Z INFO pid=69768 开始 recovery.run
+{"degraded":false,"event":"recovery.completed","indexRepaired":0,"intentsConverged":0,"intentsFailed":0,"intentsSeen":0,"objectsChecked":32,"ts":"2026-12-06T16:45:58.272Z","v":1}
+2026-12-06T16:45:58.272Z INFO pid=69768 recovery 完成 intents=0 converged=0 indexRepaired=0 degraded=false
+2026-12-06T16:45:58.285Z INFO pid=69768 IPC 回退通道 127.0.0.1:51814（bearer <redacted>
+2026-12-06T16:45:58.285Z INFO pid=69768 监听就绪：HTTP 127.0.0.1:65378，IPC 模式 http
+2026-12-06T16:45:58.302Z INFO pid=69768 daemon.json 已更新 pid=Some(69768) state=starting port=65378
+2026-12-06T16:45:58.318Z INFO pid=69768 daemon.json 已更新 pid=Some(69768) state=ready port=65378
+2026-12-06T16:45:58.318Z INFO pid=69768 startup.timing {"startupMs":138.365,"phases":[{"name":"resolve","ms":0.974},{"name":"settings","ms":1.234},{"name":"lock","ms":8.461},{"name":"token","ms":8.595},{"name":"engine","ms":13.833},{"name":"recovery","ms":91.866},{"name":"listen","ms":105.392},{"name":"daemon_json","ms":122.236},{"name":"ready","ms":138.365}]}
+2026-12-06T16:45:58.318Z INFO pid=69768 /health ready=true
+2026-12-06T16:46:04.958Z INFO pid=69768 启动对账完成 indexReady=true checked=50556 restored=0 unregistered=0
+2026-12-06T16:46:04.959Z INFO pid=69768 文件监听已启动
+2026-12-06T16:46:05.431Z INFO pid=69768 收到停止请求：daemon.stop
+2026-12-06T16:46:05.447Z INFO pid=69768 daemon.json 已更新 pid=Some(69768) state=stopping port=65378
+2026-12-06T16:46:05.447Z INFO pid=69768 开始优雅退出：停止接受新请求
+2026-12-06T16:46:11.590Z INFO pid=69768 文件监听已停止
+2026-12-06T16:46:11.593Z INFO pid=69768 writer 队列已排空
+2026-12-06T16:46:11.610Z INFO pid=69768 daemon.json 已更新 pid=None state=stopping port=65378
+2026-12-06T16:46:11.610Z INFO pid=69768 daemon 已退出（预算 5 秒，pid=69768）
+2026-12-06T16:46:11.612Z INFO pid=69768 daemon 进程结束
