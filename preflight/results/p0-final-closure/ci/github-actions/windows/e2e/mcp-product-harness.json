@@ -1,0 +1,119 @@
+{
+  "v": 1,
+  "kind": "mcp-product-e2e-harness",
+  "task": "p0-closeout task 4.7: preflight/mcp-e2e product-daemon mode against a real daemon /mcp",
+  "status": "pass",
+  "statusSemantics": "pass = build + temporary real daemon start (/health.ready and indexReady) + grain-mcp-e2e --target-url exit 0 with failed=0 + clean daemon stop. Product cases themselves are in mcp-product.json (written by the tool, not edited here).",
+  "failureReason": "",
+  "generatedAt": "2026-12-06T06:51:32.9432700+00:00",
+  "totalWallMs": 133405,
+  "host": {
+    "os": "Microsoft Windows NT 10.0.26100.0",
+    "psVersion": "7.6.10",
+    "arch": "x64",
+    "logicalCpus": 4,
+    "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+    "cargo": "cargo 1.100.1 (3acc79c0c 2026-11-05)",
+    "repoRoot": "D:\\a\\grain\\grain",
+    "gitHead": "cc55a2a81422339a4a3df90669d8a2e4d57d5b24",
+    "gitDirtyFiles": 17
+  },
+  "buildMode": "cargo build release (locked for grain)",
+  "binaries": {
+    "grain": {
+      "path": "D:\\a\\grain\\grain\\target\\release\\grain.exe",
+      "bytes": 20478464,
+      "mtime": "2026-12-06T06:49:18.0284826+00:00",
+      "sha256": "b1dd14fc4d9cce1ac6bc3400c85d41bc705d4a82ac7c827ae809fdbf802c7600"
+    },
+    "mcpE2e": {
+      "path": "D:\\a\\grain\\grain\\target\\mcp-e2e\\release\\grain-mcp-e2e.exe",
+      "bytes": 13150208,
+      "mtime": "2026-12-06T06:51:28.2132834+00:00",
+      "sha256": "42e9b3f31093b35082f471b67dcf2a9e115aa9fce1d183a57003be9c5164d920"
+    }
+  },
+  "dataDir": {
+    "path": "D:\\a\\grain\\grain\\.buildtmp\\mcp-product-e2e-cd109086",
+    "retained": false,
+    "settings": "D:\\a\\grain\\grain\\.buildtmp\\mcp-product-e2e-cd109086\\.grain\\settings.json"
+  },
+  "daemon": {
+    "port": 54240,
+    "started": true,
+    "tokenFile": {
+      "path": "D:\\a\\grain\\grain\\.buildtmp\\mcp-product-e2e-cd109086\\.grain\\token",
+      "exists": false
+    }
+  },
+  "e2e": {
+    "exe": "D:\\a\\grain\\grain\\target\\mcp-e2e\\release\\grain-mcp-e2e.exe",
+    "exitCode": 0,
+    "evidence": {
+      "json": "D:\\a\\grain\\grain\\preflight\\results\\p0-closeout\\e2e\\mcp-product.json",
+      "summary": "D:\\a\\grain\\grain\\preflight\\results\\p0-closeout\\e2e\\MCP_PRODUCT_SUMMARY.md",
+      "log": "D:\\a\\grain\\grain\\preflight\\results\\p0-closeout\\e2e\\mcp-product-harness.log"
+    },
+    "productSummary": {
+      "exitCode": 0,
+      "failed": 0,
+      "pass": true,
+      "passed": 18,
+      "skipped": 0,
+      "total": 18
+    }
+  },
+  "steps": [
+    {
+      "name": "cargo build -p grain --release --locked",
+      "ok": true,
+      "exitCode": 0,
+      "elapsedMs": 425
+    },
+    {
+      "name": "cargo build --release --manifest-path preflight/mcp-e2e/Cargo.toml",
+      "ok": true,
+      "exitCode": 0,
+      "elapsedMs": 128351
+    },
+    {
+      "name": "grain --data-dir <tmp> daemon start",
+      "ok": true,
+      "exitCode": 0,
+      "elapsedMs": 75,
+      "output": "正在启动 daemon…\r\ndaemon 已就绪（http://127.0.0.1:54240/mcp）\r\npid: 10212\r\nport: 54240"
+    },
+    {
+      "name": "wait /health.ready and /health.indexReady",
+      "ok": true,
+      "elapsedMs": 0,
+      "health": {
+        "version": "0.1.0",
+        "protocolVersion": "2026-07-28",
+        "ready": true,
+        "indexReady": true,
+        "state": "ready",
+        "host": "runnervmadfh8"
+      }
+    },
+    {
+      "name": "token file shape",
+      "ok": true,
+      "length": 64,
+      "is64hex": true
+    },
+    {
+      "name": "grain-mcp-e2e --target-url <daemon /mcp> --token-file <tmp> --out-dir <out>",
+      "ok": true,
+      "exitCode": 0,
+      "elapsedMs": 122,
+      "targetUrl": "http://127.0.0.1:54240/mcp"
+    }
+  ],
+  "limitations": [
+    "Runs on the local Windows host only (mcp-product-harness.json is platform-specific; Linux evidence is \run-local-matrix.sh + the native-Linux entry).",
+    "The daemon is started with a throwaway data directory and an idle loopback port: no user vault/notes data is touched.",
+    "This harness asserts the HTTP transport of the product daemon; the product stdio proxy is covered separately by crates/grain/tests/e2e_acceptance.rs::stdio_proxy_mirrors_http_and_exits_zero.",
+    "The token value is never written to evidence: only the token file path and shape are recorded by the e2e tool."
+  ]
+}

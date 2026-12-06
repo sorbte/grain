@@ -279,7 +279,7 @@ windows-gnu: PE32+ executable 5,290,425 B -> 运行 OK（WSL interop 调 Windows
 - **最终树 bench（2k/10k/50k，3 次中位）**：Windows 50k insert **4432 ms**、p50 **1.6267 ms**、p95 **8.3783 ms**、index/语料 **1.4751×**、1 段；Linux/WSL2 50k insert **5533 ms**、p50 **1.6137 ms**、p95 **8.3802 ms**、index/语料 **1.4751×**、1 段；三档均达 §9.1。
 - **daemon 内部 commit p95**：Windows **93.012 ms**（31 samples）、Linux/WSL2 **192.119 ms**（30 samples），由 `index.commit.timing` 事件计算（非 MCP/CLI 往返代理）。
 - **严格冷重建观察（auxiliary）**：Linux/WSL2 ext4 3/3 中位 **19.56 s**（端到端含 daemon startup/recovery，不是 §9.1 bench insertMs 预算）；Windows 50k 在 300 s CLI 等待内未完成（startup reconciliation 扫描），记录为**运维风险**，不据此改 §9.1 bench 判定。
-- **原生 Linux/远端 CI**：GitHub Actions `sorbte/grain` 的 `linux-gnu`（ubuntu-22.04）运行 `native-linux-verify.sh --use-existing-matrix`；最终 `native-linux.json`/`ci/linux.json` 与 run id 见 `preflight/results/p0-final-closure/ci/`（本次提交后取回）。WSL2 仍不作为原生 Linux 证据。
+- **原生 Linux/远端 CI**：GitHub Actions 最终 run `47618658596`（commit `cc55a2a`）全部 job success；`linux-gnu`（ubuntu-22.04 原生，kernel `Linux 6.8.0-1073-azure x86_64`、fs `ext2/ext3`）11/11 stage pass，`native-linux.json status=pass`（`isWsl2=false`/`isNativeLinux=true`）；Windows `windows-native` 10/10 stage pass（runner 默认 MSVC toolchain；e2e 19/19）；musl 构建 pass。证据 `preflight/results/p0-final-closure/ci/github-actions/`。WSL2 仍不作为原生 Linux 证据。
 - **Windows 跨会话/RDP**：本机仍只有 1 个交互 WTS session，复跑探针保持 `status=blocked`；不伪造 pass。
 - **延期/已知偏差**：24 h soak `deferred to P4` / not measured；Linux gnu release 17.75 MiB > 14 MB expected（Windows 16.87 MiB ✅）为信息性偏差；operator 私有语料未测、仅公开语料替代。
 

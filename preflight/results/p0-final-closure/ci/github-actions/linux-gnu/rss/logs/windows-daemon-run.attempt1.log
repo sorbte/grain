@@ -1,0 +1,7 @@
+[16:37:05] binary: E:\M\Rust\grain\.buildtmp\target-closeout3\release\grain.exe (17640448 bytes, 2026-12-05T16:24:07.2500857+08:00, sha256=a679ea2429a54efb...)
+[16:37:05] prepare: ensuring deterministic 50000-note synthetic corpus in E:\M\Rust\grain\.buildtmp\rss-closeout-windows
+[16:37:05] prepare: notes on disk=0, generating 50000 with gen-50k.ps1
+[16:38:00] prepare: corpus notes=50000 bytes=30610257
+[16:38:00] prepare: starting daemon (background CLI) on port 64484 for adoption/reconcile
+[16:38:06] prepare: index not ready (rows=0 indexReady=True unindexed=50000); running index rebuild --accept-external
+[16:52:27] prepare: rebuild converged in 861317 ms

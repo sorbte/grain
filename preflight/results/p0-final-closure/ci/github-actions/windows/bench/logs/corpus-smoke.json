@@ -1,0 +1,71 @@
+{
+  "schema": "grain-p0-closeout-corpus-smoke-v1",
+  "generatedAt": "2026-12-05T16:26:12.0007561+08:00",
+  "binary": "E:\\M\\Rust\\grain\\.buildtmp\\target-closeout3\\release\\grain.exe",
+  "binaryTimestamp": "2026-12-05T16:24:07.2500857+08:00",
+  "command": "grain bench --corpus <tmp Grain data dir> --json --out <closeout logs>",
+  "corpus": {
+    "layout": "Grain data dir: <root>/notes/**/*.md only; .grain/ and secrets/ files exist in the smoke dir but must not be measured",
+    "docs": 2,
+    "bytes": 248,
+    "measuredBytesOnDisk": 248,
+    "files": [
+      "notes\\a\\2026\\01\\one.md",
+      "notes\\b\\2026\\02\\two.md"
+    ]
+  },
+  "readOnly": {
+    "unchanged": true,
+    "checked": "sha256 + LastWriteTimeUtc before/after",
+    "note": "corpus files are only read"
+  },
+  "report": {
+    "exitCode": 0,
+    "wallMs": 803.81,
+    "corpusSourceKind": "real",
+    "corpusSourceDocs": 2,
+    "corpusSourceBytes": 248,
+    "processBoundary": "bench",
+    "seed": 0,
+    "objectBytes": 0,
+    "samples": 50,
+    "queryP50Ms": 0.0086,
+    "queryP95Ms": 0.0399,
+    "mediansKeys": [
+      "queryP50Ms",
+      "queryP95Ms"
+    ],
+    "reportFile": "preflight/results/p0-closeout/bench/logs/corpus-smoke-report.json"
+  },
+  "leakCheck": {
+    "clean": true,
+    "leakedNeedles": [],
+    "checked": [
+      "body sentinel",
+      "absolute corpus path",
+      "secrets",
+      "one.md"
+    ]
+  },
+  "invalidPaths": {
+    "missing": {
+      "stderr": "错误 [E_INVALID]: 语料目录不存在或不可读（bench --corpus 要求可读目录）：E:\\M\\Rust\\grain\\.buildtmp\\corpus-smoke\\missing-dir（系统找不到指定的文件。 (os error 2)）",
+      "exitCode": 2
+    },
+    "nonDirectory": {
+      "stderr": "错误 [E_INVALID]: 语料目录不存在或不可读（bench --corpus 要求可读目录）：E:\\M\\Rust\\grain\\.buildtmp\\corpus-smoke\\not-a-dir.md（系统找不到指定的文件。 (os error 2)）",
+      "exitCode": 2
+    }
+  },
+  "assertions": {
+    "corpusFilesUnchanged": true,
+    "onlyNotesMdCounted": true,
+    "corpusBytesMatch": true,
+    "provenanceReal": true,
+    "processBoundaryBench": true,
+    "noBodyOrPathLeak": true,
+    "missingPathRejected": true,
+    "nonDirectoryRejected": true,
+    "allAssertionsPass": true
+  }
+}

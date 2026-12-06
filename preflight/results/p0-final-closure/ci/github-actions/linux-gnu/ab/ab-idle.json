@@ -1,0 +1,387 @@
+{
+  "schema": "grain/closeout-arena-ab-idle/1",
+  "note": "idle host; same 50k data; 5 restart runs + 3 bench reps; binary variants differ only in M_ARENA_MAX / malloc_trim after startup reconcile",
+  "host": "x86_64",
+  "variants": {
+    "a0": {
+      "arena": "0",
+      "runs": [
+        {
+          "run": 1,
+          "ready": true,
+          "startupInternalMs": 283.0,
+          "idle": {
+            "VmPeak": 1097104,
+            "VmHWM": 110736,
+            "VmRSS": 110736,
+            "RssAnon": 100664,
+            "RssFile": 10072
+          }
+        },
+        {
+          "run": 2,
+          "ready": true,
+          "startupInternalMs": 478.0,
+          "idle": {
+            "VmPeak": 1162628,
+            "VmHWM": 111016,
+            "VmRSS": 111016,
+            "RssAnon": 100672,
+            "RssFile": 10344
+          }
+        },
+        {
+          "run": 3,
+          "ready": true,
+          "startupInternalMs": 430.0,
+          "idle": {
+            "VmPeak": 1097104,
+            "VmHWM": 108900,
+            "VmRSS": 108900,
+            "RssAnon": 98624,
+            "RssFile": 10276
+          }
+        },
+        {
+          "run": 4,
+          "ready": true,
+          "startupInternalMs": 504.0,
+          "idle": {
+            "VmPeak": 1162628,
+            "VmHWM": 108840,
+            "VmRSS": 108840,
+            "RssAnon": 98624,
+            "RssFile": 10216
+          }
+        },
+        {
+          "run": 5,
+          "ready": true,
+          "startupInternalMs": 411.0,
+          "idle": {
+            "VmPeak": 1097104,
+            "VmHWM": 108752,
+            "VmRSS": 108752,
+            "RssAnon": 98620,
+            "RssFile": 10132
+          }
+        }
+      ],
+      "rssKb": [
+        110736,
+        111016,
+        108900,
+        108840,
+        108752
+      ],
+      "rssMiB": [
+        108.140625,
+        108.4140625,
+        106.34765625,
+        106.2890625,
+        106.203125
+      ],
+      "rssMedianMiB": 106.3477,
+      "startupMedianMs": 430.0,
+      "startupAllMs": [
+        283.0,
+        478.0,
+        430.0,
+        504.0,
+        411.0
+      ],
+      "bench": {
+        "insertMs": 6559,
+        "queryP50Ms": 1.2966,
+        "queryP95Ms": 6.6886,
+        "indexTotalRatio": 1.4751,
+        "segments": 1
+      }
+    },
+    "a1": {
+      "arena": "1",
+      "runs": [
+        {
+          "run": 1,
+          "ready": true,
+          "startupInternalMs": 990.0,
+          "idle": {
+            "VmPeak": 114116,
+            "VmHWM": 69776,
+            "VmRSS": 59144,
+            "RssAnon": 49312,
+            "RssFile": 9832
+          }
+        },
+        {
+          "run": 2,
+          "ready": true,
+          "startupInternalMs": 402.0,
+          "idle": {
+            "VmPeak": 114112,
+            "VmHWM": 70408,
+            "VmRSS": 59468,
+            "RssAnon": 49308,
+            "RssFile": 10160
+          }
+        },
+        {
+          "run": 3,
+          "ready": true,
+          "startupInternalMs": 400.0,
+          "idle": {
+            "VmPeak": 114120,
+            "VmHWM": 71228,
+            "VmRSS": 59304,
+            "RssAnon": 49308,
+            "RssFile": 9996
+          }
+        },
+        {
+          "run": 4,
+          "ready": true,
+          "startupInternalMs": 399.0,
+          "idle": {
+            "VmPeak": 114120,
+            "VmHWM": 71588,
+            "VmRSS": 59344,
+            "RssAnon": 49304,
+            "RssFile": 10040
+          }
+        },
+        {
+          "run": 5,
+          "ready": true,
+          "startupInternalMs": 435.0,
+          "idle": {
+            "VmPeak": 114120,
+            "VmHWM": 69880,
+            "VmRSS": 59240,
+            "RssAnon": 49308,
+            "RssFile": 9932
+          }
+        }
+      ],
+      "rssKb": [
+        59144,
+        59468,
+        59304,
+        59344,
+        59240
+      ],
+      "rssMiB": [
+        57.7578125,
+        58.07421875,
+        57.9140625,
+        57.953125,
+        57.8515625
+      ],
+      "rssMedianMiB": 57.9141,
+      "startupMedianMs": 402.0,
+      "startupAllMs": [
+        990.0,
+        402.0,
+        400.0,
+        399.0,
+        435.0
+      ],
+      "bench": {
+        "insertMs": 5850,
+        "queryP50Ms": 1.2885,
+        "queryP95Ms": 6.7653,
+        "indexTotalRatio": 1.4751,
+        "segments": 1
+      }
+    },
+    "a2": {
+      "arena": "2",
+      "runs": [
+        {
+          "run": 1,
+          "ready": true,
+          "startupInternalMs": 812.0,
+          "idle": {
+            "VmPeak": 179644,
+            "VmHWM": 72824,
+            "VmRSS": 61220,
+            "RssAnon": 51348,
+            "RssFile": 9872
+          }
+        },
+        {
+          "run": 2,
+          "ready": true,
+          "startupInternalMs": 537.0,
+          "idle": {
+            "VmPeak": 179632,
+            "VmHWM": 86268,
+            "VmRSS": 86268,
+            "RssAnon": 76344,
+            "RssFile": 9924
+          }
+        },
+        {
+          "run": 3,
+          "ready": true,
+          "startupInternalMs": 564.0,
+          "idle": {
+            "VmPeak": 179632,
+            "VmHWM": 86448,
+            "VmRSS": 86448,
+            "RssAnon": 76328,
+            "RssFile": 10120
+          }
+        },
+        {
+          "run": 4,
+          "ready": true,
+          "startupInternalMs": 420.0,
+          "idle": {
+            "VmPeak": 179636,
+            "VmHWM": 86244,
+            "VmRSS": 86244,
+            "RssAnon": 76048,
+            "RssFile": 10196
+          }
+        },
+        {
+          "run": 5,
+          "ready": true,
+          "startupInternalMs": 1150.0,
+          "idle": {
+            "VmPeak": 179628,
+            "VmHWM": 84096,
+            "VmRSS": 84096,
+            "RssAnon": 74252,
+            "RssFile": 9844
+          }
+        }
+      ],
+      "rssKb": [
+        61220,
+        86268,
+        86448,
+        86244,
+        84096
+      ],
+      "rssMiB": [
+        59.78515625,
+        84.24609375,
+        84.421875,
+        84.22265625,
+        82.125
+      ],
+      "rssMedianMiB": 84.2227,
+      "startupMedianMs": 564.0,
+      "startupAllMs": [
+        812.0,
+        537.0,
+        564.0,
+        420.0,
+        1150.0
+      ],
+      "bench": {
+        "insertMs": 5837,
+        "queryP50Ms": 1.2975,
+        "queryP95Ms": 6.8568,
+        "indexTotalRatio": 1.4751,
+        "segments": 1
+      }
+    },
+    "a2trim": {
+      "arena": "2",
+      "runs": [
+        {
+          "run": 1,
+          "ready": true,
+          "startupInternalMs": 804.0,
+          "idle": {
+            "VmPeak": 179532,
+            "VmHWM": 70268,
+            "VmRSS": 43296,
+            "RssAnon": 32916,
+            "RssFile": 10380
+          }
+        },
+        {
+          "run": 2,
+          "ready": true,
+          "startupInternalMs": 398.0,
+          "idle": {
+            "VmPeak": 179532,
+            "VmHWM": 86716,
+            "VmRSS": 48824,
+            "RssAnon": 38212,
+            "RssFile": 10612
+          }
+        },
+        {
+          "run": 3,
+          "ready": true,
+          "startupInternalMs": 1412.0,
+          "idle": {
+            "VmPeak": 179532,
+            "VmHWM": 84452,
+            "VmRSS": 46552,
+            "RssAnon": 36112,
+            "RssFile": 10440
+          }
+        },
+        {
+          "run": 4,
+          "ready": true,
+          "startupInternalMs": 493.0,
+          "idle": {
+            "VmPeak": 179536,
+            "VmHWM": 84804,
+            "VmRSS": 48512,
+            "RssAnon": 37748,
+            "RssFile": 10764
+          }
+        },
+        {
+          "run": 5,
+          "ready": true,
+          "startupInternalMs": 373.0,
+          "idle": {
+            "VmPeak": 179532,
+            "VmHWM": 86720,
+            "VmRSS": 48980,
+            "RssAnon": 38304,
+            "RssFile": 10676
+          }
+        }
+      ],
+      "rssKb": [
+        43296,
+        48824,
+        46552,
+        48512,
+        48980
+      ],
+      "rssMiB": [
+        42.28125,
+        47.6796875,
+        45.4609375,
+        47.375,
+        47.83203125
+      ],
+      "rssMedianMiB": 47.375,
+      "startupMedianMs": 493.0,
+      "startupAllMs": [
+        804.0,
+        398.0,
+        1412.0,
+        493.0,
+        373.0
+      ],
+      "bench": {
+        "insertMs": 6707,
+        "queryP50Ms": 1.2395,
+        "queryP95Ms": 6.3354,
+        "indexTotalRatio": 1.4751,
+        "segments": 1
+      }
+    }
+  }
+}

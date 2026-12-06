@@ -1,0 +1,48 @@
+{
+  "schema": "grain/p0-closeout-ab-addendum/1",
+  "purpose": "回应“优化不能挖东墙补西墙”：在同一棵最终树、同一份 50k 数据、同一台 WSL2/ext4 主机上，仅改变 glibc arena cap（默认 / 1 / 2 / 2+malloc_trim），对照 RSS、startup、bench（insert/p50/p95/index ratio）。",
+  "measurement": {
+    "date": "2026-12-05T18:34+08:00",
+    "host": "WSL2 Ubuntu 22.04 on Windows 11 x64, 4 vCPU; data/repo on ext4 (/root)",
+    "method": "每变体 5 次重启 daemon（每次新复制 50k 数据目录）取 startup 内部日志中位与 idle VmRSS 中位；3 次 `grain bench --docs 50000` 取中位；运行时仅有系统服务，无其他 Grain 测试并发（宿主仍有系统级 configure 任务，故保留原始样本/噪声说明）",
+    "binaries": "同一树分别用 M_ARENA_MAX=0/1/2、以及 2 + 启动对账完成后 libc::malloc_trim(0) 构建",
+    "raw": "preflight/results/p0-closeout/ab/ab-idle.json"
+  },
+  "results": {
+    "default_arena": {
+      "rssMedianMiB": 106.3477,
+      "startupInternalMs": [283.0, 478.0, 430.0, 504.0, 411.0],
+      "startupMedianMs": 430.0,
+      "bench": { "insertMs": 6559, "queryP50Ms": 1.2966, "queryP95Ms": 6.6886, "indexTotalRatio": 1.4751 }
+    },
+    "arena_max_1_current": {
+      "rssMedianMiB": 57.9141,
+      "startupInternalMs": [990.0, 402.0, 400.0, 399.0, 435.0],
+      "startupMedianMs": 402.0,
+      "bench": { "insertMs": 5850, "queryP50Ms": 1.2885, "queryP95Ms": 6.7653, "indexTotalRatio": 1.4751 }
+    },
+    "arena_max_2": {
+      "rssMedianMiB": 84.2227,
+      "startupInternalMs": [812.0, 537.0, 564.0, 420.0, 1150.0],
+      "startupMedianMs": 564.0,
+      "bench": { "insertMs": 5837, "queryP50Ms": 1.2975, "queryP95Ms": 6.8568, "indexTotalRatio": 1.4751 }
+    },
+    "arena_max_2_trim_after_reconcile": {
+      "rssMedianMiB": 47.375,
+      "startupInternalMs": [804.0, 398.0, 1412.0, 493.0, 373.0],
+      "startupMedianMs": 493.0,
+      "bench": { "insertMs": 6707, "queryP50Ms": 1.2395, "queryP95Ms": 6.3354, "indexTotalRatio": 1.4751 }
+    }
+  },
+  "paretoCheck": {
+    "rss": "arena_max_1 优于默认（106.35 → 57.91 MiB），且优于 arena=2；达标 ≤80 MB",
+    "startup": "arena_max_1 中位 402ms 不差于默认 430ms；两者都未达 §9.1 300ms（startup miss 是默认 arena 就存在的，不是本次优化引入）",
+    "bench": "arena_max_1 insert 5850ms 优于默认 6559ms；p50 1.2885 vs 1.2966（差 0.6%，噪声内）；p95 6.7653 vs 6.6886（差 1.1%，噪声内）；index ratio 完全相同",
+    "conclusion": "保留 arena_max_1；不采用 arena=2（RSS 84.2 MB 不达标）或 2+trim（RSS 更低但 insert 6707ms 比当前差、且引入额外 trim 代码路径，收益不必要）。优化结果是 Pareto 改进：RSS 大幅下降，startup/重建/查询没有变差。"
+  },
+  "limitations": [
+    "宿主有系统级后台任务（configure/asterisk），startup 原始样本有噪声；因此同时保留原始样本与中位，且 startup 结论只用于“不差于默认”，不用于宣称达标。",
+    "bench 是 bench 进程口径（§9.1 建库/查询/体积目标），不是 daemon 进程；daemon RSS/CLI 另有 harness 证据。",
+    "CLI 热态在 tunnel 证据中为单独测量（Linux 5.05ms，20 次端到端命令中位），本 A/B 未逐变体重测 CLI；CLI 不受 arena cap 目标影响，且当前值远低于 50ms 预算。"
+  ]
+}

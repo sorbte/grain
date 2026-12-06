@@ -1,0 +1,70 @@
+{
+  "v": 1,
+  "kind": "windows-cross-session-probe",
+  "task": "p0-closeout task 5.4 - Windows cross-session/RDP single-instance probe (WTS session enumeration + scheduled interactive task second instance)",
+  "status": "blocked",
+  "statusSemantics": "pass = a second interactive WTS session existed, a scheduled interactive task launched grain daemon start --foreground in a different session id, and it was rejected with E_LOCKED mentioning the holding pid; blocked = no second interactive session (or scheduled-task facility unavailable) so the cross-session behavior is UNVERIFIED, no pass is claimed; failed = the probe ran and did not observe the documented rejection.",
+  "generatedAt": "2026-12-06T06:51:37.2876148+00:00",
+  "totalWallMs": 3203,
+  "repoRoot": "D:\\a\\grain\\grain",
+  "gitHead": "cc55a2a81422339a4a3df90669d8a2e4d57d5b24",
+  "gitDirtyFiles": 20,
+  "host": {
+    "os": "Microsoft Windows NT 10.0.26100.0",
+    "psVersion": "7.6.10",
+    "isRdpSession": false,
+    "sessionName": null
+  },
+  "currentSessionId": 2,
+  "sessionEnumerationError": null,
+  "sessions": [
+    {
+      "sessionId": 0,
+      "state": "Disconnected",
+      "stationName": "Services"
+    },
+    {
+      "sessionId": 2,
+      "state": "Active",
+      "stationName": "Console"
+    },
+    {
+      "sessionId": 65536,
+      "state": "Listen",
+      "stationName": "31C5CE94259D4006A9E4"
+    },
+    {
+      "sessionId": 65537,
+      "state": "Listen",
+      "stationName": "RDP-Tcp"
+    }
+  ],
+  "interactiveSessionCount": 1,
+  "otherInteractiveSessionIds": [],
+  "probe": {
+    "run": false,
+    "taskName": null,
+    "taskCreated": false,
+    "taskRun": false,
+    "secondSessionId": null,
+    "crossSessionVerified": false,
+    "holderPid": null,
+    "secondInstanceExitCode": null,
+    "secondInstanceRejected": false,
+    "errorMentionsHolderPid": false,
+    "outputTail": null
+  },
+  "detail": "environment blocked: only one interactive/connected WTS session (current id 2); a second interactive session (e.g. RDP logon) is required. No pass is claimed - cross-session single-instance remains UNVERIFIED on this host.",
+  "reproCommands": [
+    "pwsh -File preflight/platform/windows-cross-session-probe.ps1",
+    "pwsh -File preflight/p0-bench/measure-rss-windows.ps1   # any daemon start path: 47821 is used by wslrelay on this host, so use a temp data dir + idle daemon.port",
+    "# manual equivalent: start a daemon in session A, then from a second interactive session/RDP:",
+    "target\\release\\grain.exe --data-dir <tmp-data-dir> daemon start --foreground   # expect nonzero exit, E_LOCKED, holder pid in stderr"
+  ],
+  "limitations": [
+    "Requires a second interactive/connected WTS session (e.g. a real RDP logon). CI runners have no interactive desktop session, so this probe is blocked there by design.",
+    "Task Scheduler /IT tasks run in an interactive user session; the probe records the helper's own Windows session id to prove it ran in a different session. If task scheduling is unavailable (policy/permission), the probe records blocked instead of a pass.",
+    "The probe uses a throwaway data directory and idle loopback port; no user vault/notes data is touched.",
+    "No environment with a second interactive session was available on this host, so the cross-session pass path is implemented but NOT locally verified; blocked evidence is recorded honestly."
+  ]
+}

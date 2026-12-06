@@ -1,0 +1,287 @@
+{
+  "schema": "grain-p0-closeout-e2e-degraded-v1",
+  "generatedAt": "2026-12-05T08:22:06Z",
+  "generator": "preflight/results/p0-closeout/e2e/make-degraded-evidence.ps1",
+  "task_items": [
+    "p0-closeout 4.1 startup reconciliation watchdog (core/daemon)",
+    "p0-closeout 4.6 degraded daemon product-level e2e",
+    "p0-closeout 5.6 Windows path regression + Linux permission e2e (Linux: environment-blocked, run by lead pipeline)"
+  ],
+  "suite": "crates/grain/tests/e2e_acceptance.rs",
+  "commands": {
+    "e2e_full": "cargo test -p grain --test e2e_acceptance -- --test-threads=1 --nocapture",
+    "daemon_unit": "cargo test -p grain-server daemon::",
+    "cli_status_hint": "cargo test -p grain-cli degraded_repair_hint",
+    "rustfmt_edited": "rustfmt --check --edition 2021 crates/grain-server/src/daemon.rs crates/grain/tests/e2e_acceptance.rs crates/grain-cli/src/commands/daemon.rs",
+    "clippy_edited": "cargo clippy -p grain-server -p grain-cli -p grain --all-targets -- -D warnings"
+  },
+  "code_snapshot": {
+    "frozen": true,
+    "note": "代码在验证期间冻结；以下哈希为证据生成时的源码快照",
+    "files": [
+      {
+        "path": "crates/grain-server/src/daemon.rs",
+        "sha256": "427E63EF312ED696AC1924FF1A83C7BB83E1B57DDEDBB2A3F3B5EA114B9E0357",
+        "bytes": 33725
+      },
+      {
+        "path": "crates/grain/tests/e2e_acceptance.rs",
+        "sha256": "EE0DF0145B10146057419EED181F9250BF8DF34B9D4A8A38CFBB63AF19CE6076",
+        "bytes": 133753
+      },
+      {
+        "path": "crates/grain-cli/src/commands/daemon.rs",
+        "sha256": "FD9991734DEC0C6EEBED9E9DEDCE2EEF9360DB57D6637D1A52F01CC0082D8D3B",
+        "bytes": 31278
+      }
+    ]
+  },
+  "environment": {
+    "os": "Microsoft Windows 11 专业版",
+    "os_version": "10.0.26100",
+    "arch": "x86_64",
+    "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+    "cargo": "cargo 1.100.1 (3acc79c0c 2026-11-05)",
+    "toolchain": "1.100.1-x86_64-pc-windows-gnu (rust-toolchain.toml)",
+    "profile": "debug (cargo test default; debug_assertions enabled so the test hook is active)",
+    "machine_temp": "E:\\M\\Rust\\grain\\.buildtmp",
+    "data_dir_policy": "每个用例一个 tempfile::TempDir + 空闲 loopback 端口；不读写真实用户数据"
+  },
+  "e2e": {
+    "status": "pass",
+    "exit_code": 0,
+    "total": 17,
+    "passed": 17,
+    "failed": 0,
+    "duration_seconds": 444.13,
+    "result_line": "test result: ok. 17 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 444.13s",
+    "log": "preflight/results/p0-closeout/e2e/degraded-full-e2e.log",
+    "cases": [
+      {
+        "name": "bench_tolerance_multiplier_contract",
+        "status": "pass",
+        "ms": 7012,
+        "detail": "默认 1.20 运行成功 docs=4；--tolerance 1.20 接受；0.20/0.9/0/-0.2 均为 E_INVALID exit=2"
+      },
+      {
+        "name": "cli_contract_exit_codes_and_json_stdout",
+        "status": "pass",
+        "ms": 12140,
+        "detail": "status=0、未知命令=2、notes get=3、零命中=1（reason=no_results）"
+      },
+      {
+        "name": "crash_recovery_drift_restore_interrupted",
+        "status": "pass",
+        "ms": 21658,
+        "detail": "留证 E:\\M\\Rust\\grain\\.buildtmp\\.tmpUJ3eCF\\.grain\\drift\\20261205T070646Z\\notes\\drift\\漂移崩溃笔记.md 后 kill；重启 88.8µs 内还原权威 len=176 fnv1a=8cdc201818f38c35；外部字节仍在留证、无残留 intent"
+      },
+      {
+        "name": "crash_recovery_index_rebuild_interrupted",
+        "status": "pass",
+        "ms": 53607,
+        "detail": "100 篇语料；重建代际 000000000002 出现后 kill daemon（rebuild CLI 退 Some(3)）；重启 status state=ok indexReady=true 检索=100（非诚实 ok=false）；再次 rebuild 后 ok、检索=100"
+      },
+      {
+        "name": "crash_recovery_mid_write_kill_has_unique_result",
+        "status": "pass",
+        "ms": 18000,
+        "detail": "小笔记 notes/crash/崩溃前小笔记.md 完整；in-flight 请求 1049971B（kill 时连接被中断（无完整成功响应））；崩溃后 intent=1 个 [\"write:authority_committed\"]；重启 recovery：2026-12-05T07:08:04.008Z INFO pid=75212 recovery 完成 intents=1 converged=1 indexRepaired=0 degraded=false；大笔记 len=1048576 fnv1a=449b98b627a2048f 结果=完整存在且字节一致"
+      },
+      {
+        "name": "crash_recovery_restart_and_second_instance_lock",
+        "status": "pass",
+        "ms": 18101,
+        "detail": "kill pid=71668 → restart pid=55568，2 篇笔记一致；第二实例 E_LOCKED=55568"
+      },
+      {
+        "name": "crash_recovery_sqlite_wal_and_shm_residue",
+        "status": "pass",
+        "ms": 22064,
+        "detail": "硬杀后残留 wal=234872B shm=32768B；重启 recovery：2026-12-05T07:08:42.976Z INFO pid=46712 recovery 完成 intents=0 converged=0 indexRepaired=0 degraded=false；3 篇正文一致、权威行数一致"
+      },
+      {
+        "name": "crash_recovery_trash_restore_after_kill",
+        "status": "pass",
+        "ms": 18811,
+        "detail": "kb_delete → kill → 重启 trash 行 3d22a85d3206c09a547168fc571926ac 可列；restore 后 len=176 fnv1a=abb454150e903bff 字节一致"
+      },
+      {
+        "name": "daemon_lifecycle_start_health_record_stop",
+        "status": "pass",
+        "ms": 30984,
+        "detail": "pid=61092 port=59107 默认设置；stop 后 pid=null、进程退出、可再次启动"
+      },
+      {
+        "name": "degraded_startup_reconcile_timeout_write_busy_read_old_and_restart",
+        "status": "pass",
+        "ms": 45875,
+        "detail": "对账超预算→state=degraded ready=false indexReady=false、写 E_BUSY（无新文件）、读旧代际 notes/grain/降级对账笔记.md 与检索可用、doctor 修复命令、daemon.log 记录一次；重启后 ready/indexReady 恢复"
+      },
+      {
+        "name": "index_rebuild_conflict_and_accept_external",
+        "status": "pass",
+        "ms": 14163,
+        "detail": "E_CONFLICT 含路径 notes/grain/重建冲突笔记.md（exit 3）；--accept-external 后正文含外部标记并重建 rows="
+      },
+      {
+        "name": "mcp_http_8mib_round_trip_and_limits",
+        "status": "pass",
+        "ms": 72354,
+        "detail": "len=8388608 fnv1a=c124480f73cbba0d 经 MCP kb_get 与 IPC notes.get 完整往返；8MiB+1/U+0007 被 E_INVALID 拒绝；全换行最坏转义 notes/grainescape/八兆全换行最坏转义.md: HTTP 请求 16777601B → kb_get 响应 33554777B，len=8388608 fnv1a=48d06fbb20222325 字节一致"
+      },
+      {
+        "name": "mcp_http_tools_auth_version_and_crud",
+        "status": "pass",
+        "ms": 33177,
+        "detail": "8 tools; CJK note notes/知识库/缓存穿透与连接池.md; 401/400 gates; CRUD 一致"
+      },
+      {
+        "name": "non_ascii_data_dir_and_long_paths",
+        "status": "pass",
+        "ms": 17561,
+        "detail": "数据目录 E:\\M\\Rust\\grain\\.buildtmp\\.tmpAXYEGM\\Grain 数据 目录\\知识库 space 层；非 ASCII 笔记 notes/知识库/非ASCII数据目录笔记.md（len=45）；长标题路径 139"
+      },
+      {
+        "name": "stdio_proxy_mirrors_http_and_exits_zero",
+        "status": "pass",
+        "ms": 18975,
+        "detail": "8 个工具、kb_list 1 条与 HTTP 一致；EOF 退出 0，stdout 无日志污染"
+      },
+      {
+        "name": "watch_drift_restore_and_evidence",
+        "status": "pass",
+        "ms": 22176,
+        "detail": "外部字节已留证 E:\\M\\Rust\\grain\\.buildtmp\\.tmp1By2bn\\.grain\\drift\\20261205T071314Z\\notes\\grain\\漂移还原笔记.md（len=212 fnv1a=7fe87a46cda4ddb8）并还原权威 len=178 fnv1a=4c06ee6d8f7d9a93"
+      },
+      {
+        "name": "windows_non_ascii_notes_and_doctor",
+        "status": "pass",
+        "ms": 17409,
+        "detail": "非 ASCII 路径 notes/知识库/非ASCII笔记：缓存穿透与连接池.md；长标题路径 139；doctor 健康=0、发现=3、fix-acl=Some(0)"
+      }
+    ],
+    "legacy_cases_passed": [
+      "bench_tolerance_multiplier_contract",
+      "cli_contract_exit_codes_and_json_stdout",
+      "crash_recovery_drift_restore_interrupted",
+      "crash_recovery_index_rebuild_interrupted",
+      "crash_recovery_mid_write_kill_has_unique_result",
+      "crash_recovery_restart_and_second_instance_lock",
+      "crash_recovery_sqlite_wal_and_shm_residue",
+      "crash_recovery_trash_restore_after_kill",
+      "daemon_lifecycle_start_health_record_stop",
+      "index_rebuild_conflict_and_accept_external",
+      "mcp_http_8mib_round_trip_and_limits",
+      "mcp_http_tools_auth_version_and_crud",
+      "stdio_proxy_mirrors_http_and_exits_zero",
+      "watch_drift_restore_and_evidence",
+      "windows_non_ascii_notes_and_doctor"
+    ]
+  },
+  "degraded_case": {
+    "name": "degraded_startup_reconcile_timeout_write_busy_read_old_and_restart",
+    "status": "pass",
+    "ms": 45875,
+    "detail": "对账超预算→state=degraded ready=false indexReady=false、写 E_BUSY（无新文件）、读旧代际 notes/grain/降级对账笔记.md 与检索可用、doctor 修复命令、daemon.log 记录一次；重启后 ready/indexReady 恢复",
+    "command": "cargo test -p grain --test e2e_acceptance -- --test-threads=1 --nocapture degraded_startup_reconcile_timeout_write_busy_read_old_and_restart",
+    "assertions": [
+      {
+        "contract": "/health state=degraded when startup reconciliation exceeds daemon.startTimeoutSeconds (§4.3 step 11 / §7.3)",
+        "evidence": "E2E: wait_for_health(state==Degraded) 后断言 ready=false、indexReady=false；daemon.json 收敛 state=degraded"
+      },
+      {
+        "contract": "daemon status 显示 degraded 并给出修复动作",
+        "evidence": "E2E: `grain daemon status` stdout 含 state: degraded / ready: false / indexReady: false / grain daemon restart / grain index rebuild"
+      },
+      {
+        "contract": "读沿用旧代际（旧索引/权威读可用）",
+        "evidence": "E2E: kb_get 返回种子正文、kb_list total=1、kb_search 命中；均为重启前写入的旧状态"
+      },
+      {
+        "contract": "业务写返回 E_BUSY 且维护门保持（不启动第二个 writer、不落盘）",
+        "evidence": "E2E: kb_store isError=true 文本含 E_BUSY；note_files_under(grain) 与降级前完全相同"
+      },
+      {
+        "contract": "doctor/status 给出可执行修复动作",
+        "evidence": "E2E: doctor check --json exit 3、ok=false、issue code=degraded 含 grain daemon restart 与 grain index rebuild、details.reasons 含 startup_reconcile_timeout"
+      },
+      {
+        "contract": "daemon.log 记录一次 startup.reconcile_timeout（不含正文）",
+        "evidence": "E2E: daemon.log 中该稳定串出现次数恰为 1"
+      },
+      {
+        "contract": "重启后恢复正常（ready/indexReady=true，写入接受）",
+        "evidence": "E2E: 去掉注入重启后 wait_index_ready；kb_store+kb_get 往返成功；state=Ready"
+      },
+      {
+        "contract": "预算内完成行为不变（无回归）",
+        "evidence": "同一串行 e2e 运行中 15 个既有用例全部 pass（17/17），另有 daemon-unit.log 8/8 单测"
+      }
+    ]
+  },
+  "non_ascii_case": {
+    "name": "non_ascii_data_dir_and_long_paths",
+    "status": "pass",
+    "ms": 17561,
+    "detail": "数据目录 E:\\M\\Rust\\grain\\.buildtmp\\.tmpAXYEGM\\Grain 数据 目录\\知识库 space 层；非 ASCII 笔记 notes/知识库/非ASCII数据目录笔记.md（len=45）；长标题路径 139",
+    "command": "cargo test -p grain --test e2e_acceptance -- --test-threads=1 --nocapture non_ascii_data_dir_and_long_paths"
+  },
+  "unit_tests": {
+    "command": "cargo test -p grain-server daemon::",
+    "exit_code": 0,
+    "passed": 8,
+    "failed": 0,
+    "duration_seconds": 8.32,
+    "result_line": "test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 49 filtered out; finished in 8.32s",
+    "tests": [
+      "daemon::tests::startup_error_exit_codes_are_stable",
+      "daemon::tests::startup_reconcile_test_delay_is_debug_only_and_parses_env",
+      "daemon::tests::daemon_json_records_pid_null_on_exit_state",
+      "daemon::tests::daemon_json_uses_camel_case_fields",
+      "daemon::tests::startup_reconcile_failure_does_not_report_ready",
+      "daemon::tests::startup_reconcile_timeout_degrades_health_and_abandons_worker",
+      "daemon::tests::startup_reconcile_within_budget_completes_and_keeps_ready",
+      "daemon::tests::shutdown_waits_bounded_for_an_abandoned_worker"
+    ],
+    "log": "preflight/results/p0-closeout/e2e/daemon-unit.log"
+  },
+  "cli_status_hint": {
+    "command": "cargo test -p grain-cli degraded_repair_hint",
+    "exit_code": 0,
+    "passed": 1,
+    "failed": 0,
+    "result_line": "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 35 filtered out; finished in 0.07s",
+    "log": "preflight/results/p0-closeout/e2e/cli-status-hint.log"
+  },
+  "linux": {
+    "status": "environment-blocked",
+    "scope": "p0-closeout 5.6 linux_permission_errors_are_actionable (cfg(unix))",
+    "reason": "本机为 Windows 11；WSL Ubuntu-22.04 在并发构建期间出现文件系统 I/O error（/usr/bin 可执行文件 EIO），且主机 C: 剩余空间一度约 1GB；按 lead 指示停止 WSL 操作，改由 lead 的 WSL 流水线统一跑。",
+    "compile_evidence": {
+      "level": "reported (session output; WSL later became unavailable)",
+      "where": "WSL Ubuntu-22.04, ext4 (非 /mnt)",
+      "command": "cargo test -p grain --test e2e_acceptance --no-run",
+      "result": "Finished test profile in 24.50s; 产出 tests/e2e_acceptance 可执行文件（证明 cfg(unix) 用例在 Linux 目标可编译）"
+    },
+    "runnable": {
+      "command": "cargo test -p grain --test e2e_acceptance -- --test-threads=1 --nocapture linux_permission_errors_are_actionable",
+      "note": "需普通用户（root 绕过 0500 权限位，用例会打印 privileged 并跳过该子场景）；harness 支持 GRAIN_E2E_BIN 指向预构建 grain 二进制以便非 root 隔离运行。"
+    },
+    "scenarios": [
+      "A: 数据目录父路径是普通文件 → E_IO、无 panic、不创建 notes/secrets",
+      "B: 数据目录 0500 不可写（非 root 生效）→ E_IO、无 panic、不创建 notes/secrets",
+      "C: .grain/daemon.lock 被目录占用（敏感运行期路径不可用）→ CLI 启动失败 E_IO、无 panic、无 notes/secrets、留下可诊断日志"
+    ]
+  },
+  "uncovered": [
+    "Linux ext4 上非 root 执行 Linux 权限 e2e：环境阻塞（WSL/C: 满），由 lead 的 WSL 流水线补跑。",
+    "release profile 未跑（本证据为 debug；生产构建不编译 GRAIN_TEST_SLOW_STARTUP_RECONCILE_MS hook）。",
+    "断电级持久性、真实语料/bench/RSS 不在本证据范围（由对应任务取证）。"
+  ],
+  "notes": [
+    "e2e 全量串行运行在同一进程连续完成，degraded 用例先建索引再注入慢对账重启，覆盖\"超预算 → degraded → E_BUSY → 旧代际读 → doctor 修复 → 重启恢复\"全链路。",
+    "E2E_CASE 行由测试本身打印（crates/grain/tests/e2e_acceptance.rs case() 宏），本 JSON 由脚本解析真实日志生成，未手改数字。",
+    "daemon-unit.log 由 cargo test -p grain-server daemon:: 直接 tee 落盘；8 个用例覆盖预算内完成、超时降级+abandon、失败不报 ready、shutdown 有界等待、hook 仅 debug。",
+    "CLI 修复提示（grain daemon restart / grain index rebuild）位于 doctor 与 daemon status 两个 surface，均有自动化断言。"
+  ]
+}

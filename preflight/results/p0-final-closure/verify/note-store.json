@@ -1,0 +1,67 @@
+{
+  "spec": "note-store",
+  "change": "p0-final-closure",
+  "iteration": 1,
+  "generatedAt": "2026-12-06T14:52:00+08:00",
+  "verdict": "PASS",
+  "critical": [],
+  "warnings": [],
+  "suggestions": [],
+  "taskCompletion": {
+    "complete": 25,
+    "total": 28,
+    "note": "8.2 is this verification; 8.3/8.4 (archive and remote push) are workflow follow-up and run after this report. All implementation/measurement/docs tasks are complete."
+  },
+  "requirements": [
+    {
+      "name": "Actual large-body budget is REP-bound and review-gated",
+      "status": "PASS",
+      "evidence": "docs/architecture.md §9.1 row + §9.1.1 calibration review (actual threshold 384 MB peak, REP win11-dev-01 / wsl2-ubuntu2204-dev-01; settled expected <=128 MB); docs/p0-acceptance-report.md §10.1; preflight/results/p0-final-closure/memory/{linux,windows}-body-memory-final2.json; preflight/results/p0-final-closure/summary.{json,md}. The 8 MiB size/control-character/error-code contract is unchanged."
+    }
+  ],
+  "scenarios": [
+    {
+      "name": "Calibration review closes an over-budget result",
+      "status": "PASS",
+      "evidence": "Calibration review recorded in docs/architecture.md §9.1.1 and docs/p0-acceptance-report.md §10.1: three optimization stages, root-cause/token-density curve, same-host A/B no threshold regression, REP binding, expected target retained."
+    },
+    {
+      "name": "No threshold change without review",
+      "status": "PASS",
+      "evidence": "The review text and report explicitly retain expected <=256 MB as the design target and only record the 384 MB peak as an actual threshold for the declared REPs; no silent change."
+    },
+    {
+      "name": "Within-budget result keeps the expected threshold",
+      "status": "PASS",
+      "evidence": "settled 41.16 MB (Linux) / 20.64 MB (Windows) is within expected <=128 MB and reported as passing; peak actual threshold is documented separately."
+    },
+    {
+      "name": "Idle steady-state is not used as a substitute",
+      "status": "PASS",
+      "evidence": "docs/architecture.md §9.1 and §9.3, docs/p0-acceptance-report.md §10.1, and preflight/results/p0-final-closure/README.md all state write-path peak/settled are not the idle steady-state RSS budget."
+    }
+  ],
+  "tests_run": [
+    {
+      "command": "cargo test --workspace --all-targets (Windows, GNU toolchain)",
+      "result": "PASS: 291 core + 58 server + 38/16 CLI + 19 e2e; no failures"
+    },
+    {
+      "command": "cargo test --workspace --all-targets (Linux/WSL2 ext4)",
+      "result": "PASS: all workspace tests; 19/19 e2e"
+    },
+    {
+      "command": "pwsh preflight/p0-bench/measure-body-memory-windows.ps1 + python3 measure-body-memory-linux.py (final2)",
+      "result": "8/8 cases pass on each platform; raw evidence under preflight/results/p0-final-closure/memory/"
+    },
+    {
+      "command": "GitHub Actions run 47618658596",
+      "result": "success: windows-native 10/10, linux-gnu 11/11 + native-linux pass, linux-musl pass, closeout-evidence pass"
+    }
+  ],
+  "limitations": [
+    "The 8 MiB actual threshold is REP-bound; cross-REP numbers are informational only.",
+    "Windows 50k end-to-end cold rebuild exceeded the 300 s CLI wait and is recorded as an operational risk, not a note-store contract failure.",
+    "24 h soak is deferred to P4 and not part of this verdict."
+  ]
+}

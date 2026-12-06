@@ -1,0 +1,229 @@
+{
+  "iteration": 2,
+  "spec": "openspec/changes/p0-closeout/specs/cli-contract/spec.md",
+  "mainSpec": "openspec/specs/cli-contract/spec.md",
+  "change": "p0-closeout",
+  "capability": "cli-contract",
+  "verdict": "PASS_WITH_WARNINGS",
+  "previousRound": {
+    "path": "preflight/results/p0-closeout/verify/cli-contract.json（第 1 轮内容，本轮已覆盖，结论保留在本字段）",
+    "verdict": "NOT_READY",
+    "critical": 1,
+    "criticalSummary": "CRITICAL-1：Windows `.grain` 带显式宽 ACE 且因此无法启动 daemon 时，`doctor check --fix-acl` bootstrap（`local_acl_repair` 走 icacls）清不掉显式 Everyone，exit 3 且无 report/fixed，DACL 未修复——delta 场景 Explicit broad ACE is repaired 端到端违背。",
+    "closed": true,
+    "closureEvidence": [
+      "代码修复：crates/grain-cli/src/commands/mod.rs:404-456 `local_acl_repair` 改为对 `.grain` 及 authority/objects/index/drift/shares/backup-restore 目录逐个 `platform::reset_private_dacl(&dir, true)` + `platform::verify_private` 复核，敏感文件（token/daemon.lock/settings.json/daemon.json/daemon.stdio.log/ipc record）同样 reset+verify；复核失败映射为 `GrainError::io_reason(\"acl_repair_failed\", `本地修复后复核仍不满足私有权限：<path>（<code>）；请确认当前用户是路径所有者`)`；daemon 侧 doctor（crates/grain-core/src/doctor.rs:292-315/:400-428）保持 reset+verify 不变（该文件本轮未再改动）。",
+      "新增回归用例：crates/grain/tests/e2e_acceptance.rs:3267-3333 `#[cfg(windows)] doctor_fix_acl_bootstrap_replaces_explicit_everyone_ace_without_daemon`（临时数据目录→icacls 给 .grain 加 Everyone:(OI)(CI)F→不启动 daemon 直接 `grain doctor check --fix-acl --json`；断言 stderr 不含 ipc_connect/E_IO、exit 0/3、stdout 有 JSON 报告、PowerShell Get-Acl 不再含 Everyone/S-1-1-0）。",
+      "本 verifier 独立复跑（当前树）：`cargo test -p grain --test e2e_acceptance -- --test-threads=1 doctor_fix_acl_bootstrap_replaces_explicit_everyone_ace_without_daemon` → 1 passed / 0 failed / 17 filtered，143.86s（默认 startTimeoutSeconds=120 下成功；与 lead 的 129.656s 一致，差异来自机器负载）。",
+      "本 verifier 独立 CLI 探针（不复用例、手工状态，debug 二进制 18:47 当前树，显式把 startTimeoutSeconds 设为 5 以缩短观察）：`icacls .grain /grant *S-1-1-0:(OI)(CI)F` 后 `.grain = Everyone:(OI)(CI)(F) + root\\xian:(OI)(CI)(F)` → `grain doctor check --fix-acl --json` **exit 0，6823ms**，stdout `{\"ok\":true,\"issues\":[],...,\"fixed\":[…22 条含 .grain/子目录/token/daemon.lock/settings.json/daemon.json/daemon.stdio.log…]}`，stderr 仅两条“daemon 未运行，正在启动…”（无 E_IO/无 ipc_connect）；之后 `.grain = root\\xian:(OI)(CI)(F) + NT AUTHORITY\\SYSTEM:(OI)(CI)(R) + BUILTIN\\Administrators:(OI)(CI)(R)`，**Everyone 已消除**；随后只读 `doctor check --json` exit 0（27ms，不改 ACL）；再次 `--fix-acl` exit 0（24ms）。日志 `.buildtmp/verify-cli-contract-r2/cr1-round2-probe.log`。",
+      "第 1 轮失败复现（默认 120s → 238s exit 3 / 5s 变体 12.6s exit 3、DACL 保留 Everyone、stderr ipc_connect/daemon_start_failed）在当前树已不再出现。"
+    ]
+  },
+  "critical": [],
+  "warnings": [
+    {
+      "issue": "启动失败仍要等满 `daemon.startTimeoutSeconds`（默认 120s）才进入 bootstrap 修复：即便修复成功，`doctor --fix-acl` 首次执行仍会先为一次注定失败的 daemon 启动等 120s。新回归 e2e 实测 143.86s；我把 startTimeoutSeconds 设为 5 的手工探针只需 6.8s，证明耗时几乎全部是这次“死等”。顶层错误文案对真正的失败原因（ACL）也只从日志尾部给出。",
+      "impact": "不影响契约正确性（修复已成功，第 1 轮 CRITICAL 场景已闭环），但把 `doctor --fix-acl` 的实际体验拉到 2 分钟级，且 lead 的 e2e 时长也受其影响；用户排障时容易误读为“daemon 超时”。",
+      "recommendation": "daemon 启动等待循环检测子进程已退出时立即失败（无需等满预算），并把 daemon.stdio.log 的 E_IO 原因提升为首要消息；这样修复路径可从 ~143s 降到 ~7s。"
+    },
+    {
+      "issue": "新增回归 e2e 使用隐式默认端口 47821（测试只在 data dir 写要点，未写 `settings.json` 空闲端口）：`data.ensure_runtime()` 后直接 `grain_output(&root, …)`，daemon 会用 `constants::DEFAULT_PORT = 47821`。本机历史上 47821 曾被 wslrelay 占用（p0 任务曾要求测试必须写临时 settings 指定空闲端口）；若端口被占，修复后的重试仍会以 E_IO 失败，用例会误报。另外用例最后才 `daemon stop`，断言中途失败会留下运行中的 daemon。",
+      "impact": "本机当前通过；但该用例对端口环境敏感，在 CI/别的开发机可能不稳定；失败时还会遗留 daemon 进程。属测试健壮性问题，不是产品契约问题。",
+      "recommendation": "启动前写入临时 `settings.json`（`daemon.port` = 与 e2e 其它用例一致的 free_port()），并用现有的 `Daemon`/Drop 或 defer 确保失败时也 stop daemon。"
+    },
+    {
+      "issue": "bootstrap 成功路径的 `fixed` 列表有重复项：CLI 先做本地 bootstrap 修复（reset+verify）：目录 7 个 + 敏感文件 3 个 = 10 条 repaired，然后 daemon 侧 doctor 又 reset+verify 一遍并把结果加入 report.fixed（12 条），CLI 再 `fixed.extend(repaired)`；本次探针 stdout 共 22 条 fixed，其中 10 条与 daemon 侧列表重复，实际只有 12 个不同路径。",
+      "impact": "契约只要求 `fixed?:[path]`，重复不违反字段语义，也不影响 ok/退出码；但输出不整洁，机器消费方可能按列表长度误判修复项数。",
+      "recommendation": "在 `run_doctor` 合并时去重（保序 `dedup`），或本地 bootstrap 只返回 daemon 侧未覆盖的路径；单测断言 fixed 无重复。"
+    },
+    {
+      "issue": "修复新增的失败分支 `acl_repair_failed`（reset_private_dacl 成功但 verify_private 仍失败时的 E_IO 映射）无自动化测试；新 e2e 只覆盖成功路径（显式 Everyone 可被替换）。构造该状态需要“有 WRITE_DAC 但无法满足 verify 的 DACL”，现有测试钩子只注入“reset 直接失败”（覆盖另一条错误路径）。",
+      "impact": "分支简单（只包装 E_IO+路径+code），失败也不可能谎报成功；但没有运行证据证明消息/退出码符合预期，属低风险覆盖缺口。",
+      "recommendation": "可在 cfg(test) 增加“reset 成功但 verify 失败”的测试钩子，或在 layout/platform 单测里用受控 DACL/只读文件系统构造一次；至少断言 `code=E_IO`、stderr 含路径与原因、不产生 `fixed`。"
+    },
+    {
+      "issue": "归档门禁证据早于本次修复与新增用例：`ci/windows.json`（17:56，test/e2e stage 17 个 e2e 用例）与 `ci/logs/e2e-windows.log`（17 passed）都不包含 18:33 的 `local_acl_repair` 修复和 18:40 的新 Windows 用例；Linux 证据更早且与本次改动无关（改动仅 CLI bootstrap，Linux 走 chmod 路径，不受影响）。",
+      "impact": "本轮已在当前树补跑 `cargo test -p grain-cli`（36+16）、新 e2e（1 passed 143.86s）、受影响 e2e（windows_non_ascii_notes_and_doctor + degraded…，2 passed 51.42s）以及手工 ACL 探针，足以证明修复本身；但“最终树”的完整 Windows 矩阵/全量 e2e 尚未重跑，归档 `windows.json` 的 pass 不对应最终树。",
+      "recommendation": "收尾前在最终树重跑 `preflight/ci/run-local-matrix.ps1`（或至少 `cargo test -p grain --test e2e_acceptance -- --test-threads=1`，Windows 侧现为 18 个用例）并归档新证据；若时间不允许，在验收报告注明矩阵证据早于 CR-1 修复、以本轮定向证据补充。"
+    },
+    {
+      "issue": "归档 Linux 权限 e2e 的明细显示该次运行为 root：`ci/logs/e2e-linux.log:27` = `privileged=true；… B skipped(privileged user: 绕过权限位，需普通用户运行)`；任务/索引指向的 `ci/e2e.log`（18 passed）无明细，单看会误以为 0500 非 root 场景已覆盖。",
+      "impact": "契约本身已由本 verifier 第 1 轮以非 root（uid 65534）在 WSL2 ext4 独立重跑闭环（A/B/C 全 PASS，B 为 E_IO 且无 notes/secrets 骨架），本轮 Linux 侧代码未变、结论继续有效；问题只在归档证据的索引与可读性。",
+      "recommendation": "把非 root 运行结果作为正式证据（README 指向 `ci/logs/e2e-linux.log` 明细并注明 root 下 B 会 skip），或补一份非 root 的 run log；tasks.md 5.6 保持未勾选与现状一致。"
+    },
+    {
+      "issue": "`crates/grain-cli/tests/cli_contract.rs` 仍有 4 个 `#[ignore = \"requires grain-server/ipc_client (daemon workstream)\"]` 用例（:507/:717/:758/:787），而 daemon/IPC 已落地；`cargo test -p grain-cli` 实际为 36 unit passed + 16 integration passed / 4 ignored。",
+      "impact": "不是契约违背（读命令/daemon status 等由产品级 e2e `cli_contract_exit_codes_and_json_stdout` 覆盖，本轮重跑通过），但“cargo test -p grain-cli 全绿”不能把 ignored 当覆盖，且这些用例是否仍匹配当前契约无人验证。",
+      "recommendation": "启用这 4 个用例（过时则改造/删除），并在任务/报告里注明 ignored 现状；至少跑一次 `cargo test -p grain-cli -- --ignored` 记录结果。"
+    },
+    {
+      "issue": "Linux 门禁证据可复跑性/配对不完整：`ci/linux.json` 的 schema 为 `grain/closeout-linux-evidence/2`（非仓库 `run-local-matrix.sh` 的 `local-ci-matrix`），`ci/logs/matrix-linux-run.log` 仍是 14:42 的 `ENVIRONMENT BLOCKED`（/mnt drvfs）旧运行，真实 ext4 运行无对应 run log/命令清单；`ci/e2e.log`、`ci/test.log` 无平台头。",
+      "impact": "内容交叉核对为真（Linux 测试日志含 `#[cfg(unix)]` 用例；第 1 轮已用归档二进制 sha256 与源码哈希复核一致），但下游无法从 JSON 直接复跑/配对。",
+      "recommendation": "用 `run-local-matrix.sh`（ext4）重出 linux.json 或固化 lead 流水线命令并归档 run log；移除/标注旧 blocked 日志。"
+    },
+    {
+      "issue": "`e2e/degraded.json` 的 `code_snapshot` 声称“冻结”，但 `crates/grain-cli/src/commands/daemon.rs` 的 sha256 `FD999173…`（31278 B）与当前树 `BC5D678E…`（31344 B）不一致（另两个文件一致）；且该证据生成于 16:22，早于本轮 18:33/18:40 的修复。",
+      "impact": "degraded 行为（watchdog/status/doctor 修复提示）本轮已在当前树重跑（degraded 用例 1 passed；第 1 轮全量 17/17），结论不受影响；问题在证据 JSON 的“冻结”声明与终树不符。",
+      "recommendation": "最终树上重生成 degraded.json，或去掉“frozen”措辞并注明快照时间/覆盖范围。"
+    },
+    {
+      "issue": "`.gitignore` 幂等仍只有单元测试覆盖：`ensure_gitignore` 由首个写路径（`ensure_user_skeleton`）触发，但没有产品级 e2e 在真实 CLI/MCP 写后断言最终 `.gitignore` 内容（6 个 layout 单测通过，实现走 atomic_write，审查无问题）。",
+      "impact": "低风险；本 capability 的 D8 验收点已由单测覆盖并通过。",
+      "recommendation": "在 e2e 首个 kb_store 后断言 `<data>/.gitignore` 含且仅含一行 `.grain/`（可先写用户内容再断言保留）。"
+    },
+    {
+      "issue": "NULL DACL 的 CLI 端到端仍无用例：新回归 e2e 只覆盖显式 Everyone ACE；`platform/doctor` 单测覆盖 NULL DACL 的 reset 机制，bootstrap 现在也走 reset_private_dacl（理论上可修），但未实测。",
+      "impact": "delta requirement 文字只点名 Everyone/Users 显式 ACE；NULL DACL 是 design D6 的测试变体。机制单测通过，CLI 级未证实/未证伪，风险低。",
+      "recommendation": "若延续修复投入，在新 e2e 增加 NULL DACL 变体（或至少在单测层面断言 bootstrap 的 reset 复用路径）。"
+    }
+  ],
+  "crossCapabilityChecks": [
+    {
+      "item": "tasks.md 3.1 的 glibc arena 取值",
+      "status": "warning 仍成立（文档不一致，非产品代码问题）",
+      "detail": "`openspec/changes/p0-closeout/tasks.md:29`（mtime 18:06）仍写 `mallopt(M_ARENA_MAX,2)` 与 spawn 侧 `MALLOC_ARENA_MAX=2`；而 design D2（design.md:48/51）、实现（crates/grain-core/src/platform/mod.rs:54 `mallopt(-8, 1)`、:69 `env(\"MALLOC_ARENA_MAX\", \"1\")`）、验收报告（docs/p0-acceptance-report.md:110）均为 1。建议把 tasks.md 3.1 文案改为 1（或在行内注明“最终取值 1，见 D2”）。"
+    },
+    {
+      "item": "docs/p0-acceptance-report.md 的 RSS 数字/单位措辞（local-daemon/search-index verify 曾提出的 warning）",
+      "status": "warning 仍成立（报告未改）",
+      "detail": "p0-acceptance-report.md:104 写 Linux 稳态 RSS「58.21 MB（59.60–59.76 MB/轮）」；原始 rss/linux-daemon.json VmRSS=59628/59612/59604 KB = 58.2305/58.2148/58.2070 MiB = 59.628/59.612/59.604 十进制 MB，上界 59.76 无样本支持；同报告/README 混用 MiB（KB/1024）与十进制 MB。结论（≤80 MiB 达标）不受影响。"
+    },
+    {
+      "item": "design D2 的 cap=1 vs cap=2 决定性复测证据（search-index verify 的 warning）",
+      "status": "已部分补齐，prevalidation 历史文本仍写 cap=2（不可手改生成证据）",
+      "detail": "新增 `preflight/results/p0-closeout/ab/ab-idle.json`（18:40）与 `ab/ab-addendum.json`（18:39）：同树同 50k 数据 A/B default/cap1/cap2/cap2+malloc_trim，RSS 中位 106.35/57.91/84.22/47.38 MiB，startup 中位 430/402/564/493ms，bench insert/p50/p95/indexRatio 同量级，结论保留 cap=1（Pareto 改进）。因此“无 cap=1 vs cap=2 对照证据”的缺口已被这份 ab 证据覆盖（非本 capability 验收，数值未由我重算）；但 `prevalidation/rss-feasibility.json`（14:22，生成证据，按规则不得手改）的 conclusion 仍写 cap=2，且 tasks.md 3.1 仍写 2，建议在 README/报告注明“预验证 cap=2 已被 design D2 的 watchdog 后复测与 ab-addendum 取代，最终取值 1”。"
+    }
+  ],
+  "requirements": [
+    {
+      "name": "delta ADDED：ACL repair replaces explicit broad ACEs（`doctor check --fix-acl` 替换 DACL 清显式宽 ACE、失败发现/exit 3、默认只读）",
+      "status": "verified（第 1 轮 CRITICAL 已关闭并独立复验）",
+      "evidence": "机制：platform/mod.rs:393-584 的 `reset_private_dacl`/`build_private_dacl`/icacls 回退；daemon 侧 doctor.rs:292-315/:400-428 reset+verify；bootstrap 侧 commands/mod.rs:404-456 本轮改为 reset+verify（失败 reason=acl_repair_failed）。CLI 端到端：第 1 轮已证明 daemon 运行中 + 显式 Everyone → exit 0/fixed/DACL 替换、继承宽 ACL → exit 0；本轮证明 daemon 因 .grain 显式 Everyone 无法启动时 `doctor --fix-acl` 也能本地替换 DACL 后成功：新 e2e 1 passed 143.86s；手工探针 exit 0/6.8s/ok=true/fixed 列出/DACL 消除 Everyone/只读复验 exit 0/二次修复 24ms。单测（本轮 `cargo test -p grain-cli` 与第 1 轮 `cargo test -p grain-core -- doctor:: layout:: platform::` 43 passed）保持通过：显式 Everyone/继承宽/NULL DACL/敏感文件/缺失路径 E_IO/注入失败 exit 3/默认只读不改 DACL 均有覆盖。"
+    },
+    {
+      "name": "delta ADDED：Linux permission errors are actionable（不可写数据目录/敏感运行期路径 → E_IO、可操作、不 panic、不建骨架）",
+      "status": "verified（第 1 轮非 root 重跑；本轮 Linux 侧代码未变）",
+      "evidence": "e2e_acceptance.rs:3135-3265 `#[cfg(unix)] linux_permission_errors_are_actionable`（A 父路径为文件→E_IO 无骨架；B 0500 非 root→E_IO 无骨架，root 时显式 skip；C 锁路径被占→E_IO 无骨架有日志）。归档：ci/test.log:258 ok、ci/logs/e2e-linux.log:27（privileged=true，B skipped）；第 1 轮本 verifier 用归档二进制（grainsha 与 ci/linux.json 一致、测试源码 sha 与当前树一致）以 nobody 重跑：privileged=false，A/B/C 全 PASS。本轮修复仅在 Windows CLI bootstrap 分支，不影响该用例。"
+    },
+    {
+      "name": "main spec：Doctor, settings and diagnostics（只读除非 --fix-acl、发现问题 exit 3、不把 degraded 谎报健康）",
+      "status": "verified（无回归；本轮补跑受影响 e2e）",
+      "evidence": "commands/mod.rs:357-397；doctor.rs:34 起。本轮在当前树补跑 `windows_non_ascii_notes_and_doctor`（健康 exit 0/ok=true、放入未登记文件 exit 3/ok=false/issues、--fix-acl 0/3 不 panic）+ `degraded_startup_reconcile_timeout_write_busy_read_old_and_restart`（daemon status 修复提示、doctor degraded issue + 修复命令、E_BUSY、读旧代际、重启恢复）= 2 passed / 0 failed 51.42s；第 1 轮全量 Windows e2e 17/17 仍适用。"
+    },
+    {
+      "name": "main spec：Global options, exit codes and errors（0/1/2/3 与 E_*、search 零命中 exit 1 与稳定 JSON 错误形状）",
+      "status": "verified（无回归）",
+      "evidence": "error.rs/output.rs 相对 HEAD 仍无改动；本轮 `cargo test -p grain-cli` = 36 unit passed（含 degraded hint 单测）+ cli_contract 16 passed/4 ignored，exit 0；第 1 轮 `cli_contract_exit_codes_and_json_stdout`（status 未运行=0、未知命令=2、notes get 不存在=3/E_NOT_FOUND、search 零命中=1/reason 集合）在当前树前一轮通过，本轮改动不触及退出码/零命中映射。"
+    },
+    {
+      "name": "design D8：`.gitignore` 幂等补齐",
+      "status": "verified（单测级，缺产品级 e2e 断言，warning）",
+      "evidence": "layout.rs:213-270 实现 + :439-548 六个单测（缺失创建/用户内容保留/等价写法不重复/注释不算/末行补分隔/ensure_user_skeleton 双次幂等），第 1 轮重跑通过；本轮无相关改动。"
+    },
+    {
+      "name": "design D3 + architecture §4.3 step 11：degraded daemon 的 status/doctor 可执行修复提示",
+      "status": "verified",
+      "evidence": "daemon.rs:44-48 常量 + :432-437 打印 + :808-812 单测；e2e degraded 用例断言 status 含 state: degraded/ready:false/indexReady:false/grain daemon restart/grain index rebuild + doctor 修复命令；本轮在当前树重跑通过（51.42s 内 2 passed 之一）。"
+    }
+  ],
+  "tests_run": [
+    {
+      "command": "cargo test -p grain-cli（当前树，debug）",
+      "platform": "Windows 11 x86_64-pc-windows-gnu, rustc 1.100.1",
+      "result": "grain_cli unit 36 passed / 0 failed（含 commands::daemon::tests::degraded_repair_hint_names_existing_p0_commands）；tests/cli_contract.rs 16 passed / 4 ignored；doc-tests 0；exit 0。日志 .buildtmp/verify-cli-contract-r2/cli.log",
+      "runAt": "2026-12-05T18:47+08:00"
+    },
+    {
+      "command": "cargo test -p grain --test e2e_acceptance -- --test-threads=1 doctor_fix_acl_bootstrap_replaces_explicit_everyone_ace_without_daemon（当前树）",
+      "platform": "Windows 11（debug 产品二进制同轮构建）",
+      "result": "1 passed / 0 failed / 17 filtered，143.86s，exit 0。日志 .buildtmp/verify-cli-contract-r2/e2e-bootstrap.log",
+      "runAt": "2026-12-05T18:44-18:47+08:00"
+    },
+    {
+      "command": "cargo test -p grain --test e2e_acceptance -- --test-threads=1 windows_non_ascii_notes_and_doctor degraded_startup_reconcile_timeout_write_busy_read_old_and_restart（受影响路径回归）",
+      "platform": "Windows 11（当前树）",
+      "result": "2 passed / 0 failed / 16 filtered，51.42s，exit 0。日志 .buildtmp/verify-cli-contract-r2/e2e-doctor-degraded.log",
+      "runAt": "2026-12-05T18:49-18:50+08:00"
+    },
+    {
+      "command": "独立 CLI 探针（当前树 debug 二进制 target/debug/grain.exe，mtime 18:47；临时数据目录；settings daemon.startTimeoutSeconds=5）：daemon start→stop→icacls 给 .grain 加 Everyone:(OI)(CI)F→grain doctor check --fix-acl --json→icacls 复验→只读 doctor check→再次 --fix-acl",
+      "platform": "Windows 11",
+      "result": "修复前 DACL: Everyone:(OI)(CI)(F) + root\\xian:(OI)(CI)(F)；`--fix-acl` **exit 0 / 6823ms / stdout JSON ok=true / fixed 22 条（含 .grain 及子目录/token/daemon.lock/settings.json/daemon.json/daemon.stdio.log；存在重复项，见 warning）**，stderr 无 E_IO/ipc_connect；修复后 DACL: root\\xian:(OI)(CI)(F) + NT AUTHORITY\\SYSTEM:(OI)(CI)(R) + BUILTIN\\Administrators:(OI)(CI)(R)，Everyone 已消除；只读 doctor check exit 0/27ms；二次 --fix-acl exit 0/24ms。日志 .buildtmp/verify-cli-contract-r2/cr1-round2-probe.log",
+      "runAt": "2026-12-05T18:48+08:00"
+    },
+    {
+      "command": "cargo build -p grain（重建当前树 debug 二进制）",
+      "platform": "Windows 11 x86_64-pc-windows-gnu",
+      "result": "Finished dev profile，exit 0（二进制晚于 commands/mod.rs 18:33 与 e2e 18:40 的修改）",
+      "runAt": "2026-12-05T18:47+08:00"
+    },
+    {
+      "command": "cargo test -p grain --test e2e_acceptance -- --list（统计当前树用例数）",
+      "platform": "Windows 11",
+      "result": "Windows 侧 18 个 e2e 用例（第 1 轮为 17，新增 doctor_fix_acl_bootstrap…；Linux 侧仍为 18：新增用例为 #[cfg(windows)]、linux_permission… 为 #[cfg(unix)]）",
+      "runAt": "2026-12-05T18:50+08:00"
+    },
+    {
+      "command": "（第 1 轮引用，仍在有效范围）cargo test -p grain-core -- doctor:: layout:: platform:: / cargo test -p grain --test e2e_acceptance -- --test-threads=1",
+      "platform": "Windows 11（第 1 轮代码；改动仅 CLI bootstrap + 新增用例，core/platform/doctor 未变）",
+      "result": "43 passed；17 passed / 0 failed（356.76s）。本轮受影响用例已重跑 2 passed，新用例 1 passed。",
+      "runAt": "2026-12-05T18:12+08:00 / 18:18-18:24+08:00"
+    }
+  ],
+  "evidence": [
+    {
+      "path": "openspec/changes/p0-closeout/specs/cli-contract/spec.md",
+      "what": "delta：ADDED『ACL repair replaces explicit broad ACEs』（4 scenario）与『Linux permission errors are actionable』（2 scenario）；本轮 CRITICAL 关闭对应第一条 requirement 的 Scenario『Explicit broad ACE is repaired』在 daemon 无法启动条件下的端到端缺失"
+    },
+    {
+      "path": "crates/grain-cli/src/commands/mod.rs",
+      "what": "修复点：:404-456 `local_acl_repair` 改为 `reset_private_dacl` + `verify_private`（目录与敏感文件），失败 reason=`acl_repair_failed`；:357-397 run_doctor bootstrap 分支（先 call→E_IO 才进入本地修复→重试 IPC）与 findings→exit 3 映射（:394-395）未变"
+    },
+    {
+      "path": "crates/grain-core/src/doctor.rs",
+      "what": "daemon 侧修复保持 reset_private_dacl+verify_private（:292-315/:400-428）；本轮未改动"
+    },
+    {
+      "path": "crates/grain-core/src/platform/mod.rs",
+      "what": "reset_private_dacl :393-421、reset_windows_dacl :423-483（SetNamedSecurityInfoW + PROTECTED_DACL；失败回退 icacls /reset 再试；仍失败 E_IO）、build_private_dacl :485-554、verify_private/verify_windows_dacl :282-332/:870-1021、icacls 旧路径 apply_windows_dacl :344-391（bootstrap 已不再用它做最终修复）"
+    },
+    {
+      "path": "crates/grain/tests/e2e_acceptance.rs",
+      "what": "新增 :3267-3333 `#[cfg(windows)] doctor_fix_acl_bootstrap_replaces_explicit_everyone_ace_without_daemon`（icacls 注入 Everyone→daemon 不启动→doctor --fix-acl→断言非 E_IO/exit 0或3/JSON 报告/Get-Acl 无 Everyone）；第 1 轮已核对 :3135-3265 Linux 权限用例、:2869-3018 degraded、:2719-2856 Windows doctor 用例"
+    },
+    {
+      "path": "crates/grain-cli/src/commands/daemon.rs",
+      "what": "DEGRADED_REPAIR_HINT :44-48/:432-437/:808-812（本轮未改）"
+    },
+    {
+      "path": "crates/grain-core/src/layout.rs",
+      "what": "ensure_gitignore :213-270、ensure_user_skeleton :204-211、测试 :439-548（本轮未改）"
+    },
+    {
+      "path": "preflight/results/p0-closeout/ci/windows.json",
+      "what": "Windows 矩阵 status=pass、10/10 stage（17:56，gitDirty=38）；**早于本轮修复/新用例**——证据时效性 warning 4 的依据"
+    },
+    {
+      "path": "preflight/results/p0-closeout/ci/logs/test-windows.log",
+      "what": "grain-core 282 passed（:448）、含 ACL/gitignore/doctor 单测（:189/:192/:285-325/:350-356）；grain-cli 36 passed（:134）含 degraded hint（:45）；e2e-windows.log 17 passed（旧树）"
+    },
+    {
+      "path": "preflight/results/p0-closeout/ci/test.log / ci/e2e.log / ci/linux.json / ci/logs/e2e-linux.log",
+      "what": "Linux 证据：grain-core 273 passed（test.log:675，含 unix-only ACL/fsync/gitignore）；e2e.log 18 passed（:24）；e2e-linux.log:27 明细 privileged=true、B skipped（第 1 轮已用非 root 重跑补齐）；linux.json gnuSha256=8d51b52c…"
+    },
+    {
+      "path": "preflight/results/p0-closeout/e2e/degraded.json / e2e/daemon-unit.log",
+      "what": "degraded 产品级 e2e（17/17，Windows debug，16:22 生成）与 daemon 单测 8/8；status/doctor 修复命令断言；代码快照 cli/daemon.rs 哈希与终树不一致（warning 9）"
+    },
+    {
+      "path": "preflight/results/p0-closeout/ab/ab-idle.json / ab/ab-addendum.json",
+      "what": "本轮出现的新证据（18:39-18:40）：同树同 50k 数据的 glibc arena A/B（default 106.35 MiB / cap1 57.91 / cap2 84.22 / cap2+trim 47.38；startup/bench 同量级），支持 design D2 保留 cap=1；用于 crossCapabilityChecks，未由本 verifier 重算"
+    },
+    {
+      "path": "docs/p0-acceptance-report.md / openspec/changes/p0-closeout/tasks.md",
+      "what": "验收报告 :74/:142/:144 声称 Windows ACL 替换/CLI --fix-acl 实际修复已闭环——第 1 轮发现仅 daemon 运行条件下成立，本轮修复后该声明在 bootstrap 条件也成立；:104 RSS 单位/区间措辞与 tasks.md:29 arena 值仍为 warning（crossCapabilityChecks）"
+    }
+  ],
+  "notes": "第 2 轮结论：第 1 轮唯一 CRITICAL 已关闭，0 CRITICAL，verdict=PASS_WITH_WARNINGS。关闭依据：`local_acl_repair` 已从 icacls 追加授权改为 `reset_private_dacl`+`verify_private`（失败 reason=acl_repair_failed），daemon 侧保持 reset+verify；新增 Windows 回归 e2e 覆盖“显式 Everyone ACE + daemon 不启动”的原始 R1 条件；本 verifier 独立复跑该用例 1 passed（143.86s），并用手工探针（5s 超时）复现同一状态：修复前 `.grain` DACL 含 Everyone:(OI)(CI)(F)，`doctor --fix-acl --json` 现 exit 0（6.8s）、stdout ok=true/fixed 列出路径、DACL 变为 user F + SYSTEM R + Administrators R（Everyone 消除），后续只读 doctor exit 0、二次 --fix-acl exit 0；第 1 轮失败形态（exit 3 / E_IO ipc_connect / 238s）不再出现。\n\n本轮不变项/回归检查：`cargo test -p grain-cli` = 36 unit + 16 integration passed / 4 ignored（与上轮一致，ignored 原因仍过期）；受影响路径 e2e 重跑 2 passed（windows_non_ascii_notes_and_doctor、degraded…）；Windows e2e 用例数 17→18（新增用例，Linux 仍 18）。core/platform/doctor 代码未变（doctor.rs mtime 14:44、platform/mod.rs 17:41），第 1 轮关于 DACL 机制、gitignore、degraded 修复提示、退出码/零命中未回归的结论继续有效。\n\n仍存 warning（均非契约违背，详见 warnings 字段）：① 启动失败仍要等满 120s 才进入修复（修复成功路径也 143s；可用“子进程已退出即失败”优化到 ~7s）；② 新 e2e 用隐式默认端口 47821 且无失败清理 guard，存在环境敏感/泄漏 daemon 风险；③ bootstrap 成功路径 `fixed` 含重复路径；④ 新增 `acl_repair_failed` 分支无测试；⑤ 归档 Windows 矩阵/全量 e2e 早于本轮修复（最终树尚未重跑 gate，本轮以定向补跑补证）；⑥ Linux 归档证据是 root 运行、B 场景 skip（第 1 轮已非 root 复核）；⑦ 4 个 cli_contract ignored 用例原因过期；⑧ Linux 门禁证据可复跑性/配对缺口；⑨ degraded.json 代码快照与终树不一致；⑩ .gitignore 无产品级 e2e 断言；⑪ NULL DACL 仅单测。\n\nlead 指定交叉检查（crossCapabilityChecks）：tasks.md 3.1 仍写 `M_ARENA_MAX=2`/`MALLOC_ARENA_MAX=2`，与 design D2/实现/报告（1）不一致——warning 仍成立，建议改文案；p0-acceptance-report.md:104 的 RSS 单位/上界 59.76 措辞问题仍成立（结论不受影响）；design D2 的 cap=1 vs cap=2 对照证据缺口已被新 `ab/ab-idle.json`+`ab/ab-addendum.json` 部分补齐（prevalidation 生成证据仍写 cap=2，属历史文本不可手改，建议 README/报告注明被 D2 取代）。\n\n方法与边界：只读代码/证据 + 定向复跑 + 手工探针；未修改产品代码（git status 计数与修复前一致 41 项，本轮未新增改动）；临时日志在 `.buildtmp/verify-cli-contract-r2/`（cli.log、e2e-bootstrap.log、e2e-doctor-degraded.log、cr1-round2-probe.log、cr1-r2-stderr.txt）；探针数据目录/daemon 已清理。当前机器上另有 `rss-closeout-windows` 的 release daemon/rebuild 进程（18:48 启动，属其他任务/lead 的 RSS harness，未干预）。",
+  "verifiedAt": "2026-12-05T18:54:00+08:00"
+}

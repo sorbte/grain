@@ -1,0 +1,7 @@
+cargo: cargo 1.100.1 (3acc79c0c 2026-11-05)
+rustc: rustc 1.100.1 (20ddd0171 2026-11-25)
+target: host: x86_64-pc-windows-msvc
+grain windows smoke ok
+exeSize=130560
+windows-smoke: OK
+

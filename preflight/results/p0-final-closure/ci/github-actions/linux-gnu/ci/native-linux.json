@@ -1,0 +1,53 @@
+{
+  "v": 1,
+  "kind": "native-linux-verify",
+  "task": "p0-closeout task 5.3 - native Linux x64 (non-WSL2) verification entry",
+  "status": "pass",
+  "statusSemantics": "pass = native Linux x64 on ext4 with the task 5.2 gate set passing (or validated from an already-run matrix); blocked = environment is not a native Linux/ext4 host (WSL2 does NOT count), no pass is claimed; failed = gates ran and failed; ready = --check-only environment probe only.",
+  "generatedAt": "2026-12-06T06:40:05Z",
+  "repoRoot": "/home/runner/work/grain/grain",
+  "gitHead": "cc55a2a81422339a4a3df90669d8a2e4d57d5b24",
+  "gitDirtyFiles": 14,
+  "environment": {
+    "kernel": "Linux 6.8.0-1073-azure x86_64",
+    "isWsl2": false,
+    "isNativeLinux": true,
+    "fsType": "ext2/ext3",
+    "cpuModel": "AMD EPYC 9V74 80-Core Processor",
+    "logicalCpus": "4",
+    "memTotalMb": "15988",
+    "muslTargetInstalled": true,
+    "environmentBlocked": false,
+    "environmentBlockReason": null
+  },
+  "toolchain": {
+    "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+    "cargo": "cargo 1.100.1 (3acc79c0c 2026-11-05)"
+  },
+  "verification": {
+    "mode": "use-existing-matrix",
+    "matrixRan": "external",
+    "matrixEvidence": "preflight/results/p0-closeout/ci/linux.json",
+    "matrixStatus": "pass",
+    "matrixSummary": {
+      "pass": true,
+      "total": 11,
+      "executed": 11,
+      "passed": 11,
+      "failed": 0,
+      "skipped": 0,
+      "exitCode": 0
+    },
+    "detail": "used existing ci/linux.json (matrix already run on this host)"
+  },
+  "reproCommands": [
+    "bash preflight/platform/native-linux-verify.sh",
+    "bash preflight/ci/run-local-matrix.sh",
+    "bash preflight/platform/native-linux-verify.sh --use-existing-matrix"
+  ],
+  "limitations": [
+    "WSL2 runs are explicitly not accepted as native Linux evidence; this script records blocked instead of a pass.",
+    "ext4 is required for the repository/data directories (inotify/AF_UNIX/SQLite semantics); /mnt/* drvfs and overlayfs are recorded as blocked.",
+    "If no native Linux host is available, the task remains unverified; the CI ubuntu-22.04 job (linux-gnu) is the intended way to produce this evidence."
+  ]
+}

@@ -1,0 +1,81 @@
+{
+  "spec": "search-index",
+  "change": "p0-final-closure",
+  "iteration": 1,
+  "generatedAt": "2026-12-06T14:52:00+08:00",
+  "verdict": "PASS",
+  "critical": [],
+  "warnings": [],
+  "suggestions": [],
+  "taskCompletion": {
+    "complete": 25,
+    "total": 28,
+    "note": "8.2 is this verification; 8.3/8.4 (archive and remote push) are workflow follow-up and run after this report. All implementation/measurement/docs tasks are complete."
+  },
+  "requirements": [
+    {
+      "name": "Final-tree benchmark evidence",
+      "status": "PASS",
+      "evidence": "preflight/results/p0-final-closure/bench/{windows,linux}-{2000,10000,50000}-rep{1,2,3}.json (18 files, 3-run medians) + summary.{json,md}; 50k medians: Windows insert 4432 ms / p50 1.6267 / p95 8.3783 / ratio 1.4751 / segments 1; Linux insert 5533 ms / p50 1.6137 / p95 8.3802 / ratio 1.4751 / segments 1. All within §9.1."
+    },
+    {
+      "name": "Daemon-internal index commit latency",
+      "status": "PASS",
+      "evidence": "crates/grain-core/src/index/mod.rs (last_commit_us / last_commit_ms measured around Tantivy commit + reader reload); crates/grain-core/src/engine/write.rs emits index.commit.timing {commitMs,docs} after a successful commit; tests engine::write::tests::store_emits_commit_timing_event and platform::tests::trim_allocator_after_large_body_is_idempotent_and_platform_safe; evidence preflight/results/p0-final-closure/commit-p95/{windows,linux}-commit-p95.json (Windows p95 93.012 ms / 31 samples; Linux p95 192.119 ms / 30 samples)."
+    }
+  ],
+  "scenarios": [
+    {
+      "name": "Strict cold rebuild is measured",
+      "status": "PASS",
+      "evidence": "preflight/p0-bench/measure-cold-rebuild.{ps1,sh} + measure-cold-rebuild-linux.py; Linux/WSL2 ext4 3/3 rounds median 19.56 s (end-to-end observation, explicitly not the §9.1 bench insertMs budget) in preflight/results/p0-final-closure/rebuild/linux-cold-rebuild.json; Windows 50k partial/300 s timeout recorded as operational risk."
+    },
+    {
+      "name": "All three document sizes are measured",
+      "status": "PASS",
+      "evidence": "2k/10k/50k each have 3 Windows and 3 Linux JSON files; summary.md lists all six rows; no missing size was extrapolated as passing."
+    },
+    {
+      "name": "Process boundary is explicit",
+      "status": "PASS",
+      "evidence": "bench JSON processBoundary=bench; cold rebuild evidence states cold CLI+daemon; commit-p95 evidence states daemon-internal commit+reload; README/summary state bench RSS is not the daemon budget."
+    },
+    {
+      "name": "Commit latency is measured inside the daemon",
+      "status": "PASS",
+      "evidence": "index.commit.timing events are emitted by the daemon after commit+reload; parse-commit-timing.{ps1,py} computes p50/p95 with sample count from .grain/daemon.log; evidence commit-p95/*.json."
+    },
+    {
+      "name": "Client round-trip is not accepted as commit p95",
+      "status": "PASS",
+      "evidence": "commit-p95 evidence has processBoundary=daemon-internal commit+reader reload; docs/architecture.md §9.3 and preflight/results/p0-final-closure/README.md state MCP/CLI round-trip is proxy only and not the commit p95."
+    }
+  ],
+  "tests_run": [
+    {
+      "command": "cargo test -p grain-core search:: (Windows, GNU toolchain)",
+      "result": "PASS: 19 search tests, including preprocess_text_matches_flattened_preprocess and nfkc_collapse_ws_uses_one_whole_string_nfkc_pass"
+    },
+    {
+      "command": "cargo test -p grain-core index:: engine::write (Windows, GNU toolchain)",
+      "result": "PASS: index generation/commit tests and engine write tests, including store_emits_commit_timing_event"
+    },
+    {
+      "command": "cargo test --workspace --all-targets (Windows + Linux/WSL2)",
+      "result": "PASS on both platforms; e2e 19/19 each"
+    },
+    {
+      "command": "grain bench --docs 2000/10000/50000 (final release, 3 reps per platform)",
+      "result": "PASS: 18 evidence JSON files; summary.md rows for all sizes; §9.1 targets met"
+    },
+    {
+      "command": "GitHub Actions run 47618658596",
+      "result": "success: windows-native 10/10, linux-gnu 11/11 + native-linux pass, linux-musl pass, closeout-evidence pass"
+    }
+  ],
+  "limitations": [
+    "The strict cold-rebuild observation is end-to-end (includes daemon startup/recovery) and is not compared with the §9.1 bench insertMs budget.",
+    "Windows 50k cold rebuild exceeded 300 s and is recorded as an operational risk, not a search-index contract pass.",
+    "Bench numbers are REP-bound (win11-dev-01 / wsl2-ubuntu2204-dev-01); cross-REP comparisons are informational."
+  ]
+}

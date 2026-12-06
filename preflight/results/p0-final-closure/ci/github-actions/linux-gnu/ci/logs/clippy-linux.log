@@ -1,0 +1,6 @@
+[1m[92m    Checking[0m grain-core v0.1.0 (/home/runner/work/grain/grain/crates/grain-core)
+[1m[92m    Checking[0m grain-cli v0.1.0 (/home/runner/work/grain/grain/crates/grain-cli)
+[1m[92m    Checking[0m grain-server v0.1.0 (/home/runner/work/grain/grain/crates/grain-server)
+[1m[92m    Checking[0m grain-bench v0.1.0 (/home/runner/work/grain/grain/crates/grain-bench)
+[1m[92m    Checking[0m grain v0.1.0 (/home/runner/work/grain/grain/crates/grain)
+[1m[92m    Finished[0m `dev` profile [unoptimized + debuginfo] target(s) in 4.19s

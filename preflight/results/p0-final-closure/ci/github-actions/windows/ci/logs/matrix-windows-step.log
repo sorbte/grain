@@ -1,0 +1,68 @@
+[06:35:42] repo: D:\a\grain\grain
+[06:35:42] evidence: D:\a\grain\grain\preflight\results\p0-closeout\ci\windows.json
+[06:35:42] only: <all>
+[06:35:42] === smoke ===
+[06:35:42] command: pwsh -NoProfile -File preflight/ci/windows-smoke.ps1
+[06:35:44] smoke: exit=0 ok=True elapsed=2333ms log=preflight/results/p0-closeout/ci/logs/smoke-windows.log
+    target: host: x86_64-pc-windows-msvc
+    grain windows smoke ok
+    exeSize=130560
+    windows-smoke: OK
+[06:35:44] === fmt ===
+[06:35:44] command: cargo fmt --all --check
+[06:35:45] fmt: exit=0 ok=True elapsed=1212ms log=preflight/results/p0-closeout/ci/logs/fmt-windows.log
+[06:35:45] === fmt-mcp-e2e ===
+[06:35:45] command: cargo fmt --manifest-path preflight/mcp-e2e/Cargo.toml -- --check
+[06:35:46] fmt-mcp-e2e: exit=0 ok=True elapsed=145ms log=preflight/results/p0-closeout/ci/logs/fmt-mcp-e2e-windows.log
+[06:35:46] === clippy ===
+[06:35:46] command: cargo clippy --workspace --all-targets -- -D warnings
+[06:37:03] clippy: exit=0 ok=True elapsed=77400ms log=preflight/results/p0-closeout/ci/logs/clippy-windows.log
+        Checking grain-bench v0.1.0 (D:\a\grain\grain\crates\grain-bench)
+        Checking grain-server v0.1.0 (D:\a\grain\grain\crates\grain-server)
+        Checking grain v0.1.0 (D:\a\grain\grain\crates\grain)
+        Finished `dev` profile [unoptimized + debuginfo] target(s) in 1m 16s
+[06:37:03] === clippy-mcp-e2e ===
+[06:37:03] command: cargo clippy --manifest-path preflight/mcp-e2e/Cargo.toml --all-targets -- -D warnings
+[06:37:41] clippy-mcp-e2e: exit=0 ok=True elapsed=37417ms log=preflight/results/p0-closeout/ci/logs/clippy-mcp-e2e-windows.log
+       Compiling grain-mcp-e2e v0.1.0 (D:\a\grain\grain\preflight\mcp-e2e)
+        Checking axum v0.8.9
+        Checking reqwest v0.12.28
+        Finished `dev` profile [unoptimized + debuginfo] target(s) in 37.31s
+[06:37:41] === test ===
+[06:37:41] command: cargo test --workspace --all-targets
+[06:41:02] test: exit=0 ok=True elapsed=201163ms log=preflight/results/p0-closeout/ci/logs/test-windows.log
+    test writer::tests::shutdown_drains_queued_probe_jobs ... ok
+    test mcp::tests::kb_search_reports_real_fallback_truncation ... ok
+    test e2e_tests::token_rotation_immediately_invalidates_old_token ... ok
+    test result: ok. 58 passed; 0 failed; 2 ignored; 0 measured; 0 filtered out; finished in 6.40s
+[06:41:02] === e2e ===
+[06:41:02] command: cargo test -p grain --test e2e_acceptance -- --test-threads=1 --nocapture
+[06:45:13] e2e: exit=0 ok=True elapsed=250999ms log=preflight/results/p0-closeout/ci/logs/e2e-windows.log
+    ok
+    test windows_non_ascii_notes_and_doctor ... E2E_CASE	windows_non_ascii_notes_and_doctor	pass	8332	非 ASCII 路径 notes/知识库/非ASCII笔记：缓存穿透与连接池.md；长标题路径 139；doctor 健康=0、发现=3、fix-acl=Some(0)
+    ok
+    test result: ok. 19 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 250.62s
+[06:45:13] === build-release ===
+[06:45:13] command: cargo build -p grain --release --locked
+[06:49:18] build-release: exit=0 ok=True elapsed=244926ms log=preflight/results/p0-closeout/ci/logs/build-release-windows.log
+       Compiling grain-server v0.1.0 (D:\a\grain\grain\crates\grain-server)
+       Compiling grain-bench v0.1.0 (D:\a\grain\grain\crates\grain-bench)
+       Compiling grain v0.1.0 (D:\a\grain\grain\crates\grain)
+        Finished `release` profile [optimized] target(s) in 4m 04s
+[06:49:18] === bench ===
+[06:49:18] command: target/release/grain.exe bench --docs 2000 --out preflight/results/p0-closeout/ci/bench-windows-2000.json --json
+[06:49:19] bench: exit=0 ok=True elapsed=893ms log=preflight/results/p0-closeout/ci/logs/bench-windows.log
+        "queryP95Ms": 0.3932
+      },
+      "regression": []
+    }
+[06:49:19] === mcp-product-e2e ===
+[06:49:19] command: pwsh -NoProfile -File preflight/mcp-e2e/run-product-e2e.ps1 -OutDir preflight/results/p0-closeout/e2e
+[06:51:33] mcp-product-e2e: exit=0 ok=True elapsed=134006ms log=preflight/results/p0-closeout/ci/logs/mcp-product-e2e-windows.log
+    daemon 已停止
+    [06:51:32] removed temporary data dir D:\a\grain\grain\.buildtmp\mcp-product-e2e-cd109086
+    [06:51:33] wrote D:\a\grain\grain\preflight\results\p0-closeout\e2e\mcp-product-harness.json
+    RESULT mcp-product-e2e: status=pass e2eExit=0 port=54240 evidence=D:\a\grain\grain\preflight\results\p0-closeout\e2e\mcp-product.json
+[06:51:33] wrote D:\a\grain\grain\preflight\results\p0-closeout\ci\windows.json
+
+RESULT local-matrix windows: status=pass executed=10 passed=10 failed=0 skipped=0 wall=951156ms

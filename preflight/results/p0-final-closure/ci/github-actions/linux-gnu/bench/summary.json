@@ -1,0 +1,1010 @@
+{
+  "schema": "grain-p0-closeout-bench-summary-v1",
+  "generatedAt": "2026-12-05T19:22:20+08:00",
+  "generator": "preflight/p0-bench/summarize-closeout.py",
+  "docs": 50000,
+  "reps": 3,
+  "section91Targets50000": {
+    "daemonSteadyRssMb": 80.0,
+    "queryP50Ms": 5.0,
+    "queryP95Ms": 20.0,
+    "insertMs": 30000.0,
+    "cliHotMedianMs": 50.0,
+    "startupReadyMs": 300.0,
+    "indexTotalRatio": 2.0
+  },
+  "processBoundaries": {
+    "bench": "grain bench process (in-process build/query/volume; rssMb is bench-only and never compared with the daemon budget)",
+    "daemon": "real grain daemon process + real CLI/HTTP-MCP calls (steady RSS, CLI hot median, startup->/health.ready, commit-p95 proxy)"
+  },
+  "corpusKinds": {
+    "synthetic": "measured (deterministic synthetic 50k corpus; bench + daemon)",
+    "real": "unverified — task 2.5 has no operator-supplied --corpus path in this session"
+  },
+  "platforms": {
+    "windows": {
+      "platform": "windows",
+      "bench": {
+        "processBoundary": "bench",
+        "corpusKind": "synthetic",
+        "docs": 50000,
+        "reps": 3,
+        "metrics": {
+          "queryP50Ms": {
+            "values": [
+              1.2998,
+              1.2319,
+              1.2624
+            ],
+            "median": 1.2624,
+            "unit": "ms",
+            "target50000": 5.0,
+            "rule": "<=",
+            "status": "pass",
+            "sources": [
+              "preflight/results/p0-closeout/bench/windows-50000-rep1.json",
+              "preflight/results/p0-closeout/bench/windows-50000-rep2.json",
+              "preflight/results/p0-closeout/bench/windows-50000-rep3.json"
+            ],
+            "note": "main path only (Count + TopDocs(limit=20) + stored reads; snippet/object reads excluded)"
+          },
+          "queryP95Ms": {
+            "values": [
+              6.4631,
+              6.6374,
+              6.43
+            ],
+            "median": 6.4631,
+            "unit": "ms",
+            "target50000": 20.0,
+            "rule": "<=",
+            "status": "pass",
+            "sources": [
+              "preflight/results/p0-closeout/bench/windows-50000-rep1.json",
+              "preflight/results/p0-closeout/bench/windows-50000-rep2.json",
+              "preflight/results/p0-closeout/bench/windows-50000-rep3.json"
+            ],
+            "note": "main path only; §9.1 50k target"
+          },
+          "indexTotalRatio": {
+            "values": [
+              1.4751,
+              1.4751,
+              1.4751
+            ],
+            "median": 1.4751,
+            "unit": "× corpus",
+            "target50000": 2.0,
+            "rule": "<=",
+            "status": "pass",
+            "sources": [
+              "preflight/results/p0-closeout/bench/windows-50000-rep1.json",
+              "preflight/results/p0-closeout/bench/windows-50000-rep2.json",
+              "preflight/results/p0-closeout/bench/windows-50000-rep3.json"
+            ],
+            "note": "indexTotalBytes / corpusBytes; §9.1 upper bound ≤2.0×"
+          },
+          "insertMs": {
+            "values": [
+              6787,
+              7187,
+              7457
+            ],
+            "median": 7187,
+            "unit": "ms",
+            "target50000": 30000.0,
+            "rule": "<=",
+            "status": "pass",
+            "sources": [
+              "preflight/results/p0-closeout/bench/windows-50000-rep1.json",
+              "preflight/results/p0-closeout/bench/windows-50000-rep2.json",
+              "preflight/results/p0-closeout/bench/windows-50000-rep3.json"
+            ],
+            "note": "bench-process in-process generation build; §9.1 rebuild target is a cold daemon-process rebuild, so this is an approximation, not the accepted metric"
+          },
+          "indexBytes": {
+            "values": [
+              13689312,
+              13689312,
+              13689312
+            ],
+            "median": 13689312,
+            "unit": "bytes",
+            "target50000": null,
+            "rule": null,
+            "status": "measured-no-budget",
+            "sources": [
+              "preflight/results/p0-closeout/bench/windows-50000-rep1.json",
+              "preflight/results/p0-closeout/bench/windows-50000-rep2.json",
+              "preflight/results/p0-closeout/bench/windows-50000-rep3.json"
+            ],
+            "note": "Tantivy directory only (measured on disk)"
+          },
+          "sidecarBytes": {
+            "values": [
+              31485952,
+              31485952,
+              31485952
+            ],
+            "median": 31485952,
+            "unit": "bytes",
+            "target50000": null,
+            "rule": null,
+            "status": "measured-no-budget",
+            "sources": [
+              "preflight/results/p0-closeout/bench/windows-50000-rep1.json",
+              "preflight/results/p0-closeout/bench/windows-50000-rep2.json",
+              "preflight/results/p0-closeout/bench/windows-50000-rep3.json"
+            ],
+            "note": "index/<gen>/meta.db measured on disk"
+          },
+          "indexTotalBytes": {
+            "values": [
+              45175264,
+              45175264,
+              45175264
+            ],
+            "median": 45175264,
+            "unit": "bytes",
+            "target50000": null,
+            "rule": null,
+            "status": "measured-no-budget",
+            "sources": [
+              "preflight/results/p0-closeout/bench/windows-50000-rep1.json",
+              "preflight/results/p0-closeout/bench/windows-50000-rep2.json",
+              "preflight/results/p0-closeout/bench/windows-50000-rep3.json"
+            ],
+            "note": "Tantivy directory + meta.db"
+          },
+          "corpusBytes": {
+            "values": [
+              30624665,
+              30624665,
+              30624665
+            ],
+            "median": 30624665,
+            "unit": "bytes",
+            "target50000": null,
+            "rule": null,
+            "status": "measured-no-budget",
+            "sources": [
+              "preflight/results/p0-closeout/bench/windows-50000-rep1.json",
+              "preflight/results/p0-closeout/bench/windows-50000-rep2.json",
+              "preflight/results/p0-closeout/bench/windows-50000-rep3.json"
+            ],
+            "note": "synthetic deterministic corpus, generated inside the bench process"
+          },
+          "segments": {
+            "values": [
+              1,
+              1,
+              1
+            ],
+            "median": 1,
+            "unit": "segments",
+            "target50000": null,
+            "rule": null,
+            "status": "measured-no-budget",
+            "sources": [
+              "preflight/results/p0-closeout/bench/windows-50000-rep1.json",
+              "preflight/results/p0-closeout/bench/windows-50000-rep2.json",
+              "preflight/results/p0-closeout/bench/windows-50000-rep3.json"
+            ],
+            "note": "no explicit §9.1 budget; recorded for merge-policy context"
+          },
+          "benchProcessRssMb": {
+            "values": [
+              20.92,
+              21.74,
+              21.39
+            ],
+            "median": 21.39,
+            "unit": "MB",
+            "target50000": null,
+            "rule": null,
+            "status": "measured-no-budget",
+            "sources": [
+              "preflight/results/p0-closeout/bench/windows-50000-rep1.json",
+              "preflight/results/p0-closeout/bench/windows-50000-rep2.json",
+              "preflight/results/p0-closeout/bench/windows-50000-rep3.json"
+            ],
+            "note": "bench harness process RSS only — MUST NOT be compared with the daemon §9.1 budget"
+          },
+          "objectBytes": {
+            "values": [
+              30624665,
+              30624665,
+              30624665
+            ],
+            "median": 30624665,
+            "unit": "bytes",
+            "target50000": null,
+            "rule": null,
+            "status": "measured-no-budget",
+            "sources": [
+              "preflight/results/p0-closeout/bench/windows-50000-rep1.json",
+              "preflight/results/p0-closeout/bench/windows-50000-rep2.json",
+              "preflight/results/p0-closeout/bench/windows-50000-rep3.json"
+            ],
+            "note": "raw object files written into the temporary object store (storage.zstdObjects=false)"
+          }
+        },
+        "repsDetail": [
+          {
+            "rep": 1,
+            "insertMs": 6787,
+            "queryP50Ms": 1.2998,
+            "queryP95Ms": 6.4631,
+            "indexTotalRatio": 1.4751,
+            "segments": 1,
+            "querySamples": 50,
+            "source": "preflight/results/p0-closeout/bench/windows-50000-rep1.json"
+          },
+          {
+            "rep": 2,
+            "insertMs": 7187,
+            "queryP50Ms": 1.2319,
+            "queryP95Ms": 6.6374,
+            "indexTotalRatio": 1.4751,
+            "segments": 1,
+            "querySamples": 50,
+            "source": "preflight/results/p0-closeout/bench/windows-50000-rep2.json"
+          },
+          {
+            "rep": 3,
+            "insertMs": 7457,
+            "queryP50Ms": 1.2624,
+            "queryP95Ms": 6.43,
+            "indexTotalRatio": 1.4751,
+            "segments": 1,
+            "querySamples": 50,
+            "source": "preflight/results/p0-closeout/bench/windows-50000-rep3.json"
+          }
+        ],
+        "rawSamplesPerRep": [
+          50,
+          50,
+          50
+        ],
+        "rawFiles": [
+          "preflight/results/p0-closeout/bench/windows-50000-rep1.json",
+          "preflight/results/p0-closeout/bench/windows-50000-rep2.json",
+          "preflight/results/p0-closeout/bench/windows-50000-rep3.json"
+        ],
+        "notes": [
+          "这些数字来自 `grain bench` 进程（不是 daemon 进程）；§9.1 的 daemon RSS/CLI 热态/startup finally 由 rss/*-daemon.json 提供。",
+          "`insertMs` 是 bench 进程内建库耗时，仅作 §9.1 重建目标的近似参考，不作为已验收的重建指标。",
+          "合成语料视为最坏情况（命中集大），真实语料测量（任务 2.5）无数据 → 未验证。"
+        ],
+        "status": "ok",
+        "environment": {
+          "schema": "grain-p0-closeout-bench-env-v1",
+          "platform": "windows",
+          "processBoundary": "bench",
+          "corpusKind": "synthetic",
+          "binary": "E:\\M\\Rust\\grain\\.buildtmp\\target-closeout3\\release\\grain.exe",
+          "binaryBytes": 17640448,
+          "binaryTimestamp": "2026-12-05T16:24:07.2500857+08:00",
+          "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+          "cargo": "cargo 1.100.1 (3acc79c0c 2026-11-05)",
+          "cpu": "11th Gen Intel(R) Core(TM) i7-11700 @ 2.50GHz",
+          "logicalCpus": 16,
+          "os": "Microsoft Windows NT 10.0.26100.0",
+          "tempDir": "E:\\M\\Rust\\grain\\.buildtmp",
+          "startedAt": "2026-12-05T17:08:01.0002383+08:00",
+          "notes": "release profile; one separate bench process per rep; deterministic synthetic corpus (seed set by the binary); TEMP inside repository .buildtmp (NTFS). grain bench rssMb/rssMethod describe the bench process only and MUST NOT be compared with the daemon §9.1 budget."
+        }
+      },
+      "daemon": {
+        "processBoundary": "daemon",
+        "corpusKind": "synthetic",
+        "docs": 50000,
+        "status": "pass",
+        "rounds": 3,
+        "roundsDetail": [
+          {
+            "round": 1,
+            "startupReadyMs": 605.57,
+            "startupIndexReadyMs": 605.57,
+            "steadyWorkingSetMb": 39.63,
+            "cliHotP50Ms": 34.1,
+            "commitP95Ms": 261.64,
+            "storeOkCount": 20,
+            "writeReadyWaitMs": 647,
+            "readYourWrites": true,
+            "stopForced": false
+          },
+          {
+            "round": 2,
+            "startupReadyMs": 1528.6,
+            "startupIndexReadyMs": 1528.6,
+            "steadyWorkingSetMb": 39.31,
+            "cliHotP50Ms": 32.89,
+            "commitP95Ms": 166.09,
+            "storeOkCount": 20,
+            "writeReadyWaitMs": 556,
+            "readYourWrites": true,
+            "stopForced": false
+          },
+          {
+            "round": 3,
+            "startupReadyMs": 1591.72,
+            "startupIndexReadyMs": 1591.72,
+            "steadyWorkingSetMb": 39.22,
+            "cliHotP50Ms": 33.11,
+            "commitP95Ms": 217.22,
+            "storeOkCount": 20,
+            "writeReadyWaitMs": 1142,
+            "readYourWrites": true,
+            "stopForced": false
+          }
+        ],
+        "metrics": {
+          "daemonSteadyRssMb": {
+            "values": [
+              39.31
+            ],
+            "median": 39.31,
+            "unit": "MB",
+            "target50000": 80.0,
+            "rule": "<=",
+            "status": "pass",
+            "sources": [
+              "preflight/results/p0-closeout/rss/windows-daemon.json"
+            ],
+            "note": "真实 daemon 进程稳态 RSS（ready+2s 后 3×1s 中位；每轮再取 3 轮中位）"
+          },
+          "cliHotMedianMs": {
+            "values": [
+              33.11
+            ],
+            "median": 33.11,
+            "unit": "ms",
+            "target50000": 50.0,
+            "rule": "<=",
+            "status": "pass",
+            "sources": [
+              "preflight/results/p0-closeout/rss/windows-daemon.json"
+            ],
+            "note": "20 次端到端 CLI 命令 wall 中位（进程启动+IPC+检索）"
+          },
+          "startupReadyMs": {
+            "values": [
+              1528.6
+            ],
+            "median": 1528.6,
+            "unit": "ms",
+            "target50000": 300.0,
+            "rule": "<=",
+            "status": "fail",
+            "sources": [
+              "preflight/results/p0-closeout/rss/windows-daemon.json"
+            ],
+            "note": "真实前台 daemon 进程启动 → /health.ready（harness 侧计时，含进程创建开销）"
+          },
+          "commitP95Ms": {
+            "values": [
+              217.22
+            ],
+            "median": 217.22,
+            "unit": "ms",
+            "target50000": null,
+            "rule": null,
+            "status": "measured-no-budget",
+            "sources": [
+              "preflight/results/p0-closeout/rss/windows-daemon.json"
+            ],
+            "note": "MCP kb_store 往返 p95 代理；§9.1 无 commit p95 预算行，且非内部 Tantivy commit 计时"
+          },
+          "startupIndexReadyMs": {
+            "values": [
+              1528.6
+            ],
+            "median": 1528.6,
+            "unit": "ms",
+            "target50000": null,
+            "rule": null,
+            "status": "measured-no-budget",
+            "sources": [
+              "preflight/results/p0-closeout/rss/windows-daemon.json"
+            ],
+            "note": "进程启动 → /health.indexReady（补充信息，§9.1 target 只约束 ready）"
+          },
+          "peakWorkingSetMb": {
+            "values": [
+              69.62
+            ],
+            "median": 69.62,
+            "unit": "MB",
+            "target50000": null,
+            "rule": null,
+            "status": "measured-no-budget",
+            "sources": [
+              "preflight/results/p0-closeout/rss/windows-daemon.json"
+            ],
+            "note": "测量轮内峰值工作集（不含建索引期；辅助信息）"
+          }
+        },
+        "budgetComparison": {
+          "daemonSteadyRssMb": {
+            "target": "<= 80 MB",
+            "measured": 39.31,
+            "status": "pass",
+            "note": "§9.1 50k daemon steady-state RSS target; real daemon WorkingSet64 median over 3 rounds (each round itself a 3-sample median)."
+          },
+          "cliHotMedianMs": {
+            "target": "<= 50 ms",
+            "measured": 33.11,
+            "status": "pass",
+            "note": "§9.1 50k CLI hot median target; median over 20 end-to-end CLI commands per round, then median across rounds."
+          },
+          "startupReadyMs": {
+            "target": "<= 300 ms",
+            "measured": 1528.6,
+            "status": "fail",
+            "note": "§9.1 50k startup -> /health.ready target; real foreground daemon process start -> first ready=true (harness-side, includes OS process creation)."
+          },
+          "commitP95Ms": {
+            "target": "none in §9.1 (measurement requested by the change spec)",
+            "measured": 217.22,
+            "status": "measured-no-budget",
+            "note": "MCP kb_store round-trip proxy p95; not an internal Tantivy commit-only metric."
+          }
+        },
+        "cleanup": {
+          "daemonsStopped": true,
+          "residualDaemons": [],
+          "note": "Each round calls grain daemon stop and waits for the measured pid to exit; the final scan lists any grain.exe whose command line still targets this measurement data dir."
+        },
+        "environment": {
+          "os": "Microsoft Windows NT 10.0.26100.0",
+          "cpu": "11th Gen Intel(R) Core(TM) i7-11700 @ 2.50GHz",
+          "logicalCpus": 16,
+          "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+          "profile": "release",
+          "binary": "E:\\M\\Rust\\grain\\target\\release\\grain.exe",
+          "binaryBytes": 17641472,
+          "binaryTimestamp": "2026-12-05T18:44:29.8150955+08:00",
+          "binarySha256": "51e57f7097107b93521ec77dd677716f5b47de0fcc9e89a30d7f84999bd179b2",
+          "dataDir": "E:\\M\\Rust\\grain\\.buildtmp\\rss-closeout-windows",
+          "hostConcurrencyNote": "Other P0 closeout agents may build/test on the same Windows host while this harness runs; per-process RSS is unaffected, absolute CLI/commit latencies can be slightly noisier than on an idle host. This is recorded, not hidden."
+        },
+        "rawFiles": [
+          "preflight/results/p0-closeout/rss/windows-daemon.json"
+        ],
+        "limitations": [
+          "Synthetic 50k corpus (uniform ~600 B notes, small vocabulary, no deletes/updates/tombstones, no 8 MiB bodies): absolute latency is optimistic vs. real notes (§9.4 caveat R10).",
+          "Synthetic corpus is not the operator real corpus; task 2.5 (real corpus) stays unverified without a --corpus path.",
+          "Windows RSS uses Get-Process WorkingSet64/PrivateMemorySize64/PeakWorkingSet64 because GetProcessMemoryInfo is not exposed by the enabled windows-sys features; page-cache/mmap pages make WorkingSet64 an approximation (same caveat as §9.3).",
+          "startup -> /health.ready is a harness-side stopwatch that includes OS process creation and the foreground CLI launch path; it is an upper bound for the daemon-internal ready time.",
+          "commit p95 is an MCP kb_store round-trip proxy (store -> authority commit -> index commit+reload -> response); the internal Tantivy commit-only duration is not separately instrumented, so no claim about internal commit time is made.",
+          "CLI hot median includes CLI process spawn + IPC + search (end-to-end command), matching the §9.1 'CLI 热态中位' definition; it is not a daemon-internal search latency and must not be compared with query p50/p95.",
+          "Measurement rounds ran on a host shared with other P0 closeout agent builds/tests; raw samples and medians are reported and should be read with that noise in mind.",
+          "WSL2/Linux counterpart is written as a script but not run in this session (WSL Ubuntu-22.04 was EIO/hung); Linux evidence is marked environment-blocked, not verified."
+        ]
+      }
+    },
+    "linux": {
+      "platform": "linux",
+      "bench": {
+        "processBoundary": "bench",
+        "corpusKind": "synthetic",
+        "docs": 50000,
+        "reps": 3,
+        "metrics": {
+          "queryP50Ms": {
+            "values": [
+              1.2458,
+              1.3029,
+              1.2526
+            ],
+            "median": 1.2526,
+            "unit": "ms",
+            "target50000": 5.0,
+            "rule": "<=",
+            "status": "pass",
+            "sources": [
+              "preflight/results/p0-closeout/bench/linux-50000-rep1.json",
+              "preflight/results/p0-closeout/bench/linux-50000-rep2.json",
+              "preflight/results/p0-closeout/bench/linux-50000-rep3.json"
+            ],
+            "note": "main path only (Count + TopDocs(limit=20) + stored reads; snippet/object reads excluded)"
+          },
+          "queryP95Ms": {
+            "values": [
+              6.4799,
+              6.9887,
+              6.7977
+            ],
+            "median": 6.7977,
+            "unit": "ms",
+            "target50000": 20.0,
+            "rule": "<=",
+            "status": "pass",
+            "sources": [
+              "preflight/results/p0-closeout/bench/linux-50000-rep1.json",
+              "preflight/results/p0-closeout/bench/linux-50000-rep2.json",
+              "preflight/results/p0-closeout/bench/linux-50000-rep3.json"
+            ],
+            "note": "main path only; §9.1 50k target"
+          },
+          "indexTotalRatio": {
+            "values": [
+              1.4751,
+              1.4751,
+              1.4751
+            ],
+            "median": 1.4751,
+            "unit": "× corpus",
+            "target50000": 2.0,
+            "rule": "<=",
+            "status": "pass",
+            "sources": [
+              "preflight/results/p0-closeout/bench/linux-50000-rep1.json",
+              "preflight/results/p0-closeout/bench/linux-50000-rep2.json",
+              "preflight/results/p0-closeout/bench/linux-50000-rep3.json"
+            ],
+            "note": "indexTotalBytes / corpusBytes; §9.1 upper bound ≤2.0×"
+          },
+          "insertMs": {
+            "values": [
+              5628,
+              6313,
+              6344
+            ],
+            "median": 6313,
+            "unit": "ms",
+            "target50000": 30000.0,
+            "rule": "<=",
+            "status": "pass",
+            "sources": [
+              "preflight/results/p0-closeout/bench/linux-50000-rep1.json",
+              "preflight/results/p0-closeout/bench/linux-50000-rep2.json",
+              "preflight/results/p0-closeout/bench/linux-50000-rep3.json"
+            ],
+            "note": "bench-process in-process generation build; §9.1 rebuild target is a cold daemon-process rebuild, so this is an approximation, not the accepted metric"
+          },
+          "indexBytes": {
+            "values": [
+              13689312,
+              13689312,
+              13689312
+            ],
+            "median": 13689312,
+            "unit": "bytes",
+            "target50000": null,
+            "rule": null,
+            "status": "measured-no-budget",
+            "sources": [
+              "preflight/results/p0-closeout/bench/linux-50000-rep1.json",
+              "preflight/results/p0-closeout/bench/linux-50000-rep2.json",
+              "preflight/results/p0-closeout/bench/linux-50000-rep3.json"
+            ],
+            "note": "Tantivy directory only (measured on disk)"
+          },
+          "sidecarBytes": {
+            "values": [
+              31485952,
+              31485952,
+              31485952
+            ],
+            "median": 31485952,
+            "unit": "bytes",
+            "target50000": null,
+            "rule": null,
+            "status": "measured-no-budget",
+            "sources": [
+              "preflight/results/p0-closeout/bench/linux-50000-rep1.json",
+              "preflight/results/p0-closeout/bench/linux-50000-rep2.json",
+              "preflight/results/p0-closeout/bench/linux-50000-rep3.json"
+            ],
+            "note": "index/<gen>/meta.db measured on disk"
+          },
+          "indexTotalBytes": {
+            "values": [
+              45175264,
+              45175264,
+              45175264
+            ],
+            "median": 45175264,
+            "unit": "bytes",
+            "target50000": null,
+            "rule": null,
+            "status": "measured-no-budget",
+            "sources": [
+              "preflight/results/p0-closeout/bench/linux-50000-rep1.json",
+              "preflight/results/p0-closeout/bench/linux-50000-rep2.json",
+              "preflight/results/p0-closeout/bench/linux-50000-rep3.json"
+            ],
+            "note": "Tantivy directory + meta.db"
+          },
+          "corpusBytes": {
+            "values": [
+              30624665,
+              30624665,
+              30624665
+            ],
+            "median": 30624665,
+            "unit": "bytes",
+            "target50000": null,
+            "rule": null,
+            "status": "measured-no-budget",
+            "sources": [
+              "preflight/results/p0-closeout/bench/linux-50000-rep1.json",
+              "preflight/results/p0-closeout/bench/linux-50000-rep2.json",
+              "preflight/results/p0-closeout/bench/linux-50000-rep3.json"
+            ],
+            "note": "synthetic deterministic corpus, generated inside the bench process"
+          },
+          "segments": {
+            "values": [
+              1,
+              1,
+              1
+            ],
+            "median": 1,
+            "unit": "segments",
+            "target50000": null,
+            "rule": null,
+            "status": "measured-no-budget",
+            "sources": [
+              "preflight/results/p0-closeout/bench/linux-50000-rep1.json",
+              "preflight/results/p0-closeout/bench/linux-50000-rep2.json",
+              "preflight/results/p0-closeout/bench/linux-50000-rep3.json"
+            ],
+            "note": "no explicit §9.1 budget; recorded for merge-policy context"
+          },
+          "benchProcessRssMb": {
+            "values": [
+              88.68,
+              89.24,
+              89.19
+            ],
+            "median": 89.19,
+            "unit": "MB",
+            "target50000": null,
+            "rule": null,
+            "status": "measured-no-budget",
+            "sources": [
+              "preflight/results/p0-closeout/bench/linux-50000-rep1.json",
+              "preflight/results/p0-closeout/bench/linux-50000-rep2.json",
+              "preflight/results/p0-closeout/bench/linux-50000-rep3.json"
+            ],
+            "note": "bench harness process RSS only — MUST NOT be compared with the daemon §9.1 budget"
+          },
+          "objectBytes": {
+            "values": [
+              30624665,
+              30624665,
+              30624665
+            ],
+            "median": 30624665,
+            "unit": "bytes",
+            "target50000": null,
+            "rule": null,
+            "status": "measured-no-budget",
+            "sources": [
+              "preflight/results/p0-closeout/bench/linux-50000-rep1.json",
+              "preflight/results/p0-closeout/bench/linux-50000-rep2.json",
+              "preflight/results/p0-closeout/bench/linux-50000-rep3.json"
+            ],
+            "note": "raw object files written into the temporary object store (storage.zstdObjects=false)"
+          }
+        },
+        "repsDetail": [
+          {
+            "rep": 1,
+            "insertMs": 5628,
+            "queryP50Ms": 1.2458,
+            "queryP95Ms": 6.4799,
+            "indexTotalRatio": 1.4751,
+            "segments": 1,
+            "querySamples": 50,
+            "source": "preflight/results/p0-closeout/bench/linux-50000-rep1.json"
+          },
+          {
+            "rep": 2,
+            "insertMs": 6313,
+            "queryP50Ms": 1.3029,
+            "queryP95Ms": 6.9887,
+            "indexTotalRatio": 1.4751,
+            "segments": 1,
+            "querySamples": 50,
+            "source": "preflight/results/p0-closeout/bench/linux-50000-rep2.json"
+          },
+          {
+            "rep": 3,
+            "insertMs": 6344,
+            "queryP50Ms": 1.2526,
+            "queryP95Ms": 6.7977,
+            "indexTotalRatio": 1.4751,
+            "segments": 1,
+            "querySamples": 50,
+            "source": "preflight/results/p0-closeout/bench/linux-50000-rep3.json"
+          }
+        ],
+        "rawSamplesPerRep": [
+          50,
+          50,
+          50
+        ],
+        "rawFiles": [
+          "preflight/results/p0-closeout/bench/linux-50000-rep1.json",
+          "preflight/results/p0-closeout/bench/linux-50000-rep2.json",
+          "preflight/results/p0-closeout/bench/linux-50000-rep3.json"
+        ],
+        "notes": [
+          "这些数字来自 `grain bench` 进程（不是 daemon 进程）；§9.1 的 daemon RSS/CLI 热态/startup finally 由 rss/*-daemon.json 提供。",
+          "`insertMs` 是 bench 进程内建库耗时，仅作 §9.1 重建目标的近似参考，不作为已验收的重建指标。",
+          "合成语料视为最坏情况（命中集大），真实语料测量（任务 2.5）无数据 → 未验证。"
+        ],
+        "status": "ok"
+      },
+      "daemon": {
+        "processBoundary": "daemon",
+        "corpusKind": "synthetic",
+        "docs": 50000,
+        "status": "pass",
+        "rounds": 5,
+        "roundsDetail": [
+          {
+            "round": 1,
+            "startupReadyMs": 538.0,
+            "startupExternalMs": 559,
+            "startupIndexReadyMs": null,
+            "steadyWorkingSetMb": 58.1953,
+            "cliHotP50Ms": null,
+            "commitP95Ms": null,
+            "storeOkCount": 0,
+            "writeReadyWaitMs": null,
+            "readYourWrites": null,
+            "stopForced": false,
+            "mallocArenaMax": null,
+            "query20WallMs": null
+          },
+          {
+            "round": 2,
+            "startupReadyMs": 490.0,
+            "startupExternalMs": 506,
+            "startupIndexReadyMs": null,
+            "steadyWorkingSetMb": 58.25,
+            "cliHotP50Ms": null,
+            "commitP95Ms": null,
+            "storeOkCount": 0,
+            "writeReadyWaitMs": null,
+            "readYourWrites": null,
+            "stopForced": false,
+            "mallocArenaMax": null,
+            "query20WallMs": null
+          },
+          {
+            "round": 3,
+            "startupReadyMs": 1404.0,
+            "startupExternalMs": 1410,
+            "startupIndexReadyMs": null,
+            "steadyWorkingSetMb": 58.0625,
+            "cliHotP50Ms": null,
+            "commitP95Ms": null,
+            "storeOkCount": 0,
+            "writeReadyWaitMs": null,
+            "readYourWrites": null,
+            "stopForced": false,
+            "mallocArenaMax": null,
+            "query20WallMs": null
+          },
+          {
+            "round": 4,
+            "startupReadyMs": 522.0,
+            "startupExternalMs": 530,
+            "startupIndexReadyMs": null,
+            "steadyWorkingSetMb": 58.3438,
+            "cliHotP50Ms": null,
+            "commitP95Ms": null,
+            "storeOkCount": 0,
+            "writeReadyWaitMs": null,
+            "readYourWrites": null,
+            "stopForced": false,
+            "mallocArenaMax": null,
+            "query20WallMs": null
+          },
+          {
+            "round": 5,
+            "startupReadyMs": 501.0,
+            "startupExternalMs": 536,
+            "startupIndexReadyMs": null,
+            "steadyWorkingSetMb": 58.2617,
+            "cliHotP50Ms": null,
+            "commitP95Ms": null,
+            "storeOkCount": 0,
+            "writeReadyWaitMs": null,
+            "readYourWrites": null,
+            "stopForced": false,
+            "mallocArenaMax": null,
+            "query20WallMs": null
+          }
+        ],
+        "metrics": {
+          "daemonSteadyRssMb": {
+            "values": [
+              58.1953125,
+              58.25,
+              58.0625,
+              58.34375,
+              58.26171875
+            ],
+            "median": 58.25,
+            "unit": "MB",
+            "target50000": 80.0,
+            "rule": "<=",
+            "status": "pass",
+            "sources": [
+              "preflight/results/p0-closeout/rss/linux-daemon.json"
+            ],
+            "note": "真实 daemon 进程稳态 RSS（ready+2s 后 3×1s VmRSS 中位，再 3 轮中位；/proc/<pid>/status）"
+          },
+          "cliHotMedianMs": {
+            "values": [
+              4.79
+            ],
+            "median": 4.79,
+            "unit": "ms",
+            "target50000": 50.0,
+            "rule": "<=",
+            "status": "pass",
+            "sources": [
+              "preflight/results/p0-closeout/rss/linux-daemon.json",
+              "preflight/results/p0-closeout/rss/linux-cli-hot.json"
+            ],
+            "note": "20 次端到端 CLI 命令 wall 中位（父进程 clock；含进程启动+IPC）"
+          },
+          "startupReadyMs": {
+            "values": [
+              538.0,
+              490.0,
+              1404.0,
+              522.0,
+              501.0
+            ],
+            "median": 522.0,
+            "unit": "ms",
+            "target50000": 300.0,
+            "rule": "<=",
+            "status": "fail",
+            "sources": [
+              "preflight/results/p0-closeout/rss/linux-daemon.json"
+            ],
+            "note": "daemon 进程内 daemon.log 启动→/health.ready（不含启动对账）"
+          },
+          "commitP95Ms": {
+            "values": [],
+            "median": null,
+            "unit": "ms",
+            "target50000": null,
+            "rule": null,
+            "status": "measured-no-budget",
+            "sources": [
+              "preflight/results/p0-closeout/rss/linux-daemon.json"
+            ],
+            "note": "Linux 未测 commit p95；MCP kb_store 往返代理只在 Windows harness 记录"
+          },
+          "startupIndexReadyMs": {
+            "values": [],
+            "median": null,
+            "unit": "ms",
+            "target50000": null,
+            "rule": null,
+            "status": "measured-no-budget",
+            "sources": [
+              "preflight/results/p0-closeout/rss/linux-daemon.json"
+            ],
+            "note": "Linux 内部未单独记录 indexReady 时间"
+          },
+          "peakWorkingSetMb": {
+            "values": [
+              69.46875,
+              68.92578125,
+              69.3203125,
+              69.234375,
+              69.95703125
+            ],
+            "median": 69.3203,
+            "unit": "MB",
+            "target50000": null,
+            "rule": null,
+            "status": "measured-no-budget",
+            "sources": [
+              "preflight/results/p0-closeout/rss/linux-daemon.json"
+            ],
+            "note": "每轮 VmHWM 中位；辅助信息"
+          }
+        },
+        "budgetComparison": null,
+        "cleanup": {
+          "forced": false
+        },
+        "environment": {
+          "platform": "Linux WSL2 ext4",
+          "schema": "grain/closeout-daemon-rss-linux/6",
+          "method": "M_ARENA_MAX=1 (main mallopt + spawn env); VmRSS/RssAnon/RssFile/VmHWM from /proc/<pid>/status; wait indexReady + 2 s + 5x1 s; startupInternal = daemon.log last start->last ready",
+          "binary": "/root/closeout-wsl2/target/release/grain"
+        },
+        "rawFiles": [
+          "preflight/results/p0-closeout/rss/linux-daemon.json"
+        ],
+        "limitations": [
+          "Linux startup 为 daemon.log 内部计时；外部 CLI 启动含进程创建，已在原始 JSON startupExternalMs 保留。",
+          "Linux 未测 commit p95；不得用 Windows 数字替代。"
+        ]
+      }
+    }
+  },
+  "realCorpus": {
+    "status": "unverified",
+    "reason": "未验证（无真实语料）：本会话没有 operator 提供的 --corpus 路径；不得用合成语料代替，任务 2.5 保持未勾选。"
+  },
+  "tasks": [
+    {
+      "task": "2.1",
+      "title": "grain bench --corpus 只读模式与 provenance（core+CLI）",
+      "status": "verified",
+      "evidence": [
+        "cargo test -p grain-core bench:: → 7 passed (incl. corpus read-only/provenance/E_INVALID cases)",
+        "cargo test -p grain-cli → 36 + 16 passed (incl. --corpus forwarding/help)",
+        "cargo check -p grain-core -p grain-cli exit 0",
+        "preflight/results/p0-closeout/bench/logs/corpus-smoke.json — manual `grain bench --corpus <tmp>` run: files unchanged (sha256+mtime), provenance real, no content/absolute-path leak, missing/non-dir exit 2"
+      ],
+      "note": "代码与测试已通过（本会话验证）；手工临时语料 --corpus 冒烟证据见 logs/corpus-smoke.json（全部断言通过）。"
+    },
+    {
+      "task": "2.2",
+      "title": "Windows 真实 daemon 进程测量 harness（50k 稳态 RSS/CLI 热态/startup→ready/commit p95）",
+      "status": "verified",
+      "evidence": [
+        "preflight/results/p0-closeout/rss/windows-daemon.json"
+      ],
+      "note": "commit p95 为 MCP kb_store 往返代理（内部 commit 计时不可得），已在 JSON 中如实标注。"
+    },
+    {
+      "task": "2.3",
+      "title": "Linux ext4 真实 daemon 进程测量",
+      "status": "verified",
+      "evidence": [
+        "preflight/results/p0-closeout/rss/linux-daemon.json",
+        "preflight/results/p0-closeout/rss/linux-cli-hot.json"
+      ],
+      "note": "Linux RSS/startup/查询/写入与 CLI 热态已由 lead 在 WSL2 ext4 跑通；startup 内部计时超 300 ms 目标，如实保留 ❌。"
+    },
+    {
+      "task": "2.4",
+      "title": "合成语料 50k 双平台 bench 3 次中位",
+      "status": "verified",
+      "evidence": [
+        "preflight/results/p0-closeout/bench/windows-50000-rep1.json",
+        "preflight/results/p0-closeout/bench/windows-50000-rep2.json",
+        "preflight/results/p0-closeout/bench/windows-50000-rep3.json",
+        "preflight/results/p0-closeout/bench/linux-50000-rep1.json",
+        "preflight/results/p0-closeout/bench/linux-50000-rep2.json",
+        "preflight/results/p0-closeout/bench/linux-50000-rep3.json"
+      ],
+      "note": "Windows 与 Linux 各 3 次中位已归档。"
+    },
+    {
+      "task": "2.5",
+      "title": "真实语料测量（operator 提供 --corpus）",
+      "status": "unverified",
+      "evidence": [],
+      "note": "未验证（无真实语料）：本会话没有 operator 提供的 --corpus 路径，不得用合成语料充当。"
+    },
+    {
+      "task": "2.6",
+      "title": "closeout 汇总脚本与 summary.{json,md}",
+      "status": "verified",
+      "evidence": [
+        "preflight/p0-bench/summarize-closeout.py",
+        "preflight/results/p0-closeout/bench/summary.json",
+        "preflight/results/p0-closeout/bench/summary.md"
+      ],
+      "note": "脚本只读原始 JSON 生成，不手改证据；Linux 缺失时标 environment_blocked 占位。"
+    }
+  ]
+}

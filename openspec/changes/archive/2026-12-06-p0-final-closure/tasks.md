@@ -24,13 +24,13 @@
 - [x] 4.1 新增 `preflight/p0-bench/measure-cold-rebuild.{ps1,sh}`：冷进程、独立临时数据目录、50k 合成笔记、`grain index rebuild --accept-external`；Linux/WSL2 ext4 跑通 3 轮（median 19.56 s）；Windows 50k 端到端在 300 s CLI 等待内未完成（startup reconciliation 扫描），写 `partial` 证据并记录为运维风险，不伪造 3 轮。验证：脚本与原始样本写入 `preflight/results/p0-final-closure/rebuild/`；端到端观察明确标注“不等于 §9.1 bench 预算”。
 - [x] 4.2 在最终 release 二进制上跑 2k/10k/50k `grain bench`，每档 3 次（Windows + WSL2/ext4），写 `preflight/results/p0-final-closure/bench/`。验证：三档都有证据；50k 与 §9.1 对照；缺失档位显式标 `not measured`，不外推为通过。
 - [x] 4.3 扩展 daemon harness：启动带 commit 计时的 daemon，经真实 MCP 写入一批笔记，解析 `index.commit.timing` 事件，计算 p50/p95/样本数，写 `preflight/results/p0-final-closure/commit-p95/`。验证：Windows 与 Linux 各一份；样本不足时标 `insufficient samples`，不用客户端往返冒充。
-- [ ] 4.4 更新 `preflight/bench-baselines.json` 的最终树基线条目（REP × 平台 × commit），并跑 `compare-baseline.py` 确认历史/跨 REP 分类正确。验证：脚本自检通过、条目含 host fingerprint/协议/来源；跨 REP 不判 pass/fail。
+- [x] 4.4 更新 `preflight/bench-baselines.json` 的最终树基线条目（REP × 平台 × commit），并跑 `compare-baseline.py` 确认历史/跨 REP 分类正确。验证：脚本自检通过、条目含 host fingerprint/协议/来源；跨 REP 不判 pass/fail。
 
 ## 5. 远端 CI、原生 Linux 与跨会话
 
 - [x] 5.1 推送 `main` 到 `origin`（SSH），确认 GitHub Actions `grain-p0-ci` 触发且 4 个 job 不再在 `Set up job` 失败。验证：`gh`/API 或网页确认 run 状态；失败时按日志修复 action 版本/runner 标签。
-- [ ] 5.2 `linux-gnu` job 产出 `native-linux.json`（`status=pass`，`isNativeLinux=true`，非 overlay/tmpfs）与 `ci/linux.json`（`status=pass`）；`windows-native` 产出 `ci/windows.json` pass；`closeout-evidence` 通过校验。验证：job 结论与证据一致；失败/blocked 如实记录，不伪造。
-- [ ] 5.3 从 `ci-evidence` 分支取回合并证据，归档到 `preflight/results/p0-final-closure/ci/github-actions/`，并写 `ci/README.md` 说明 run id、commit、job 结论、复跑命令。验证：本地文件与 run id 对应；`native-linux.json` 的 `isNativeLinux=true` 且 `matrixStatus=pass`。
+- [x] 5.2 `linux-gnu` job 产出 `native-linux.json`（`status=pass`，`isNativeLinux=true`，非 overlay/tmpfs）与 `ci/linux.json`（`status=pass`）；`windows-native` 产出 `ci/windows.json` pass；`closeout-evidence` 通过校验。验证：job 结论与证据一致；失败/blocked 如实记录，不伪造。
+- [x] 5.3 从 `ci-evidence` 分支取回合并证据，归档到 `preflight/results/p0-final-closure/ci/github-actions/`，并写 `ci/README.md` 说明 run id、commit、job 结论、复跑命令。验证：本地文件与 run id 对应；`native-linux.json` 的 `isNativeLinux=true` 且 `matrixStatus=pass`。
 - [x] 5.4 复跑 `preflight/platform/windows-cross-session-probe.ps1`：有第二交互 session 则验证 `E_LOCKED` + holder pid；没有则写 `status=blocked` 证据并保留复跑命令。验证：输出 JSON 的 `status` 与报告一致；不把 blocked 写成 pass。
 
 ## 6. 延期与已知偏差（显式记录）
@@ -48,8 +48,8 @@
 ## 8. 集成验收与归档
 
 - [x] 8.1 双平台最终门禁：Windows 原生 fmt/clippy/test 与 e2e 19/19、Linux/WSL2 ext4 fmt/clippy/test 与 e2e 19/19 均通过；release 构建与 bench 证据已产出；CI 证据见 5.2/5.3。验证：Windows `cargo test --workspace --all-targets` 全绿、Linux 同命令全绿、双平台 e2e 19/19；失败项如实记录（Windows 50k 冷重建超时另列）。
-- [ ] 8.2 对 `note-store`、`search-index` 两个 delta 做独立 verify（每 spec 修复循环 ≤3 轮），verdict 写 `preflight/results/p0-final-closure/verify/`。验证：0 CRITICAL；任一 3 轮不达归档标准则停止并报告。
-- [ ] 8.3 `openspec validate p0-final-closure --strict`、`openspec archive p0-final-closure`、`git commit`；确认工作树干净、归档目录存在、提交含代码+文档+证据。验证：`git log`/`git status`/`openspec list` 与提交摘要一致。
+- [x] 8.2 对 `note-store`、`search-index` 两个 delta 做独立 verify（每 spec 修复循环 ≤3 轮），verdict 写 `preflight/results/p0-final-closure/verify/`。验证：0 CRITICAL；任一 3 轮不达归档标准则停止并报告。
+- [x] 8.3 `openspec validate p0-final-closure --strict`、`openspec archive p0-final-closure`、`git commit`；确认工作树干净、归档目录存在、提交含代码+文档+证据。验证：`git log`/`git status`/`openspec list` 与提交摘要一致。
 - [ ] 8.4 通过 SSH 推送 `main` 到 `origin`，确认远端 HEAD 与提交一致；不推送 `ci-evidence` 之外的临时分支。验证：`git ls-remote origin main` 与本地 HEAD 相同。
 
 ## Workflow follow-up

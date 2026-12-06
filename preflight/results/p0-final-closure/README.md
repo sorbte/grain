@@ -13,8 +13,8 @@
 | `commit-p95/` | `windows-daemon.json`、`linux-daemon.json` | 产生 commit 事件的 daemon harness 原始输出（含 startup/RSS/CLI/MCP 辅助信息） | daemon / synthetic | complete |
 | `rebuild/` | `linux-cold-rebuild.json` | 严格冷重建观察：冷进程、独立临时目录、复制 50k 后删除 index、`grain index rebuild --accept-external` 3 轮；含 wall/RSS | cold CLI+daemon / synthetic | 见文件（Linux 端到端观察；**不等于 §9.1 bench 重建预算**） |
 | `rebuild/` | `windows-cold-rebuild-smoke2.json` | Windows 50k 端到端冷重建尝试：startup reconciliation 300 s 内未完成（partial，0/1 成功） | cold CLI+daemon / synthetic | auxiliary / not passing（记录为运维风险） |
-| `ci/` | `github-actions/`、`local-*.json` | GitHub Actions 原生 Linux/Windows 证据与本地双平台最终门禁 | CI / 本地 | pending（本次提交后由 CI 产出并取回） |
-| `verify/` | `{note-store,search-index}.json` | 两个 delta spec 的独立 verify verdict | 规格验证 | pending |
+| `ci/` | `github-actions/{windows,linux-gnu,linux-musl}/`、`ci/README.md`、`windows-cross-session.json` | GitHub Actions 最终 run `47618658596`（commit `cc55a2a`）：Windows 10/10 pass、原生 Linux 11/11 pass + `native-linux.json` pass、musl 构建 pass；本机跨会话 blocked | CI / 本地 | complete（4 个 job 全 success；Windows 跨会话仍 blocked，不伪造） |
+| `verify/` | `{note-store,search-index}.json` | 两个 delta spec 的独立 verify verdict（iteration 1，均 PASS、0 CRITICAL、0 warning） | 规格验证 | complete |
 
 ## 2. 复跑命令
 

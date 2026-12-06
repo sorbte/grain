@@ -1,0 +1,210 @@
+{
+  "schema": "grain/closeout-arena-ab/1",
+  "note": "same tree/data/host; arena cap + optional malloc_trim after startup reconcile",
+  "variants": {
+    "a0": {
+      "arena": "0",
+      "runs": [
+        {
+          "run": 1,
+          "ready": true,
+          "startupInternalMs": 396.0,
+          "idle": {
+            "VmPeak": 1162636,
+            "VmHWM": 108784,
+            "VmRSS": 108784,
+            "RssAnon": 98624,
+            "RssFile": 10160
+          }
+        },
+        {
+          "run": 2,
+          "ready": true,
+          "startupInternalMs": 1404.0,
+          "idle": {
+            "VmPeak": 1162628,
+            "VmHWM": 109116,
+            "VmRSS": 109116,
+            "RssAnon": 98624,
+            "RssFile": 10492
+          }
+        },
+        {
+          "run": 3,
+          "ready": true,
+          "startupInternalMs": 1492.0,
+          "idle": {
+            "VmPeak": 1162628,
+            "VmHWM": 106636,
+            "VmRSS": 106636,
+            "RssAnon": 96404,
+            "RssFile": 10232
+          }
+        }
+      ],
+      "rssMedianKb": 108784,
+      "startupMedianMs": 1404.0,
+      "bench": {
+        "insertMs": 6309,
+        "queryP50Ms": 1.3494,
+        "queryP95Ms": 7.2663,
+        "indexTotalRatio": 1.4751,
+        "segments": 1,
+        "rssMb": 91.95
+      }
+    },
+    "a1": {
+      "arena": "1",
+      "runs": [
+        {
+          "run": 1,
+          "ready": true,
+          "startupInternalMs": 262.0,
+          "idle": {
+            "VmPeak": 114108,
+            "VmHWM": 70112,
+            "VmRSS": 59480,
+            "RssAnon": 49308,
+            "RssFile": 10172
+          }
+        },
+        {
+          "run": 2,
+          "ready": true,
+          "startupInternalMs": 1655.0,
+          "idle": {
+            "VmPeak": 114108,
+            "VmHWM": 70252,
+            "VmRSS": 59620,
+            "RssAnon": 49296,
+            "RssFile": 10324
+          }
+        },
+        {
+          "run": 3,
+          "ready": true,
+          "startupInternalMs": 521.0,
+          "idle": {
+            "VmPeak": 114116,
+            "VmHWM": 70376,
+            "VmRSS": 59536,
+            "RssAnon": 49312,
+            "RssFile": 10224
+          }
+        }
+      ],
+      "rssMedianKb": 59536,
+      "startupMedianMs": 521.0,
+      "bench": {
+        "insertMs": 6924,
+        "queryP50Ms": 1.3292,
+        "queryP95Ms": 6.8323,
+        "indexTotalRatio": 1.4751,
+        "segments": 1,
+        "rssMb": 88.33
+      }
+    },
+    "a2": {
+      "arena": "2",
+      "runs": [
+        {
+          "run": 1,
+          "ready": true,
+          "startupInternalMs": 423.0,
+          "idle": {
+            "VmPeak": 179624,
+            "VmHWM": 84556,
+            "VmRSS": 84556,
+            "RssAnon": 74548,
+            "RssFile": 10008
+          }
+        },
+        {
+          "run": 2,
+          "ready": true,
+          "startupInternalMs": 547.0,
+          "idle": {
+            "VmPeak": 179624,
+            "VmHWM": 82936,
+            "VmRSS": 82936,
+            "RssAnon": 72792,
+            "RssFile": 10144
+          }
+        },
+        {
+          "run": 3,
+          "ready": true,
+          "startupInternalMs": 1503.0,
+          "idle": {
+            "VmPeak": 179624,
+            "VmHWM": 82720,
+            "VmRSS": 82720,
+            "RssAnon": 72724,
+            "RssFile": 9996
+          }
+        }
+      ],
+      "rssMedianKb": 82936,
+      "startupMedianMs": 547.0,
+      "bench": {
+        "insertMs": 6622,
+        "queryP50Ms": 1.2812,
+        "queryP95Ms": 6.6882,
+        "indexTotalRatio": 1.4751,
+        "segments": 1,
+        "rssMb": 91.84
+      }
+    },
+    "a2trim": {
+      "arena": "2",
+      "runs": [
+        {
+          "run": 1,
+          "ready": true,
+          "startupInternalMs": 444.0,
+          "idle": {
+            "VmPeak": 179532,
+            "VmHWM": 71796,
+            "VmRSS": 46868,
+            "RssAnon": 36560,
+            "RssFile": 10308
+          }
+        },
+        {
+          "run": 2,
+          "ready": true,
+          "startupInternalMs": 1034.0,
+          "idle": {
+            "VmPeak": 179532,
+            "VmHWM": 83164,
+            "VmRSS": 44680,
+            "RssAnon": 34372,
+            "RssFile": 10308
+          }
+        },
+        {
+          "run": 3,
+          "ready": true,
+          "startupInternalMs": 680.0,
+          "idle": {
+            "VmPeak": 179532,
+            "VmHWM": 70116,
+            "VmRSS": 45096,
+            "RssAnon": 34500,
+            "RssFile": 10596
+          }
+        }
+      ],
+      "rssMedianKb": 45096,
+      "startupMedianMs": 680.0,
+      "bench": {
+        "insertMs": 7542,
+        "queryP50Ms": 1.2434,
+        "queryP95Ms": 6.5416,
+        "indexTotalRatio": 1.4751,
+        "segments": 1,
+        "rssMb": 88.31
+      }
+    }
+  }
+}

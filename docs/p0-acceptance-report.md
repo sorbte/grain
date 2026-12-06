@@ -270,9 +270,13 @@ cd /root/closeout-wsl2 && bash preflight/ci/run-local-matrix.sh
 
 ### 10.5 CI、原生 Linux 与跨会话
 
-- 远端 GitHub Actions（`sorbte/grain`，SSH 推送）与原生 Linux 证据：见本节末尾“CI 最终结果”；`linux-gnu` job 运行 `native-linux-verify.sh --use-existing-matrix`，只有非 WSL2/ext4 才写 `status=pass`。
-- Windows 跨会话/RDP：本机仍只有 1 个交互 WTS session，复跑 `preflight/platform/windows-cross-session-probe.ps1` 后保持 `blocked`（不伪造 pass）。
-- 远端 PR 流水线：push 触发的 `grain-p0-ci` 已实际执行；PR 事件是否覆盖以最终 CI 记录为准。
+- **远端 GitHub Actions（`sorbte/grain`，SSH 推送）最终 run `47618658596`（commit `cc55a2a`，结论 success）**：
+  - `windows-native`：10/10 stage pass（smoke/fmt/fmt-mcp-e2e/clippy/clippy-mcp-e2e/test/e2e/build-release/bench/mcp-product-e2e；e2e 19/19）；证据 `ci/github-actions/windows/ci/windows.json`。
+  - `linux-gnu`（ubuntu-22.04 原生 runner）：11/11 stage pass（含 build-musl/musl-smoke/bench；e2e 19/19）；`native-linux.json` **`status=pass`、`isNativeLinux=true`、`fsType=ext2/ext3`、kernel `Linux 6.8.0-1073-azure x86_64`**；证据 `ci/github-actions/linux-gnu/ci/{linux,native-linux}.json`。
+  - `linux-musl`：静态产物 build + smoke pass；`closeout-evidence`：各 job artifact 校验通过并归档。
+  - 复跑入口：`.github/workflows/ci.yml` 的 `push`/`pull_request`/`workflow_dispatch`；本地入口 `preflight/ci/run-local-matrix.{ps1,sh}`。
+- **Windows 跨会话/RDP**：本机与 CI 均只有 1 个交互 WTS session，复跑 `preflight/platform/windows-cross-session-probe.ps1` 后仍为 `status=blocked`；证据 `ci/windows-cross-session.json` 与 `ci/github-actions/windows/ci/windows-cross-session.json`，不伪造 pass。
+- **远端 PR 流水线**：`pull_request` 触发已配置；本次通过 `push` 触发的 `grain-p0-ci` 已实际执行并通过。仓库无协作 PR 流程时，push 触发即远端流水线等价证据。
 
 ### 10.6 延期与已知偏差（显式保留）
 
@@ -283,6 +287,6 @@ cd /root/closeout-wsl2 && bash preflight/ci/run-local-matrix.sh
 
 ### 10.7 里程碑 0 最终判定
 
-- **已闭环**：P0 功能与双平台门禁、e2e、8 MiB actual-threshold 校准（含 settled 达标）、最终树 2k/10k/50k bench、daemon 内部 commit p95、Linux 端到端冷重建观察、verify（note-store/search-index）与归档。
+- **已闭环**：P0 功能与双平台门禁（本地 + GitHub Actions）、e2e 19/19、8 MiB actual-threshold 校准（含 settled 达标）、最终树 2k/10k/50k bench、daemon 内部 commit p95、Linux 端到端冷重建观察、**原生 Linux CI 证据（`native-linux.json status=pass`）**、远端 push 流水线、verify（note-store/search-index）与归档。
 - **仍保留**：Windows 跨会话/RDP `blocked`（环境）、Windows 50k 端到端冷重建超时（运维风险）、24 h soak 延期 P4、Linux 二进制期望偏差、私有语料未测。**这些不写成通过**。
-- 结论：里程碑 0 的 P0 退出标准中，§9.1 的 8 MiB 行已按 actual threshold 校准并记录，其余 §9.1 指标与 P0 验收项均有最终树证据；不能在本机闭环的环境项按上文诚实保留。
+- 结论：里程碑 0 的 P0 退出标准中，§9.1 的 8 MiB 行已按 actual threshold 校准并记录，其余 §9.1 指标与 P0 验收项均有最终树证据；原生 Linux 与远端流水线已闭环，不能在本机/CI 闭环的 Windows 跨会话等环境项按上文诚实保留。

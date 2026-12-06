@@ -1,0 +1,1598 @@
+{
+  "cases": [
+    {
+      "error": "",
+      "evidence": {
+        "tokenFile": {
+          "is64hex": true,
+          "length": 64,
+          "path": "D:\\a\\grain\\grain\\.buildtmp\\mcp-product-e2e-cd109086\\.grain\\token"
+        }
+      },
+      "group": "env",
+      "httpStatus": null,
+      "id": "env.token_file",
+      "name": "daemon token file is readable and has the documented 64-hex shape",
+      "notes": "read D:\\a\\grain\\grain\\.buildtmp\\mcp-product-e2e-cd109086\\.grain\\token (length 64, lowercase/uppercase hex); value not recorded",
+      "ok": true,
+      "status": "PASS"
+    },
+    {
+      "error": "",
+      "evidence": {
+        "body": {
+          "host": "runnervmadfh8",
+          "indexReady": true,
+          "protocolVersion": "2026-07-28",
+          "ready": true,
+          "state": "ready",
+          "version": "0.1.0"
+        },
+        "httpStatus": 200,
+        "url": "http://127.0.0.1:54240/health"
+      },
+      "group": "env",
+      "httpStatus": 200,
+      "id": "env.health_reachable",
+      "name": "product daemon /health answers (unauthenticated)",
+      "notes": "GET http://127.0.0.1:54240/health -> HTTP 200",
+      "ok": true,
+      "status": "PASS"
+    },
+    {
+      "error": "",
+      "evidence": {
+        "request": {
+          "method": "GET",
+          "url": "http://127.0.0.1:54240/health"
+        },
+        "response": {
+          "body": {
+            "host": "runnervmadfh8",
+            "indexReady": true,
+            "protocolVersion": "2026-07-28",
+            "ready": true,
+            "state": "ready",
+            "version": "0.1.0"
+          },
+          "headers": [
+            {
+              "name": "content-type",
+              "value": "application/json"
+            },
+            {
+              "name": "content-length",
+              "value": "120"
+            },
+            {
+              "name": "date",
+              "value": "Sun, 06 Dec 2026 06:51:28 GMT"
+            }
+          ],
+          "httpStatus": 200
+        }
+      },
+      "group": "product-http",
+      "httpStatus": 200,
+      "id": "product.health",
+      "name": "/health has the documented fields and no secrets",
+      "notes": "protocolVersion=2026-07-28; ready=true indexReady=true state=ready",
+      "ok": true,
+      "status": "PASS"
+    },
+    {
+      "error": "",
+      "evidence": {
+        "request": {
+          "body": {
+            "id": 1,
+            "jsonrpc": "2.0",
+            "method": "server/discover",
+            "params": {
+              "_meta": {
+                "io.modelcontextprotocol/clientCapabilities": {},
+                "io.modelcontextprotocol/clientInfo": {
+                  "name": "grain-mcp-e2e/product-mode",
+                  "version": "0.1.0"
+                },
+                "io.modelcontextprotocol/protocolVersion": "2026-07-28"
+              }
+            }
+          },
+          "headers": [
+            {
+              "name": "Authorization",
+              "value": "<redacted>"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "Accept",
+              "value": "application/json, text/event-stream"
+            },
+            {
+              "name": "MCP-Protocol-Version",
+              "value": "2026-07-28"
+            },
+            {
+              "name": "Mcp-Method",
+              "value": "server/discover"
+            }
+          ],
+          "method": "POST",
+          "url": "http://127.0.0.1:54240/mcp"
+        },
+        "response": {
+          "body": {
+            "id": 1,
+            "jsonrpc": "2.0",
+            "result": {
+              "_meta": {
+                "io.modelcontextprotocol/serverInfo": {
+                  "name": "grain",
+                  "version": "0.1.0"
+                }
+              },
+              "cacheScope": "private",
+              "capabilities": {
+                "tools": {}
+              },
+              "instructions": "Grain 本地优先知识库。P0 提供 8 个 kb_* 工具；调用 kb_man 获取完整使用手册。",
+              "resultType": "complete",
+              "supportedVersions": [
+                "2026-07-28"
+              ],
+              "ttlMs": 0
+            }
+          },
+          "headers": [
+            {
+              "name": "content-type",
+              "value": "application/json"
+            },
+            {
+              "name": "content-length",
+              "value": "356"
+            },
+            {
+              "name": "date",
+              "value": "Sun, 06 Dec 2026 06:51:28 GMT"
+            }
+          ],
+          "httpStatus": 200
+        }
+      },
+      "group": "product-http",
+      "httpStatus": 200,
+      "id": "product.discover",
+      "name": "server/discover advertises only 2026-07-28, tools capability and serverInfo=grain",
+      "notes": "supportedVersions=[String(\"2026-07-28\")] serverInfo.name=grain",
+      "ok": true,
+      "status": "PASS"
+    },
+    {
+      "error": "",
+      "evidence": {
+        "request": {
+          "body": {
+            "id": 2,
+            "jsonrpc": "2.0",
+            "method": "tools/list",
+            "params": {
+              "_meta": {
+                "io.modelcontextprotocol/clientCapabilities": {},
+                "io.modelcontextprotocol/clientInfo": {
+                  "name": "grain-mcp-e2e/product-mode",
+                  "version": "0.1.0"
+                },
+                "io.modelcontextprotocol/protocolVersion": "2026-07-28"
+              }
+            }
+          },
+          "headers": [
+            {
+              "name": "Authorization",
+              "value": "<redacted>"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "Accept",
+              "value": "application/json, text/event-stream"
+            },
+            {
+              "name": "MCP-Protocol-Version",
+              "value": "2026-07-28"
+            },
+            {
+              "name": "Mcp-Method",
+              "value": "tools/list"
+            }
+          ],
+          "method": "POST",
+          "url": "http://127.0.0.1:54240/mcp"
+        },
+        "response": {
+          "body": {
+            "id": 2,
+            "jsonrpc": "2.0",
+            "result": {
+              "cacheScope": "private",
+              "resultType": "complete",
+              "tools": [
+                {
+                  "annotations": {
+                    "destructiveHint": false,
+                    "idempotentHint": false,
+                    "readOnlyHint": true
+                  },
+                  "description": "检索本地知识库；零命中按 reason 契约返回错误而不是空成功",
+                  "inputSchema": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "limit": {
+                        "maximum": 100,
+                        "minimum": 1,
+                        "type": "integer"
+                      },
+                      "project": {
+                        "type": "string"
+                      },
+                      "query": {
+                        "type": "string"
+                      },
+                      "tags": {
+                        "items": {
+                          "type": "string"
+                        },
+                        "type": "array"
+                      }
+                    },
+                    "required": [
+                      "query"
+                    ],
+                    "type": "object"
+                  },
+                  "name": "kb_search"
+                },
+                {
+                  "annotations": {
+                    "destructiveHint": false,
+                    "idempotentHint": false,
+                    "readOnlyHint": true
+                  },
+                  "description": "按相对路径读取整篇 Markdown 笔记",
+                  "inputSchema": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "path": {
+                        "description": "数据目录相对路径，如 notes/grain/demo.md",
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "path"
+                    ],
+                    "type": "object"
+                  },
+                  "name": "kb_get"
+                },
+                {
+                  "annotations": {
+                    "destructiveHint": false,
+                    "idempotentHint": false,
+                    "readOnlyHint": true
+                  },
+                  "description": "分页列出笔记（按 path 升序）",
+                  "inputSchema": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "limit": {
+                        "maximum": 1000,
+                        "minimum": 1,
+                        "type": "integer"
+                      },
+                      "offset": {
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "project": {
+                        "type": "string"
+                      },
+                      "tags": {
+                        "items": {
+                          "type": "string"
+                        },
+                        "type": "array"
+                      }
+                    },
+                    "type": "object"
+                  },
+                  "name": "kb_list"
+                },
+                {
+                  "annotations": {
+                    "destructiveHint": false,
+                    "idempotentHint": false,
+                    "readOnlyHint": false
+                  },
+                  "description": "新建笔记（title/project/keywords 必填）",
+                  "inputSchema": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "body": {
+                        "type": "string"
+                      },
+                      "created": {
+                        "type": "string"
+                      },
+                      "keywords": {
+                        "items": {
+                          "type": "string"
+                        },
+                        "type": "array"
+                      },
+                      "project": {
+                        "type": "string"
+                      },
+                      "tags": {
+                        "items": {
+                          "type": "string"
+                        },
+                        "type": "array"
+                      },
+                      "title": {
+                        "type": "string"
+                      },
+                      "type": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "title",
+                      "project",
+                      "keywords"
+                    ],
+                    "type": "object"
+                  },
+                  "name": "kb_store"
+                },
+                {
+                  "annotations": {
+                    "destructiveHint": false,
+                    "idempotentHint": false,
+                    "readOnlyHint": false
+                  },
+                  "description": "更新笔记字段（path + 至少一个字段；路径不变）",
+                  "inputSchema": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "body": {
+                        "type": "string"
+                      },
+                      "keywords": {
+                        "items": {
+                          "type": "string"
+                        },
+                        "type": "array"
+                      },
+                      "path": {
+                        "type": "string"
+                      },
+                      "tags": {
+                        "items": {
+                          "type": "string"
+                        },
+                        "type": "array"
+                      },
+                      "title": {
+                        "type": "string"
+                      },
+                      "type": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "path"
+                    ],
+                    "type": "object"
+                  },
+                  "name": "kb_update"
+                },
+                {
+                  "annotations": {
+                    "destructiveHint": true,
+                    "idempotentHint": true,
+                    "readOnlyHint": false
+                  },
+                  "description": "删除笔记（移入回收站，可恢复）",
+                  "inputSchema": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "path": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "path"
+                    ],
+                    "type": "object"
+                  },
+                  "name": "kb_delete"
+                },
+                {
+                  "annotations": {
+                    "destructiveHint": false,
+                    "idempotentHint": false,
+                    "readOnlyHint": false
+                  },
+                  "description": "重命名笔记（同时改路径与 frontmatter；title/project 至少一项）",
+                  "inputSchema": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "path": {
+                        "type": "string"
+                      },
+                      "project": {
+                        "type": "string"
+                      },
+                      "title": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "path"
+                    ],
+                    "type": "object"
+                  },
+                  "name": "kb_rename"
+                },
+                {
+                  "annotations": {
+                    "destructiveHint": false,
+                    "idempotentHint": true,
+                    "readOnlyHint": true
+                  },
+                  "description": "输出 Grain 内置使用手册（与 grain skill 同源）",
+                  "inputSchema": {
+                    "additionalProperties": false,
+                    "properties": {},
+                    "type": "object"
+                  },
+                  "name": "kb_man"
+                }
+              ],
+              "ttlMs": 0
+            }
+          },
+          "headers": [
+            {
+              "name": "content-type",
+              "value": "application/json"
+            },
+            {
+              "name": "content-length",
+              "value": "3237"
+            },
+            {
+              "name": "date",
+              "value": "Sun, 06 Dec 2026 06:51:28 GMT"
+            }
+          ],
+          "httpStatus": 200
+        }
+      },
+      "group": "product-http",
+      "httpStatus": 200,
+      "id": "product.tools_list",
+      "name": "tools/list returns exactly the eight P0 kb_* tools with 2026-07-28 shape",
+      "notes": "tools=[\"kb_delete\", \"kb_get\", \"kb_list\", \"kb_man\", \"kb_rename\", \"kb_search\", \"kb_store\", \"kb_update\"]; no Mcp-Session-Id; ttlMs/cacheScope present",
+      "ok": true,
+      "status": "PASS"
+    },
+    {
+      "error": "",
+      "evidence": {
+        "request": {
+          "body": {
+            "id": 3,
+            "jsonrpc": "2.0",
+            "method": "tools/call",
+            "params": {
+              "_meta": {
+                "io.modelcontextprotocol/clientCapabilities": {},
+                "io.modelcontextprotocol/clientInfo": {
+                  "name": "grain-mcp-e2e/product-mode",
+                  "version": "0.1.0"
+                },
+                "io.modelcontextprotocol/protocolVersion": "2026-07-28"
+              },
+              "arguments": {
+                "body": "product-mode kb_store -> kb_get round trip marker mcp-e2e-product",
+                "keywords": [
+                  "mcp",
+                  "product"
+                ],
+                "project": "mcp-e2e",
+                "title": "mcp-e2e 产品探针 539888"
+              },
+              "name": "kb_store"
+            }
+          },
+          "headers": [
+            {
+              "name": "Authorization",
+              "value": "<redacted>"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "Accept",
+              "value": "application/json, text/event-stream"
+            },
+            {
+              "name": "MCP-Protocol-Version",
+              "value": "2026-07-28"
+            },
+            {
+              "name": "Mcp-Method",
+              "value": "tools/call"
+            },
+            {
+              "name": "Mcp-Name",
+              "value": "kb_store"
+            }
+          ],
+          "method": "POST",
+          "url": "http://127.0.0.1:54240/mcp"
+        },
+        "response": {
+          "body": {
+            "id": 3,
+            "jsonrpc": "2.0",
+            "result": {
+              "content": [
+                {
+                  "text": "created: notes/mcp-e2e/mcp-e2e 产品探针 539888.md",
+                  "type": "text"
+                }
+              ],
+              "isError": false,
+              "resultType": "complete",
+              "structuredContent": {
+                "action": "created",
+                "path": "notes/mcp-e2e/mcp-e2e 产品探针 539888.md"
+              }
+            }
+          },
+          "headers": [
+            {
+              "name": "content-type",
+              "value": "application/json"
+            },
+            {
+              "name": "content-length",
+              "value": "261"
+            },
+            {
+              "name": "date",
+              "value": "Sun, 06 Dec 2026 06:51:28 GMT"
+            }
+          ],
+          "httpStatus": 200
+        }
+      },
+      "group": "product-http",
+      "httpStatus": 200,
+      "id": "product.tools_call_kb_store",
+      "name": "tools/call kb_store really creates a note through the product daemon",
+      "notes": "created notes/mcp-e2e/mcp-e2e 产品探针 539888.md",
+      "ok": true,
+      "status": "PASS"
+    },
+    {
+      "error": "",
+      "evidence": {
+        "request": {
+          "body": {
+            "id": 4,
+            "jsonrpc": "2.0",
+            "method": "tools/call",
+            "params": {
+              "_meta": {
+                "io.modelcontextprotocol/clientCapabilities": {},
+                "io.modelcontextprotocol/clientInfo": {
+                  "name": "grain-mcp-e2e/product-mode",
+                  "version": "0.1.0"
+                },
+                "io.modelcontextprotocol/protocolVersion": "2026-07-28"
+              },
+              "arguments": {
+                "path": "notes/mcp-e2e/mcp-e2e 产品探针 539888.md"
+              },
+              "name": "kb_get"
+            }
+          },
+          "headers": [
+            {
+              "name": "Authorization",
+              "value": "<redacted>"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "Accept",
+              "value": "application/json, text/event-stream"
+            },
+            {
+              "name": "MCP-Protocol-Version",
+              "value": "2026-07-28"
+            },
+            {
+              "name": "Mcp-Method",
+              "value": "tools/call"
+            },
+            {
+              "name": "Mcp-Name",
+              "value": "kb_get"
+            }
+          ],
+          "method": "POST",
+          "url": "http://127.0.0.1:54240/mcp"
+        },
+        "response": {
+          "body": {
+            "id": 4,
+            "jsonrpc": "2.0",
+            "result": {
+              "content": [
+                {
+                  "text": "product-mode kb_store -> kb_get round trip marker mcp-e2e-product",
+                  "type": "text"
+                }
+              ],
+              "isError": false,
+              "resultType": "complete",
+              "structuredContent": {
+                "body": "product-mode kb_store -> kb_get round trip marker mcp-e2e-product",
+                "created": "2026-12-06",
+                "keywords": [
+                  "mcp",
+                  "product"
+                ],
+                "path": "notes/mcp-e2e/mcp-e2e 产品探针 539888.md",
+                "project": "mcp-e2e",
+                "tags": [],
+                "title": "mcp-e2e 产品探针 539888",
+                "updated": "2026-12-06"
+              }
+            }
+          },
+          "headers": [
+            {
+              "name": "content-type",
+              "value": "application/json"
+            },
+            {
+              "name": "content-length",
+              "value": "472"
+            },
+            {
+              "name": "date",
+              "value": "Sun, 06 Dec 2026 06:51:28 GMT"
+            }
+          ],
+          "httpStatus": 200
+        }
+      },
+      "group": "product-http",
+      "httpStatus": 200,
+      "id": "product.tools_call_kb_get",
+      "name": "tools/call kb_get reads back the stored note unchanged",
+      "notes": "body matches (65 chars); path=notes/mcp-e2e/mcp-e2e 产品探针 539888.md",
+      "ok": true,
+      "status": "PASS"
+    },
+    {
+      "error": "",
+      "evidence": {
+        "request": {
+          "body": {
+            "id": 5,
+            "jsonrpc": "2.0",
+            "method": "tools/call",
+            "params": {
+              "_meta": {
+                "io.modelcontextprotocol/clientCapabilities": {},
+                "io.modelcontextprotocol/clientInfo": {
+                  "name": "grain-mcp-e2e/product-mode",
+                  "version": "0.1.0"
+                },
+                "io.modelcontextprotocol/protocolVersion": "2026-07-28"
+              },
+              "arguments": {
+                "project": "mcp-e2e"
+              },
+              "name": "kb_list"
+            }
+          },
+          "headers": [
+            {
+              "name": "Authorization",
+              "value": "<redacted>"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "Accept",
+              "value": "application/json, text/event-stream"
+            },
+            {
+              "name": "MCP-Protocol-Version",
+              "value": "2026-07-28"
+            },
+            {
+              "name": "Mcp-Method",
+              "value": "tools/call"
+            },
+            {
+              "name": "Mcp-Name",
+              "value": "kb_list"
+            }
+          ],
+          "method": "POST",
+          "url": "http://127.0.0.1:54240/mcp"
+        },
+        "response": {
+          "body": {
+            "id": 5,
+            "jsonrpc": "2.0",
+            "result": {
+              "content": [
+                {
+                  "text": "共 1 篇笔记（本页 1 篇）：\nnotes/mcp-e2e/mcp-e2e 产品探针 539888.md  mcp-e2e 产品探针 539888\n",
+                  "type": "text"
+                }
+              ],
+              "isError": false,
+              "resultType": "complete",
+              "structuredContent": {
+                "indexStale": false,
+                "limit": 100,
+                "notes": [
+                  {
+                    "created": "2026-12-06",
+                    "keywords": [
+                      "mcp",
+                      "product"
+                    ],
+                    "path": "notes/mcp-e2e/mcp-e2e 产品探针 539888.md",
+                    "project": "mcp-e2e",
+                    "tags": [],
+                    "title": "mcp-e2e 产品探针 539888",
+                    "updated": "2026-12-06"
+                  }
+                ],
+                "offset": 0,
+                "total": 1
+              }
+            }
+          },
+          "headers": [
+            {
+              "name": "content-type",
+              "value": "application/json"
+            },
+            {
+              "name": "content-length",
+              "value": "509"
+            },
+            {
+              "name": "date",
+              "value": "Sun, 06 Dec 2026 06:51:28 GMT"
+            }
+          ],
+          "httpStatus": 200
+        }
+      },
+      "group": "product-http",
+      "httpStatus": 200,
+      "id": "product.tools_call_kb_list",
+      "name": "tools/call kb_list includes the newly stored note",
+      "notes": "project=mcp-e2e paths=[\"notes/mcp-e2e/mcp-e2e 产品探针 539888.md\"]",
+      "ok": true,
+      "status": "PASS"
+    },
+    {
+      "error": "",
+      "evidence": {
+        "expectedHttpStatus": 401,
+        "request": {
+          "body": {
+            "id": 6,
+            "jsonrpc": "2.0",
+            "method": "tools/list",
+            "params": {
+              "_meta": {
+                "io.modelcontextprotocol/clientCapabilities": {},
+                "io.modelcontextprotocol/clientInfo": {
+                  "name": "grain-mcp-e2e/product-mode",
+                  "version": "0.1.0"
+                },
+                "io.modelcontextprotocol/protocolVersion": "2026-07-28"
+              }
+            }
+          },
+          "headers": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "Accept",
+              "value": "application/json, text/event-stream"
+            },
+            {
+              "name": "MCP-Protocol-Version",
+              "value": "2026-07-28"
+            },
+            {
+              "name": "Mcp-Method",
+              "value": "tools/list"
+            }
+          ],
+          "method": "POST",
+          "url": "http://127.0.0.1:54240/mcp"
+        },
+        "response": {
+          "body": {
+            "code": "E_AUTH",
+            "message": "缺少或错误的 Bearer token；请重新读取 .grain/token 或运行 grain mcp rotate-token"
+          },
+          "headers": [
+            {
+              "name": "content-type",
+              "value": "application/json"
+            },
+            {
+              "name": "www-authenticate",
+              "value": "Bearer"
+            },
+            {
+              "name": "content-length",
+              "value": "125"
+            },
+            {
+              "name": "date",
+              "value": "Sun, 06 Dec 2026 06:51:28 GMT"
+            }
+          ],
+          "httpStatus": 401
+        }
+      },
+      "group": "product-http",
+      "httpStatus": 401,
+      "id": "product.auth_401_missing_bearer",
+      "name": "missing Bearer token is rejected with 401 and WWW-Authenticate",
+      "notes": "HTTP 401; WWW-Authenticate: Bearer",
+      "ok": true,
+      "status": "PASS"
+    },
+    {
+      "error": "",
+      "evidence": {
+        "expectedHttpStatus": 401,
+        "request": {
+          "body": {
+            "id": 6,
+            "jsonrpc": "2.0",
+            "method": "tools/list",
+            "params": {
+              "_meta": {
+                "io.modelcontextprotocol/clientCapabilities": {},
+                "io.modelcontextprotocol/clientInfo": {
+                  "name": "grain-mcp-e2e/product-mode",
+                  "version": "0.1.0"
+                },
+                "io.modelcontextprotocol/protocolVersion": "2026-07-28"
+              }
+            }
+          },
+          "headers": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "Accept",
+              "value": "application/json, text/event-stream"
+            },
+            {
+              "name": "MCP-Protocol-Version",
+              "value": "2026-07-28"
+            },
+            {
+              "name": "Mcp-Method",
+              "value": "tools/list"
+            },
+            {
+              "name": "Authorization",
+              "value": "<redacted>"
+            }
+          ],
+          "method": "POST",
+          "url": "http://127.0.0.1:54240/mcp"
+        },
+        "response": {
+          "body": {
+            "code": "E_AUTH",
+            "message": "缺少或错误的 Bearer token；请重新读取 .grain/token 或运行 grain mcp rotate-token"
+          },
+          "headers": [
+            {
+              "name": "content-type",
+              "value": "application/json"
+            },
+            {
+              "name": "www-authenticate",
+              "value": "Bearer"
+            },
+            {
+              "name": "content-length",
+              "value": "125"
+            },
+            {
+              "name": "date",
+              "value": "Sun, 06 Dec 2026 06:51:28 GMT"
+            }
+          ],
+          "httpStatus": 401
+        }
+      },
+      "group": "product-http",
+      "httpStatus": 401,
+      "id": "product.auth_401_wrong_bearer",
+      "name": "wrong Bearer token is rejected with 401",
+      "notes": "HTTP 401",
+      "ok": true,
+      "status": "PASS"
+    },
+    {
+      "error": "",
+      "evidence": {
+        "expectedHttpStatus": 400,
+        "request": {
+          "body": {
+            "id": 7,
+            "jsonrpc": "2.0",
+            "method": "tools/list",
+            "params": {
+              "_meta": {
+                "io.modelcontextprotocol/clientCapabilities": {},
+                "io.modelcontextprotocol/clientInfo": {
+                  "name": "grain-mcp-e2e/product-mode",
+                  "version": "0.1.0"
+                },
+                "io.modelcontextprotocol/protocolVersion": "2026-07-28"
+              }
+            }
+          },
+          "headers": [
+            {
+              "name": "Authorization",
+              "value": "<redacted>"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "Accept",
+              "value": "application/json, text/event-stream"
+            },
+            {
+              "name": "Mcp-Method",
+              "value": "tools/list"
+            }
+          ],
+          "method": "POST",
+          "url": "http://127.0.0.1:54240/mcp"
+        },
+        "response": {
+          "body": {
+            "error": {
+              "code": -32020,
+              "message": "Missing MCP-Protocol-Version header for request requiring per-request protocol metadata"
+            },
+            "id": 7,
+            "jsonrpc": "2.0"
+          },
+          "headers": [
+            {
+              "name": "content-type",
+              "value": "application/json"
+            },
+            {
+              "name": "content-length",
+              "value": "148"
+            },
+            {
+              "name": "date",
+              "value": "Sun, 06 Dec 2026 06:51:28 GMT"
+            }
+          ],
+          "httpStatus": 400
+        }
+      },
+      "group": "product-http",
+      "httpStatus": 400,
+      "id": "product.header_missing_protocol_version",
+      "name": "missing MCP-Protocol-Version is rejected with 400 (-32020)",
+      "notes": "HTTP 400 + JSON-RPC error code -32020",
+      "ok": true,
+      "status": "PASS"
+    },
+    {
+      "error": "",
+      "evidence": {
+        "expectedHttpStatus": 400,
+        "request": {
+          "body": {
+            "id": 7,
+            "jsonrpc": "2.0",
+            "method": "tools/list",
+            "params": {
+              "_meta": {
+                "io.modelcontextprotocol/clientCapabilities": {},
+                "io.modelcontextprotocol/clientInfo": {
+                  "name": "grain-mcp-e2e/product-mode",
+                  "version": "0.1.0"
+                },
+                "io.modelcontextprotocol/protocolVersion": "2026-07-28"
+              }
+            }
+          },
+          "headers": [
+            {
+              "name": "Authorization",
+              "value": "<redacted>"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "Accept",
+              "value": "application/json, text/event-stream"
+            },
+            {
+              "name": "MCP-Protocol-Version",
+              "value": "2026-07-28"
+            }
+          ],
+          "method": "POST",
+          "url": "http://127.0.0.1:54240/mcp"
+        },
+        "response": {
+          "body": {
+            "error": {
+              "code": -32020,
+              "message": "missing required Mcp-Method header"
+            },
+            "id": 7,
+            "jsonrpc": "2.0"
+          },
+          "headers": [
+            {
+              "name": "content-type",
+              "value": "application/json"
+            },
+            {
+              "name": "content-length",
+              "value": "95"
+            },
+            {
+              "name": "date",
+              "value": "Sun, 06 Dec 2026 06:51:28 GMT"
+            }
+          ],
+          "httpStatus": 400
+        }
+      },
+      "group": "product-http",
+      "httpStatus": 400,
+      "id": "product.header_missing_mcp_method",
+      "name": "missing Mcp-Method is rejected with 400 (-32020)",
+      "notes": "HTTP 400 + JSON-RPC error code -32020",
+      "ok": true,
+      "status": "PASS"
+    },
+    {
+      "error": "",
+      "evidence": {
+        "expectedHttpStatus": 400,
+        "request": {
+          "body": {
+            "id": 8,
+            "jsonrpc": "2.0",
+            "method": "tools/call",
+            "params": {
+              "_meta": {
+                "io.modelcontextprotocol/clientCapabilities": {},
+                "io.modelcontextprotocol/clientInfo": {
+                  "name": "grain-mcp-e2e/product-mode",
+                  "version": "0.1.0"
+                },
+                "io.modelcontextprotocol/protocolVersion": "2026-07-28"
+              },
+              "arguments": {},
+              "name": "kb_man"
+            }
+          },
+          "headers": [
+            {
+              "name": "Authorization",
+              "value": "<redacted>"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "Accept",
+              "value": "application/json, text/event-stream"
+            },
+            {
+              "name": "MCP-Protocol-Version",
+              "value": "2026-07-28"
+            },
+            {
+              "name": "Mcp-Method",
+              "value": "tools/call"
+            }
+          ],
+          "method": "POST",
+          "url": "http://127.0.0.1:54240/mcp"
+        },
+        "response": {
+          "body": {
+            "error": {
+              "code": -32020,
+              "message": "missing required Mcp-Name header for `tools/call`"
+            },
+            "id": 8,
+            "jsonrpc": "2.0"
+          },
+          "headers": [
+            {
+              "name": "content-type",
+              "value": "application/json"
+            },
+            {
+              "name": "content-length",
+              "value": "110"
+            },
+            {
+              "name": "date",
+              "value": "Sun, 06 Dec 2026 06:51:28 GMT"
+            }
+          ],
+          "httpStatus": 400
+        }
+      },
+      "group": "product-http",
+      "httpStatus": 400,
+      "id": "product.header_missing_mcp_name",
+      "name": "missing Mcp-Name on tools/call is rejected with 400 (-32020)",
+      "notes": "HTTP 400 + JSON-RPC error code -32020",
+      "ok": true,
+      "status": "PASS"
+    },
+    {
+      "error": "",
+      "evidence": {
+        "expectedHttpStatus": 400,
+        "request": {
+          "body": {
+            "id": 8,
+            "jsonrpc": "2.0",
+            "method": "tools/call",
+            "params": {
+              "_meta": {
+                "io.modelcontextprotocol/clientCapabilities": {},
+                "io.modelcontextprotocol/clientInfo": {
+                  "name": "grain-mcp-e2e/product-mode",
+                  "version": "0.1.0"
+                },
+                "io.modelcontextprotocol/protocolVersion": "2026-07-28"
+              },
+              "arguments": {},
+              "name": "kb_man"
+            }
+          },
+          "headers": [
+            {
+              "name": "Authorization",
+              "value": "<redacted>"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "Accept",
+              "value": "application/json, text/event-stream"
+            },
+            {
+              "name": "MCP-Protocol-Version",
+              "value": "2026-07-28"
+            },
+            {
+              "name": "Mcp-Method",
+              "value": "tools/call"
+            },
+            {
+              "name": "Mcp-Name",
+              "value": "kb_list"
+            }
+          ],
+          "method": "POST",
+          "url": "http://127.0.0.1:54240/mcp"
+        },
+        "response": {
+          "body": {
+            "error": {
+              "code": -32020,
+              "message": "Mcp-Name header `kb_list` does not match body value `kb_man`"
+            },
+            "id": 8,
+            "jsonrpc": "2.0"
+          },
+          "headers": [
+            {
+              "name": "content-type",
+              "value": "application/json"
+            },
+            {
+              "name": "content-length",
+              "value": "121"
+            },
+            {
+              "name": "date",
+              "value": "Sun, 06 Dec 2026 06:51:28 GMT"
+            }
+          ],
+          "httpStatus": 400
+        }
+      },
+      "group": "product-http",
+      "httpStatus": 400,
+      "id": "product.header_mismatched_mcp_name",
+      "name": "Mcp-Name that does not match the tools/call body is rejected with 400 (-32020)",
+      "notes": "HTTP 400 + JSON-RPC error code -32020",
+      "ok": true,
+      "status": "PASS"
+    },
+    {
+      "error": "",
+      "evidence": {
+        "expectedHttpStatus": 400,
+        "request": {
+          "body": {
+            "id": 9,
+            "jsonrpc": "2.0",
+            "method": "tools/list",
+            "params": {
+              "_meta": {
+                "io.modelcontextprotocol/clientCapabilities": {},
+                "io.modelcontextprotocol/clientInfo": {
+                  "name": "grain-mcp-e2e/product-mode",
+                  "version": "0.1.0"
+                },
+                "io.modelcontextprotocol/protocolVersion": "2026-07-28"
+              }
+            }
+          },
+          "headers": [
+            {
+              "name": "Authorization",
+              "value": "<redacted>"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "Accept",
+              "value": "application/json, text/event-stream"
+            },
+            {
+              "name": "Mcp-Method",
+              "value": "tools/list"
+            },
+            {
+              "name": "MCP-Protocol-Version",
+              "value": "2025-03-26"
+            }
+          ],
+          "method": "POST",
+          "url": "http://127.0.0.1:54240/mcp"
+        },
+        "response": {
+          "body": {
+            "error": {
+              "code": -32022,
+              "data": {
+                "code": "E_UNSUPPORTED",
+                "message": "不支持的 MCP 协议版本：2025-03-26；本服务仅支持 2026-07-28，请升级客户端"
+              },
+              "message": "错误 [E_UNSUPPORTED]: 不支持的 MCP 协议版本：2025-03-26；本服务仅支持 2026-07-28，请升级客户端"
+            },
+            "id": null,
+            "jsonrpc": "2.0"
+          },
+          "headers": [
+            {
+              "name": "content-type",
+              "value": "application/json"
+            },
+            {
+              "name": "content-length",
+              "value": "323"
+            },
+            {
+              "name": "date",
+              "value": "Sun, 06 Dec 2026 06:51:28 GMT"
+            }
+          ],
+          "httpStatus": 400
+        }
+      },
+      "group": "product-http",
+      "httpStatus": 400,
+      "id": "product.old_version_rejected",
+      "name": "pre-2026-07-28 MCP-Protocol-Version is rejected with 400 (-32022), never a legacy session",
+      "notes": "HTTP 400 + JSON-RPC error code -32022",
+      "ok": true,
+      "status": "PASS"
+    },
+    {
+      "error": "",
+      "evidence": {
+        "request": {
+          "body": {
+            "id": 10,
+            "jsonrpc": "2.0",
+            "method": "initialize",
+            "params": {
+              "capabilities": {},
+              "clientInfo": {
+                "name": "grain-mcp-e2e-old-client",
+                "version": "0.1.0"
+              },
+              "protocolVersion": "2026-07-28"
+            }
+          },
+          "headers": [
+            {
+              "name": "Authorization",
+              "value": "<redacted>"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "Accept",
+              "value": "application/json, text/event-stream"
+            },
+            {
+              "name": "MCP-Protocol-Version",
+              "value": "2026-07-28"
+            },
+            {
+              "name": "Mcp-Method",
+              "value": "initialize"
+            }
+          ],
+          "method": "POST",
+          "url": "http://127.0.0.1:54240/mcp"
+        },
+        "response": {
+          "body": {
+            "error": {
+              "code": -32022,
+              "data": {
+                "requested": "2026-07-28",
+                "supported": [
+                  "2026-07-28"
+                ]
+              },
+              "message": "Unsupported protocol version"
+            },
+            "id": 10,
+            "jsonrpc": "2.0"
+          },
+          "headers": [
+            {
+              "name": "content-type",
+              "value": "application/json"
+            },
+            {
+              "name": "content-length",
+              "value": "151"
+            },
+            {
+              "name": "date",
+              "value": "Sun, 06 Dec 2026 06:51:28 GMT"
+            }
+          ],
+          "httpStatus": 200
+        }
+      },
+      "group": "product-http",
+      "httpStatus": 200,
+      "id": "product.old_client_initialize_rejected",
+      "name": "old-client `initialize` lifecycle is rejected (no session is created)",
+      "notes": "JSON-RPC error code -32022; no Mcp-Session-Id",
+      "ok": true,
+      "status": "PASS"
+    },
+    {
+      "error": "",
+      "evidence": {
+        "request": {
+          "headers": [
+            {
+              "name": "Authorization",
+              "value": "<redacted>"
+            },
+            {
+              "name": "Accept",
+              "value": "text/event-stream"
+            },
+            {
+              "name": "MCP-Protocol-Version",
+              "value": "2026-07-28"
+            }
+          ],
+          "method": "GET",
+          "url": "http://127.0.0.1:54240/mcp"
+        },
+        "response": {
+          "body": {
+            "text": "Method Not Allowed"
+          },
+          "headers": [
+            {
+              "name": "allow",
+              "value": "POST"
+            },
+            {
+              "name": "content-length",
+              "value": "18"
+            },
+            {
+              "name": "date",
+              "value": "Sun, 06 Dec 2026 06:51:28 GMT"
+            }
+          ],
+          "httpStatus": 405
+        }
+      },
+      "group": "product-http",
+      "httpStatus": 405,
+      "id": "product.stateless_get_405",
+      "name": "stateless GET /mcp is rejected with 405 (not served)",
+      "notes": "HTTP 405; Allow: POST",
+      "ok": true,
+      "status": "PASS"
+    },
+    {
+      "error": "",
+      "evidence": {
+        "request": {
+          "headers": [
+            {
+              "name": "Authorization",
+              "value": "<redacted>"
+            },
+            {
+              "name": "Accept",
+              "value": "text/event-stream"
+            },
+            {
+              "name": "MCP-Protocol-Version",
+              "value": "2026-07-28"
+            }
+          ],
+          "method": "DELETE",
+          "url": "http://127.0.0.1:54240/mcp"
+        },
+        "response": {
+          "body": {
+            "text": "Method Not Allowed"
+          },
+          "headers": [
+            {
+              "name": "allow",
+              "value": "POST"
+            },
+            {
+              "name": "content-length",
+              "value": "18"
+            },
+            {
+              "name": "date",
+              "value": "Sun, 06 Dec 2026 06:51:28 GMT"
+            }
+          ],
+          "httpStatus": 405
+        }
+      },
+      "group": "product-http",
+      "httpStatus": 405,
+      "id": "product.stateless_delete_405",
+      "name": "stateless DELETE /mcp is rejected with 405 (no session to terminate)",
+      "notes": "HTTP 405; Allow: POST",
+      "ok": true,
+      "status": "PASS"
+    }
+  ],
+  "generatedAtUnix": 1796539888,
+  "generatedAtUtc": "2026-12-06T06:51:28Z",
+  "host": {
+    "arch": "x86_64",
+    "cargo": "cargo 1.100.1 (3acc79c0c 2026-11-05)",
+    "cwd": "D:\\a\\grain\\grain",
+    "kernel": "Microsoft Windows [Version 10.0.26100.33828]",
+    "os": "windows",
+    "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)"
+  },
+  "mode": "product-daemon-http",
+  "notes": [
+    "The Bearer token value is never written to this report; only the token file path and shape are recorded.",
+    "The probe suite (`--run-e2e`, no --target-url) is unchanged and still targets the in-crate probe server; this file covers only the product-daemon target.",
+    "The stdio transport of the product proxy is covered by the product e2e case `stdio_proxy_mirrors_http_and_exits_zero` in crates/grain/tests/e2e_acceptance.rs (HTTP assertions here do not spawn the stdio proxy)."
+  ],
+  "protocolVersion": "2026-07-28",
+  "schema": "grain/preflight-mcp-product/1",
+  "status": "pass",
+  "summary": {
+    "exitCode": 0,
+    "failed": 0,
+    "pass": true,
+    "passed": 18,
+    "skipped": 0,
+    "total": 18
+  },
+  "target": {
+    "healthUrl": "http://127.0.0.1:54240/health",
+    "input": "http://127.0.0.1:54240/mcp",
+    "mcpUrl": "http://127.0.0.1:54240/mcp"
+  },
+  "task": "p0-closeout task 4.7 - run the 2026-07-28 stateless HTTP assertions against a real Grain product daemon /mcp",
+  "tokenFile": {
+    "is64hex": true,
+    "length": 64,
+    "path": "D:\\a\\grain\\grain\\.buildtmp\\mcp-product-e2e-cd109086\\.grain\\token"
+  },
+  "uncovered": [
+    "server-side concurrency/load behavior",
+    "SSE mode, event replay and `Mcp-Session-Id` lifecycle (stateless by contract; only the absence of sessions is asserted)",
+    "TLS / non-loopback deployment",
+    "the product stdio proxy transport (`grain mcp stdio`); covered by the product e2e test `stdio_proxy_mirrors_http_and_exits_zero`",
+    "request body cap / 413 path (covered by unit/e2e tests in crates/grain-server)",
+    "the daemon's `503 E_BUSY` shutdown gate (requires stopping the daemon mid-request)"
+  ]
+}

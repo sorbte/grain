@@ -1,0 +1,86 @@
+[17:00:05] binary: E:\M\Rust\grain\.buildtmp\target-closeout3\release\grain.exe (17640448 bytes, 2026-12-05T16:24:07.2500857+08:00, sha256=a679ea2429a54efb...)
+[17:01:34] binary: E:\M\Rust\grain\.buildtmp\target-closeout3\release\grain.exe (17640448 bytes, 2026-12-05T16:24:07.2500857+08:00, sha256=a679ea2429a54efb...)
+[17:01:36] round 1/3: preparing foreground daemon
+[17:01:46] round 1: /health.ready in 7030.92 ms (indexReady in 7030.92 ms), daemon pid=79088
+[17:01:46] round 1: index ready rows=50000 segments=1 unindexed=0 state=ok
+[17:01:50] round 1: steady RSS workingSetMedian=39.5 MB privateMedian=34.6 MB
+[17:01:51] round 1: CLI hot median=39.98 ms p95=48.11 ms (min=36.59 max=60.74, allExitZero=True)
+[17:01:51] round 1: commit-p95 proxy median=0.35 ms p95=1.32 ms storeOk=0/20 readYourWrites=False (hits=0)
+[17:01:55] round 1: RSS after CLI+writes workingSetMedian=48.35 MB (auxiliary, not the §9.1 idle budget)
+[17:02:02] round 1: daemon stopped (exit=0 forced=False)
+[17:02:02] round 2/3: preparing foreground daemon
+[17:02:05] round 2: /health.ready in 701.63 ms (indexReady in 701.63 ms), daemon pid=26692
+[17:02:09] round 2: steady RSS workingSetMedian=39.02 MB privateMedian=34.04 MB
+[17:02:10] round 2: CLI hot median=37.51 ms p95=43.83 ms (min=34.58 max=61.3, allExitZero=True)
+[17:02:10] round 2: commit-p95 proxy median=0.4 ms p95=0.67 ms storeOk=0/20 readYourWrites=False (hits=0)
+[17:02:14] round 2: RSS after CLI+writes workingSetMedian=47.46 MB (auxiliary, not the §9.1 idle budget)
+[17:02:21] round 2: daemon stopped (exit=0 forced=False)
+[17:02:21] round 3/3: preparing foreground daemon
+[17:02:24] round 3: /health.ready in 1106.33 ms (indexReady in 1106.33 ms), daemon pid=82368
+[17:02:29] round 3: steady RSS workingSetMedian=39.12 MB privateMedian=33.39 MB
+[17:02:29] round 3: CLI hot median=43.12 ms p95=49.69 ms (min=40.44 max=50.02, allExitZero=True)
+[17:02:30] round 3: commit-p95 proxy median=0.37 ms p95=0.66 ms storeOk=0/20 readYourWrites=False (hits=0)
+[17:02:34] round 3: RSS after CLI+writes workingSetMedian=47.99 MB (auxiliary, not the §9.1 idle budget)
+[17:02:41] round 3: daemon stopped (exit=0 forced=False)
+[17:02:43] wrote E:\M\Rust\grain\preflight\results\p0-closeout\rss\windows-daemon.json
+[17:04:16] binary: E:\M\Rust\grain\.buildtmp\target-closeout3\release\grain.exe (17640448 bytes, 2026-12-05T16:24:07.2500857+08:00, sha256=a679ea2429a54efb...)
+[17:04:17] round 1/3: preparing foreground daemon
+[17:04:23] round 1: /health.ready in 663.46 ms (indexReady in 663.46 ms), daemon pid=81524
+[17:04:23] round 1: index ready rows=50000 segments=1 unindexed=0 state=ok
+[17:04:27] round 1: steady RSS workingSetMedian=39.57 MB privateMedian=34.38 MB
+[17:04:28] round 1: CLI hot median=38.74 ms p95=46.6 ms (min=34.37 max=55.61, allExitZero=True)
+[17:04:29] round 1: write-ready after 1295 ms / 6 attempt(s) (startup maintenance gate released)
+[17:04:34] round 1: commit-p95 proxy median=239.56 ms p95=268.9 ms storeOk=20/20 readYourWrites=True (hits=20)
+[17:04:38] round 1: RSS after CLI+writes workingSetMedian=46.88 MB (auxiliary, not the §9.1 idle budget)
+[17:04:45] round 1: daemon stopped (exit=0 forced=False)
+[17:04:45] round 2/3: preparing foreground daemon
+[17:04:49] round 2: /health.ready in 1687.1 ms (indexReady in 1687.1 ms), daemon pid=10552
+[17:04:53] round 2: steady RSS workingSetMedian=39.3 MB privateMedian=33.78 MB
+[17:04:54] round 2: CLI hot median=43.02 ms p95=55.82 ms (min=37.2 max=59.64, allExitZero=True)
+[17:04:57] round 2: write-ready after 2912 ms / 12 attempt(s) (startup maintenance gate released)
+[17:05:01] round 2: commit-p95 proxy median=170.85 ms p95=355.61 ms storeOk=20/20 readYourWrites=True (hits=20)
+[17:05:05] round 2: RSS after CLI+writes workingSetMedian=47.43 MB (auxiliary, not the §9.1 idle budget)
+[17:05:10] round 2: daemon stopped (exit=0 forced=False)
+[17:05:10] round 3/3: preparing foreground daemon
+[17:05:13] round 3: /health.ready in 598.32 ms (indexReady in 598.32 ms), daemon pid=81232
+[17:05:17] round 3: steady RSS workingSetMedian=39.36 MB privateMedian=34.41 MB
+[17:05:18] round 3: CLI hot median=45.2 ms p95=51.73 ms (min=40.65 max=68.52, allExitZero=True)
+[17:05:20] round 3: write-ready after 1683 ms / 8 attempt(s) (startup maintenance gate released)
+[17:05:24] round 3: commit-p95 proxy median=185.22 ms p95=362.13 ms storeOk=20/20 readYourWrites=True (hits=20)
+[17:05:28] round 3: RSS after CLI+writes workingSetMedian=27.95 MB (auxiliary, not the §9.1 idle budget)
+[17:05:33] round 3: daemon stopped (exit=0 forced=False)
+[17:05:35] wrote E:\M\Rust\grain\preflight\results\p0-closeout\rss\windows-daemon.json
+[18:44:38] Fresh: removing measurement data dir E:\M\Rust\grain\.buildtmp\rss-closeout-windows
+[18:47:57] binary: E:\M\Rust\grain\target\release\grain.exe (17641472 bytes, 2026-12-05T18:44:29.8150955+08:00, sha256=51e57f7097107b93...)
+[18:47:57] prepare: ensuring deterministic 50000-note synthetic corpus in E:\M\Rust\grain\.buildtmp\rss-closeout-windows
+[18:47:57] prepare: notes on disk=0, generating 50000 with gen-50k.ps1
+[18:48:31] prepare: corpus notes=50000 bytes=30610257
+[18:48:31] prepare: starting daemon (background CLI) on port 53827 for adoption/reconcile
+[18:48:37] prepare: index not ready (rows=0 indexReady=True unindexed=50000); running index rebuild --accept-external
+[18:57:37] prepare: rebuild converged in 540270 ms
+[18:57:42] round 1/3: preparing foreground daemon
+[18:57:45] round 1: /health.ready in 605.57 ms (indexReady in 605.57 ms), daemon pid=66400
+[18:57:45] round 1: index ready rows=50000 segments=1 unindexed=0 state=ok
+[18:57:49] round 1: steady RSS workingSetMedian=39.63 MB privateMedian=34.84 MB
+[18:57:50] round 1: CLI hot median=34.1 ms p95=39.18 ms (min=30.83 max=59.15, allExitZero=True)
+[18:57:50] round 1: write-ready after 647 ms / 3 attempt(s) (startup maintenance gate released)
+[18:57:55] round 1: commit-p95 proxy median=237.31 ms p95=261.64 ms storeOk=20/20 readYourWrites=True (hits=20)
+[18:57:59] round 1: RSS after CLI+writes workingSetMedian=48.73 MB (auxiliary, not the §9.1 idle budget)
+[18:58:06] round 1: daemon stopped (exit=0 forced=False)
+[18:58:06] round 2/3: preparing foreground daemon
+[18:58:10] round 2: /health.ready in 1528.6 ms (indexReady in 1528.6 ms), daemon pid=66276
+[18:58:14] round 2: steady RSS workingSetMedian=39.31 MB privateMedian=34.33 MB
+[18:58:15] round 2: CLI hot median=32.89 ms p95=37.99 ms (min=31.37 max=39.85, allExitZero=True)
+[18:58:15] round 2: write-ready after 556 ms / 3 attempt(s) (startup maintenance gate released)
+[18:58:18] round 2: commit-p95 proxy median=136.67 ms p95=166.09 ms storeOk=20/20 readYourWrites=True (hits=20)
+[18:58:22] round 2: RSS after CLI+writes workingSetMedian=27.96 MB (auxiliary, not the §9.1 idle budget)
+[18:58:27] round 2: daemon stopped (exit=0 forced=False)
+[18:58:27] round 3/3: preparing foreground daemon
+[18:58:31] round 3: /health.ready in 1591.72 ms (indexReady in 1591.72 ms), daemon pid=17568
+[18:58:35] round 3: steady RSS workingSetMedian=39.22 MB privateMedian=33.43 MB
+[18:58:35] round 3: CLI hot median=33.11 ms p95=43.07 ms (min=31.68 max=49.28, allExitZero=True)
+[18:58:37] round 3: write-ready after 1142 ms / 2 attempt(s) (startup maintenance gate released)
+[18:58:41] round 3: commit-p95 proxy median=212.41 ms p95=217.22 ms storeOk=20/20 readYourWrites=True (hits=20)
+[18:58:45] round 3: RSS after CLI+writes workingSetMedian=27.84 MB (auxiliary, not the §9.1 idle budget)
+[18:58:50] round 3: daemon stopped (exit=0 forced=False)
+[18:58:52] wrote E:\M\Rust\grain\preflight\results\p0-closeout\rss\windows-daemon.json
