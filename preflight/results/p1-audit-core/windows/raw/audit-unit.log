@@ -1,0 +1,59 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.33s
+     Running unittests src\lib.rs (target\debug\build\grain-core/e30d502717026771\out\grain_core-e30d502717026771.exe)
+
+running 52 tests
+test audit::format::tests::channel_agent_label_is_a_slug ... ok
+test audit::format::tests::missing_fields_are_unparseable ... ok
+test audit::format::tests::entry_validation_rejects_unsafe_paths ... ok
+test audit::format::tests::unknown_version_is_a_parse_problem ... ok
+test audit::format::tests::unsupported_event_version_is_rejected ... ok
+test audit::rotator::tests::contiguous_sets_are_normal ... ok
+test audit::rotator::tests::stale_ordinals_beyond_retention_do_not_hide_normal_rotation ... ok
+test audit::rotator::tests::multiple_holes_are_anomalies ... ok
+test audit::format::tests::stable_format_vector ... ok
+test audit::format::tests::parse_round_trips_wire_line ... ok
+test audit::rotator::tests::single_hole_with_suffix_resumes ... ok
+test audit::format::tests::wire_line_has_exactly_the_documented_fields ... ok
+test audit::tests::empty_log_tail_and_summary ... ok
+test audit::tests::invalid_entries_are_rejected_before_any_write ... ok
+test audit::tests::file_without_any_newline_is_truncated_to_zero ... ok
+test audit::tests::numbering_hole_alone_is_not_corruption ... ok
+test audit::tests::open_and_append_create_only_runtime_files ... ok
+test audit::tests::audit_file_is_private_on_both_platforms ... ok
+test audit::tests::disk_full_write_failure_maps_to_disk_full_reason ... ok
+test audit::tests::old_damage_outside_the_tail_window_does_not_break_tail ... ok
+test audit::tests::complete_record_without_newline_is_preserved ... ok
+test audit::tests::append_writes_newline_terminated_chained_records ... ok
+test audit::tests::deleted_line_is_reported_as_a_chain_gap ... ok
+test audit::tests::mid_file_damage_is_not_truncated_and_fails_closed ... ok
+test audit::tests::rename_no_overwrite_refuses_an_existing_destination ... ok
+test audit::tests::injected_write_failure_reports_io_without_partial_line ... ok
+test audit::tests::injected_file_sync_failure_rolls_back_to_last_complete_line ... ok
+test audit::tests::partial_tail_is_truncated_and_reported ... ok
+test audit::tests::ambiguous_rotation_state_preserves_files_and_reports_anomaly ... ok
+test audit::tests::repair_sync_failure_keeps_audit_fail_closed ... ok
+test audit::tests::repair_is_idempotent ... ok
+test audit::tests::rollback_failure_sets_fail_closed_until_restart_repairs ... ok
+test audit::tests::missing_current_is_recreated_from_the_last_segment_hash ... ok
+test audit::tests::rotation_exactly_at_the_threshold_does_not_rotate ... ok
+test audit::tests::unsupported_format_version_is_rejected_without_writing ... ok
+test audit::tests::summary_since_filters_and_rejects_invalid_timestamps ... ok
+test audit::tests::summary_aggregates_by_channel_and_op ... ok
+test audit::tests::concurrent_appends_form_a_single_chain ... ok
+test audit::tests::tampered_record_is_detected_and_later_records_stay_readable ... ok
+test audit::tests::unknown_version_line_is_damage_and_not_counted ... ok
+test audit::tests::tail_returns_the_most_recent_records_in_order ... ok
+test audit::tests::rotation_moves_current_to_one_and_keeps_the_chain ... ok
+test audit::tests::plaintext_is_not_returned_when_append_fails ... ok
+test audit::tests::rotation_keep_one_evicts_the_previous_segment ... ok
+test engine::audit::tests::audit_queries_are_read_only_and_shaped_for_ipc ... ok
+test audit::tests::read_only_queries_do_not_mutate_audit_files ... ok
+test engine::audit::tests::engine_opens_with_settings_and_exposes_limits ... ok
+test audit::tests::retention_evicts_oldest_first_and_never_overwrites ... ok
+test audit::tests::interrupted_rotation_resumes_without_losing_fsynced_rows ... ok
+test audit::tests::tail_spans_segments_in_chronological_order ... ok
+test engine::audit::tests::plaintext_probe_follows_append_fail_closed ... ok
+test engine::audit::tests::startup_repair_is_announced_once_to_daemon_log ... ok
+
+test result: ok. 52 passed; 0 failed; 0 ignored; 0 measured; 449 filtered out; finished in 0.95s
+

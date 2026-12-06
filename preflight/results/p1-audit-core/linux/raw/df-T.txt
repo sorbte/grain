@@ -1,0 +1,2 @@
+filesystem     type  1k-blocks     used available use% mounted on
+/dev/sdc       ext4 1055762868 49219080 952840316   5% /

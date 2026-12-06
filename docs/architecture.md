@@ -227,7 +227,7 @@ grain/
 5. 建立单 writer 任务、写锁、维护门；监听尚未启动，维护门的"暂停监听"为 no-op。
 6. 定位/打开索引代际（`index/current` 不存在或缺目标目录时标记"需构建"）；比较 `search.nfkc`/`search.asciiIdentifierSplit` 与索引 `builtWith`，不一致时置 `pending`、`suggestedAction=index_rebuild`。
 7. 执行 `recovery.run`：意图前滚/回滚 → 同步窗口 → 备份现场 → 分享出站现场 → 合并现场报告 → 索引 pending/需构建的一次性修复（§6.13）。
-8. 打开 vault 元数据与审计：**不做交互式解锁**；若钥匙串存在未过期缓存且 `vault-state.json.lockPending=false`，只在首次 secrets 访问时惰性恢复（§6.6）。
+8. 打开 vault 元数据与审计：审计随 `Engine` 初始化打开并完成启动修复（末行半行截断/补换行；结构化 `audit.repair` 事件在 daemon 日志 sink 安装后、发布 `ready` 前写入 `daemon.log`，仍保证在 `ready` 前；顺序变化无数据依赖，只让 fail-closed 更早生效）。审计打开/修复失败**不阻塞** `ready` 或 notes/search 读取，只使审计 fail-closed（§10.3）。vault **不做交互式解锁**；若钥匙串存在未过期缓存且 `vault-state.json.lockPending=false`，只在首次 secrets 访问时惰性恢复（§6.6）。
 9. 绑定本机 IPC 与 HTTP 监听；原子写 `daemon.json`（含 `protocolVersion`）。
 10. `/health` 的 `ready` 从此刻起为 true（监听已可用）。
 11. 启动对账（recovery 之后的 notify 快扫/二轮对账与索引修复）必须在 `daemon.startTimeoutSeconds` 内完成：完成时 `indexReady=true`；若超时仍未完成，daemon MUST 转入 `degraded`、`ready=false`、`indexReady=false`，业务写返回 `E_BUSY`，读继续用已打开的旧代际，health/status/doctor 给出修复动作（`grain daemon restart` / `grain index rebuild`），不得长期以 ready 谎报成功。预算内完成则行为不变。
@@ -503,19 +503,21 @@ CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT NOT NULL);
 
 - 文件 `.grain/audit.jsonl`（轮转 `.1..N`）。
 - 每行一个 JSON 对象：`{v:1,ts,channel,entry,op,result,prev_hash,hash}`。
+  - `v`：只写 1；写入端拒绝其他版本（`E_UNSUPPORTED` 且不写行），读取端把 `v!=1` 的行按 damage 处理、不计数。
   - `ts`：RFC3339 UTC（毫秒）。
   - `channel`：`cli` | `mcp` | `mcp-agent-<label>` | `share`。
-  - `entry`：条目或暂存内的相对路径（不含明文）。
+  - `entry`：条目或暂存内的相对路径（`notes/...`/`secrets/...`/`shares/...`；不含 title/字段/正文/明文）。
   - `op`：`read`（读取单项）| `resolve`（批量解析）| `merge_read`（合并时读取暂存 secrets）| `snapshot_read`（构建/比较快照时读取）。
   - `result`：`ok` | `denied` | `error`。
   - `prev_hash`：上一条的 `hash`；首条为 64 个 `0`；轮转后新文件首行承接上一文件最后一条的 `hash`。
   - `hash = sha256(prev_hash + "\n" + 紧凑 JSON(除 hash 外的字段，键按字母序))`。
 - 明文可见范围：条目 frontmatter 的 `title`/`created`/`updated` 与文件路径为明文（列表无需解锁）；敏感标题不得用作 title。
-- 写入时机：返回明文前 MUST 先成功追加（fail-closed）；追加失败 → `E_IO` 且不返回明文。
+- 写入时机：返回明文前 MUST 先成功追加（fail-closed）；追加失败 → `E_IO` 且不返回明文。成功后 = 完整行已写且文件已同步（Linux 新建/轮转后还要父目录 fsync；Windows 为 `FlushFileBuffers`，目录持久化只有 best effort，见 §5.11 掉电窗口）。
 - 轮转：`audit.maxBytes` / `audit.keepFiles`；达到阈值时按**最旧先改**顺序执行（`.N-1 → .N`、…、`.1 → .2`，目标已存在时先清理更旧编号），最后 `current → .1`，再新建空文件；新文件首行 `prev_hash` 承接上一文件最后一条的 `hash`。rename 不得覆盖已有文件，Linux 写完目录 fsync；启动/读取时按编号顺序容忍编号空洞并校验链。若 `current` 缺失（轮转中途崩溃），下一次 append 创建新文件并承接最后一段的哈希，不丢已 fsync 的行。
-- 只读命令：`grain audit tail`、`grain audit summary`。
-- 损坏：无法解析的行由 `doctor` 报告；损坏段之后的行仍可读。**末行半行恢复**：启动时若当前审计文件以未闭合 JSON 结尾（崩溃/掉电），截断到最后一个换行并 fsync，写 `audit.repair` 事件（不吞掉完整行）；无法安全截断（中间行损坏）时保持 fail-closed 并提示人工归档。
-- 明确声明：审计不是防篡改日志，同用户进程可改写；哈希链只能发现截断/删除。
+- 启动修复（末行半行）：启动时若 current 以未闭合 JSON 结尾，截断到最后一个换行并 fsync（整文件无换行则截到 0），不吞完整行；完整 JSON 只缺换行时补换行保留（不算修复、不产生事件）；修复幂等。`audit.repair` 不写入 `audit.jsonl`（v1 行没有事件类型字段），而是写 `daemon.log` 结构化事件 `{"v":1,"ts":...,"event":"audit.repair","segment":"audit.jsonl","truncatedBytes":N,"reason":"partial_tail"}`；修复失败/无法安全截断（中间行损坏）时保持 fail-closed、不修改数据并提示人工归档。
+- 只读查询：`grain audit tail [--limit <n>] [--json]` 返回最近 N 条（默认 100、上限 1000，按时间/链序升序）；`grain audit summary [--json]` 返回 `{total,byChannel,byOp,lastAt}`（空日志 `lastAt=null`；CLI 不暴露 `--since`，IPC 保留可选 `since?`，非法格式 `E_INVALID`）。两者不追加/轮转/修复数据、不创建用户骨架；扫描范围含损坏时返回 `E_IO`（不把损坏日志当完整结果），编号空洞不算损坏。
+- 损坏与链校验：不可解析行、`v!=1`、`prev_hash`/行哈希不匹配由 `doctor`（普通检查报缓存 fail-closed 状态，`--deep` 全量校验报 `audit.corrupt_line`/`audit.chain_gap`/`audit.rotation_anomaly`，均不自动修复）报告；损坏段之后的行仍可读；不截断/删除已 fsync 行。编号空洞与正常轮转的 `chain_start_unverified` 只是信息、不产生 finding。损坏期间 append 返回 `E_IO`（明文读取 fail-closed）；恢复路径：fail-closed → 人工归档损坏段 → 重启后从存活尾部续链，链起始空洞只报告不阻断。
+- 明确声明：审计不是防篡改日志，同用户进程可改写；哈希链只能发现截断/删除。JSON 契约不新增"篡改证明/完整性"字段。
 
 ### 5.8 回收站
 
@@ -1104,7 +1106,8 @@ CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT NOT NULL);
 | | `purge [--older-than <d>]` | — | 清理留证 |
 | trash | `list` / `restore <id>` / `purge [--older-than <d>]` | `--limit <n>` `--offset <n>` `--json`（list） | 回收站；list 默认 limit 100、上限 1000 |
 | disk | `usage` | `--json` | 各类数据占用与配额 |
-| audit | `tail` / `summary` | `--limit` `--json` | 只读 |
+| audit | `tail` | `--limit <n>` `--json` | 只读；最近 N 条按时间升序，默认 limit 100、上限 1000 |
+| | `summary` | `--json` | 只读；`{total,byChannel,byOp,lastAt}`，空日志 `lastAt=null`；不暴露 `--since`；人类输出固定声明审计不是防篡改日志 |
 | 顶层 | `skill` | — | 输出内置使用手册（与 MCP `kb_man` 同源） |
 | 顶层 | `bench` | `--docs <n>` `--corpus <dir>` `--corpus-source-kind <s>` `--corpus-source-label <s>` `--corpus-license-note <s>` `--out <file>` `--baseline <file>` `--tolerance <x>` `--json` | 生成确定性语料（或只读非合成语料：operator 语料 / AI 收集的公开文章文档）并测量重建/查询/体积比；写文件并输出 JSON |
 
@@ -1222,8 +1225,8 @@ CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT NOT NULL);
 | `trash.restore` | `{id}` | `{ok:true}` |
 | `trash.purge` | `{olderThanDays?}` | `{removed}` |
 | `disk.usage` | — | `{dataDir,notes,secrets,authority,objects,index,audit,drift,trash,shares,backup,freeBytes}` |
-| `audit.tail` | `{limit?}` | `{lines:[{ts,channel,entry,op,result}]}` |
-| `audit.summary` | `{since?}` | `{total,byChannel,byOp,lastAt}` |
+| `audit.tail` | `{limit?}` | `{lines:[{ts,channel,entry,op,result}]}`（默认 100、上限 1000，时间升序；只读） |
+| `audit.summary` | `{since?}` | `{total,byChannel,byOp,lastAt}`（空日志 `lastAt=null`；`since` 非法 `E_INVALID`；CLI 不暴露 `--since`；只读） |
 
 - 未注册方法 → `E_UNSUPPORTED`。
 - 长任务（重建、备份、分享、合并）不设全局请求超时；客户端按需设置。
@@ -1296,9 +1299,11 @@ CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT NOT NULL);
 | `drift show` | `{ts,items:[{path,bytes}]}` |
 | `trash list` | `{items:[{id,path,domain,size,deletedAt,reason}],total,limit,offset}` |
 | `disk usage` | `{dataDir,notes,secrets,authority,objects,index,audit,drift,trash,shares,backup,freeBytes}` |
-| `audit tail` | `{lines:[{ts,channel,entry,op,result}]}` |
-| `audit summary` | `{total,byChannel,byOp,lastAt}` |
+| `audit tail` | `{lines:[{ts,channel,entry,op,result}]}`（时间升序；不返回 hash/prev_hash） |
+| `audit summary` | `{total,byChannel,byOp,lastAt}`（空日志 `lastAt:null`） |
 | `bench` | 见 §9.3 的基准 JSON schema v1 |
+
+- `audit tail`/`audit summary` 是只读命令：JSON 形状固定为上表字段，不新增"篡改证明/完整性"字段（§5.7）；扫描范围含损坏 → `E_IO`（退出码 3），非法 `limit` → `E_INVALID`（退出码 2）；`audit summary` 人类输出固定声明「审计不是防篡改日志：同用户进程可改写；哈希链只能发现截断/删除。」。
 
 ---
 
@@ -1499,7 +1504,7 @@ wrap = AES-256-GCM(KEK, 12 B nonce, DEK) + KDF 参数 + salt → secrets/.vault/
 | `sync pull` 中途 | 按 `syncWindow.preHead` 判定：未生效则清窗口；已生效则按工作区重算权威，不还原 |
 | 回收站恢复中途 | intent(restore) 幂等补完 |
 | 漂移还原中途 | intent(accept-external, `file_written`) 幂等补完；目标被占用时有界重试（§6.3） |
-| 审计轮转中途 | 最旧先改名、目标不覆盖；`current` 缺失时下一次 append 新建并承接最后一段哈希；编号空洞容忍，不丢已 fsync 行 |
+| 审计轮转中途 | 最旧先改名、目标不覆盖；`current` 缺失时下一次 append 新建并承接最后一段哈希；编号空洞容忍，不丢已 fsync 行。实现口径：启动/下一次 append 按编号分类——单个空洞且 `.m+1..` 已移位 → 从断点续做（不重放已移位后缀）；多个空洞/来源与目标同时存在且不构成已移位后缀 → 无法安全分类时**保留全部文件**并报 `audit.rotation_anomaly`，本次及后续 append 暂时按软阈值写 current，运维归档后重启恢复常规轮转 |
 | vault 初始化/改密中途 | `meta.json` 最后写（缺失视为未创建）；同类型多份 wrap 逐个尝试；新 password wrap 成功后才删旧 wrap |
 | token/控制文件写中途 | 原子写：旧值或新值之一有效；残留 `*.tmp` 由启动清理；token 轮换后客户端 401 重读 |
 | authority 掉电丢最后事务 | `synchronous=NORMAL` 可能丢最近提交；不静默修复，按 §10.3 从 `notes/`+`secrets/` 重建（`written_by=accept-external`） |
@@ -1510,7 +1515,7 @@ wrap = AES-256-GCM(KEK, 12 B nonce, DEK) + KDF 参数 + salt → secrets/.vault/
 - 所有写入前检查剩余空间（`storage.minFreeBytes`，默认 256 MiB）；低于阈值给可操作错误 `E_IO`（`context.reason: disk_full`）。
 - 备份导出/分包与 share export 前按预估总字节检查剩余空间（不满足 `E_IO disk_full`，零写入）；流式写途中不足时删除半成品并报错。
 - 原子写失败不产生半写文件；索引失败不回滚已落盘文件。
-- 磁盘满时审计不可写 → 密码读取 fail-closed（明确报错），`/health.state=degraded`。
+- 磁盘满时审计不可写 → 审计追加返回 `E_IO`（`context.reason=disk_full`），明文读取 fail-closed（明确报错、不返回明文）。**本 change 只保证审计 fail-closed，不改变全局 `/health.state=degraded` 状态机**（审计故障由 `doctor` 报告；`§10.3` 与 health 的统一留给后续 change，不静默声称已满足 §10.2 的全局降级要求）。
 - `grain disk usage` 展示各类占用与超限项；`doctor` 报告风险。
 - 对象/回收站/漂移/审计都有保留策略（附录 A）：回收站与漂移按天数 + 容量淘汰，审计按大小轮转，对象按引用 GC；都不设"总量配额"，磁盘不足由写前预检拦截，不进入不可写死锁。
 
@@ -1522,7 +1527,7 @@ wrap = AES-256-GCM(KEK, 12 B nonce, DEK) + KDF 参数 + salt → secrets/.vault/
 | 权威库损坏 | daemon 启动失败并给出恢复指引；有备份则用 `backup import --offline` 恢复；无备份但 `notes/`/`secrets/` 完整时按下方"从文件重建"流程恢复（回收站/审计/分享历史不可恢复） |
 | 对象缺失/哈希不符 | 拒绝还原；标记 corrupt；健康降级；`doctor` 报告；可用备份/回收站恢复 |
 | vault 元数据损坏 | 不阻止 daemon `ready`；vault 操作/解锁与 `doctor` 报 `E_IO`；不得覆盖原文件；提示从 `secrets/.vault` 备份恢复 |
-| 审计损坏 | 密码读取 fail-closed；`audit tail` 报错；提示归档损坏段后继续 |
+| 审计损坏 | 密码读取 fail-closed（append `E_IO`）；`audit tail`/`audit summary` 在扫描范围含损坏时返回 `E_IO`（不呈现部分完整结果）；`doctor`（普通检查报缓存 fail-closed 状态，`--deep` 报 `audit.corrupt_line`/`audit.chain_gap`/`audit.rotation_anomaly`）给人工归档指引；不自动截断/删除；损坏段之后的行仍可读；归档损坏段并重启后从存活尾部续链，链起始空洞只报告不阻断。审计损坏不改变全局 `ready`/`degraded`（见 §10.2 澄清） |
 | 设置非法 | 启动失败并指出字段；不覆盖原文件 |
 | `syncWindow` 卡住 | 写命令返回 `E_BUSY`；`doctor` 报 `sync.window_stuck`；人工修复后重启 |
 
@@ -1591,7 +1596,7 @@ wrap = AES-256-GCM(KEK, 12 B nonce, DEK) + KDF 参数 + salt → secrets/.vault/
 19. `kb_rename` 后 frontmatter `title/project/updated`、路径、对象、Tantivy doc、`notes_scan` 行一致；旧路径不再命中、新路径可命中；旧文件不残留。
 20. 大小写/NFC 冲突矩阵：`Foo`/`foo`、NFC/NFD、Windows 保留名、段尾点/空格在 Windows 与 Linux 产生同一冲突判定，不出现跨平台同名异构文件。
 21. 零命中诚实性：`no_results` 输出"知识库没有"；`index_stale`/`fallback_skipped`/`fallback_truncated` 必须提示检索不完整，不得输出"知识库没有"。
-22. 审计轮转中途 kill -9 / 末行半行：重启后按编号顺序可读、链校验只报空洞不丢已 fsync 行、半行被截断并记录 `audit.repair`；密码读取在审计不可写时 fail-closed。
+22. 审计轮转中途 kill -9 / 末行半行：重启后按编号顺序可读、链校验只报空洞（编号空洞/正常轮转的 chain-start 未验证不算损坏）、不丢已 fsync 行；末行半行被截断并只在 `daemon.log` 记录一条结构化 `audit.repair` 事件（`segment`/`truncatedBytes`/`reason=partial_tail`；完整 JSON 缺换行补换行保留、不算修复；不安全修复不修改数据且不产生成功事件）；密码读取在审计不可写（磁盘满/目录 fsync 失败/损坏）时 fail-closed（`E_IO`、无明文）；审计故障不改变全局 `ready`。
 23. `share rotate-key` 后：当前版本可用新 key 解、旧版本仍可用 `retiredKeyIds` 中的旧 key 解；`clean`/`delete` 的 GC 不误删仍有历史引用的密钥；rotate 中断后按 keyId 恢复。
 24. 8 MiB 合法正文（无控制字符）经 MCP HTTP 与 CLI IPC 完整写入/读回；含被禁止控制字符的正文被 `E_INVALID` 拒绝。
 25. 权威库灾难恢复：保留 `notes/`+`secrets/`、移走 `authority/` 后启动，`index rebuild --accept-external` 重建权威与索引；**`secret_get` 可读**（secrets/*.md 已登记为对象），报告明确回收站/审计/分享历史不可恢复。

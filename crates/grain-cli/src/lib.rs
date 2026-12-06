@@ -65,6 +65,10 @@ pub enum Command {
     Trash(TrashCmd),
     /// Disk usage.
     Disk(DiskCmd),
+    /// Read-only audit log queries (`tail`/`summary`).
+    ///
+    /// 审计不是防篡改日志：同用户进程可改写；哈希链只能发现截断/删除。
+    Audit(AuditCmd),
     /// Password vault (read-only status/list/agent list; write commands take
     /// secrets from stdin only).
     Vault(VaultCmd),
@@ -292,6 +296,34 @@ pub enum DiskSub {
     },
 }
 
+/// Read-only audit log queries (`docs/architecture.md` §7.1/§7.7).
+///
+/// 审计不是防篡改日志：同用户进程可改写；哈希链只能发现截断/删除。
+/// 只读命令不修改、不轮转、不修复审计数据，也不创建 `notes/`/`secrets/` 用户骨架。
+#[derive(Debug, Clone, Args)]
+pub struct AuditCmd {
+    #[command(subcommand)]
+    pub command: AuditSub,
+}
+
+#[derive(Debug, Clone, Subcommand)]
+pub enum AuditSub {
+    /// Most recent audit records in chronological order (default limit 100, max 1000).
+    Tail {
+        #[arg(long)]
+        limit: Option<usize>,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Aggregate the retained audit trail.
+    ///
+    /// 审计不是防篡改日志：同用户进程可改写；哈希链只能发现截断/删除。
+    Summary {
+        #[arg(long)]
+        json: bool,
+    },
+}
+
 #[derive(Debug, Clone, Args)]
 pub struct VaultCmd {
     #[command(subcommand)]
@@ -505,7 +537,7 @@ fn exit_clap_error(error: clap::Error) -> ! {
             let _ = error.print();
             eprintln!();
             eprintln!(
-                "可用命令：notes, index, doctor, settings, daemon, mcp, drift, trash, disk, vault, skill, bench"
+                "可用命令：notes, index, doctor, settings, daemon, mcp, drift, trash, disk, audit, vault, skill, bench"
             );
             eprintln!("查看子命令选项：grain <命令> --help");
             std::process::exit(2);
@@ -717,5 +749,57 @@ mod tests {
         let entry = parse_vault(&["vault", "agent", "revoke", "--label", "ci"]).expect("revoke");
         assert_eq!(entry.mode, Mode::Run);
         assert!(!json_flag(&["vault", "agent", "revoke", "--label", "ci"]));
+    }
+
+    // -----------------------------------------------------------------------
+    // `grain audit` command group (tasks 5.3)
+    // -----------------------------------------------------------------------
+
+    fn parse_audit(args: &[&str]) -> Result<Entry, clap::Error> {
+        parse_entry_from(std::iter::once("grain").chain(args.iter().copied()))
+    }
+
+    #[test]
+    fn audit_read_only_commands_accept_json_and_limit() {
+        for (args, expected_json) in [
+            (vec!["audit", "tail"], false),
+            (vec!["audit", "tail", "--json"], true),
+            (vec!["audit", "tail", "--limit", "5", "--json"], true),
+            (vec!["audit", "summary"], false),
+            (vec!["audit", "summary", "--json"], true),
+        ] {
+            let entry = parse_audit(&args).unwrap_or_else(|error| panic!("{args:?}: {error}"));
+            assert_eq!(entry.mode, Mode::Run, "{args:?}");
+            assert_eq!(
+                crate::human::json_mode(&entry.cli.command),
+                expected_json,
+                "{args:?}"
+            );
+        }
+        // Read-only command group: there is no append/repair/rotate command.
+        for unsupported in ["append", "repair", "rotate", "purge"] {
+            assert!(
+                parse_audit(&["audit", unsupported]).is_err(),
+                "audit {unsupported} must not exist"
+            );
+        }
+    }
+
+    #[test]
+    fn audit_help_states_the_audit_is_not_tamper_proof() {
+        let help = parse_audit(&["audit", "summary", "--help"])
+            .expect_err("--help is a clap DisplayHelp error")
+            .to_string();
+        assert!(
+            help.contains("不是防篡改日志") && help.contains("截断"),
+            "audit summary --help 应声明非防篡改限制：{help}"
+        );
+        let group_help = parse_audit(&["audit", "--help"])
+            .expect_err("--help is a clap DisplayHelp error")
+            .to_string();
+        assert!(
+            group_help.contains("不是防篡改日志"),
+            "audit --help 应声明非防篡改限制：{group_help}"
+        );
     }
 }

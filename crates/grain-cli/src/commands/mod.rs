@@ -30,6 +30,7 @@ use crate::{
     Cli, Command, DiskSub, DoctorSub, DriftSub, IndexSub, McpSub, NotesSub, SettingsSub, TrashSub,
 };
 
+mod audit;
 mod daemon;
 mod vault;
 
@@ -53,6 +54,8 @@ const M_TRASH_LIST: &str = "trash.list";
 const M_TRASH_RESTORE: &str = "trash.restore";
 const M_TRASH_PURGE: &str = "trash.purge";
 const M_DISK_USAGE: &str = "disk.usage";
+const M_AUDIT_TAIL: &str = "audit.tail";
+const M_AUDIT_SUMMARY: &str = "audit.summary";
 const M_VAULT_STATUS: &str = "vault.status";
 const M_VAULT_LIST: &str = "vault.list";
 const M_VAULT_CREATE: &str = "vault.create";
@@ -64,7 +67,7 @@ const M_VAULT_AGENT_LIST: &str = "vault.agent.list";
 const M_VAULT_AGENT_REVOKE: &str = "vault.agent.revoke";
 
 #[cfg(test)]
-const ALL_METHODS: [&str; 27] = [
+const ALL_METHODS: [&str; 29] = [
     M_NOTES_LIST,
     M_NOTES_GET,
     M_NOTES_SEARCH,
@@ -83,6 +86,8 @@ const ALL_METHODS: [&str; 27] = [
     M_TRASH_RESTORE,
     M_TRASH_PURGE,
     M_DISK_USAGE,
+    M_AUDIT_TAIL,
+    M_AUDIT_SUMMARY,
     M_VAULT_STATUS,
     M_VAULT_LIST,
     M_VAULT_CREATE,
@@ -183,6 +188,10 @@ fn dispatch(cli: &Cli) -> Result<i32> {
         Command::Disk(cmd) => {
             let data_dir = resolve_data_dir(cli)?;
             run_disk(&data_dir, &cmd.command)
+        }
+        Command::Audit(cmd) => {
+            let data_dir = resolve_data_dir(cli)?;
+            audit::run(&data_dir, &cmd.command)
         }
         Command::Vault(cmd) => {
             let data_dir = resolve_data_dir(cli)?;

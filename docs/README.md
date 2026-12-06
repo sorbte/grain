@@ -33,10 +33,12 @@
 | `preflight-report.md` | P0 前置验证执行报告：Go/No-Go #1/#2、工具链、双平台探针、结论与下一步 | 验证记录（非事实源） |
 | `p0-acceptance-report.md` | P0 本体验收报告：验收编号 → 测试/命令/结果/证据路径 | 验证记录（非事实源） |
 | `p1-vault-acceptance.md` | P1 密码库（`p1-vault-core`）验收报告：验收 7 映射、daemon/IPC/CLI/doctor、双平台权限/keyring/崩溃/内存证据与未测项 | 验证记录（非事实源） |
+| `p1-audit-acceptance.md` | P1 审计核心（`p1-audit-core`）验收报告：验收 22 映射、格式/链/轮转/修复/fail-closed、IPC/CLI/doctor 集成、双平台证据与未验证项 | 验证记录（非事实源） |
 | `../preflight/results/p0-closeout/README.md` | P0 收尾（p0-closeout）证据索引：bench/RSS/ci/e2e/verify 文件与复跑命令 | 验证证据索引（非事实源） |
 | `../preflight/results/p0-residual-hardening/README.md` | P0 残余加固（p0-residual-hardening）证据索引：REP/startup/RSS/bench/大正文内存/公开语料/ci/verify 文件与复跑命令 | 验证证据索引（非事实源） |
 | `../preflight/results/p0-final-closure/README.md` | P0 最终收口（p0-final-closure）证据索引：8 MiB 内存/2k-10k-50k bench/commit p95/冷重建观察/CI 证据与复跑命令 | 验证证据索引（非事实源） |
 | `../preflight/results/p1-vault-core/README.md` | P1 密码库（p1-vault-core）证据索引：崩溃矩阵/双平台权限与 keyring/argon2 内存/verify 报告与复跑命令 | 验证证据索引（非事实源） |
+| `../preflight/results/p1-audit-core/README.md` | P1 审计核心（p1-audit-core）证据索引：验收 22（轮转崩溃/末行半行+audit.repair/缺 current 承链/审计不可写 fail-closed）、双平台门禁、Linux 目录 fsync 注入、append p95（信息性）与复跑命令 | 验证证据索引（非事实源） |
 | `00-overview.md` | 5–10 分钟项目概览 | 导读（细节以 architecture 为准） |
 
 ## 约定

@@ -1,0 +1,13 @@
+   Compiling grain-bench v0.1.0 (/root/grain/crates/grain-bench)
+   Compiling grain-cli v0.1.0 (/root/grain/crates/grain-cli)
+   Compiling grain-server v0.1.0 (/root/grain/crates/grain-server)
+   Compiling grain v0.1.0 (/root/grain/crates/grain)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 11.01s
+     Running tests/vault_cli_e2e.rs (target/debug/build/grain/95bae2024b470961/out/vault_cli_e2e-95bae2024b470961)
+
+running 2 tests
+test vault_cli_full_lifecycle_uses_stdin_and_prints_one_time_codes_once ... ok
+test vault_cli_keyfile_and_usage_errors ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.71s
+

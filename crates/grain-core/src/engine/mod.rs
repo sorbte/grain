@@ -10,6 +10,7 @@
 //! - `engine/read.rs`: get/list/search/index status/trash list/disk usage
 //! - `engine/maintenance.rs`: rebuild/recovery/doctor/drift/purge/reconcile
 
+mod audit;
 mod maintenance;
 mod read;
 mod rebuild;
@@ -19,6 +20,7 @@ use std::sync::Arc;
 
 use parking_lot::Mutex;
 
+use crate::audit::{AuditFailure, AuditLog, AuditRepairReport};
 use crate::authority::Authority;
 use crate::config::Settings;
 use crate::constants::{PROTOCOL_VERSION, VERSION};
@@ -38,6 +40,14 @@ pub(crate) struct EngineState {
     pub maintenance: bool,
     pub degraded_reasons: Vec<String>,
     pub last_recovery: Option<crate::types::RecoveryReport>,
+    /// Startup audit repair report awaiting `announce_audit_repair()` (also kept
+    /// by the `AuditLog` until the daemon logs the structured `audit.repair`
+    /// event before `ready`, `§5.7`).
+    pub audit_repair: Option<AuditRepairReport>,
+    /// Startup audit fail-closed reason (damage/unreadable/repair failure);
+    /// plaintext reads stay fail-closed while notes/search keep working
+    /// (`§10.3`).
+    pub audit_failure: Option<AuditFailure>,
 }
 
 /// Sink for structured daemon log events (one JSON object per line).
@@ -59,6 +69,10 @@ pub struct Engine {
     /// Password-vault service; opened read-only at startup (no interactive
     /// unlock, no keyring probe, no `secrets/` skeleton creation).
     pub(crate) vault: VaultManager,
+    /// Plaintext-read audit log (`§5.7`). `None` only when it could not even be
+    /// opened; audit-data damage is represented as a fail-closed `AuditStatus`
+    /// on an `Ok` handle instead.
+    pub(crate) audit: Option<AuditLog>,
     pub(crate) state: Mutex<EngineState>,
     event_sink: parking_lot::RwLock<Option<EventSink>>,
 }
@@ -84,6 +98,21 @@ impl Engine {
 
     pub fn open_with_settings(data_dir: DataDir, settings: Settings) -> Result<Self> {
         data_dir.ensure_runtime()?;
+        // Open + repair the audit log as early as possible (still before the
+        // daemon publishes `ready`, `§4.3` clarification): fail-closed takes
+        // effect before any plaintext read path exists, while audit damage or
+        // I/O problems never block notes/search startup (`§10.3`).
+        let (audit, audit_repair, audit_failure) = match AuditLog::open(&data_dir, &settings) {
+            Ok(log) => {
+                let status = log.status();
+                (Some(log), status.repair, status.failure)
+            }
+            Err(error) => (
+                None,
+                None,
+                Some(AuditFailure::from_error("audit_unavailable", &error)),
+            ),
+        };
         let authority = Authority::open(&data_dir)?;
         let objects = ObjectStore::new(data_dir.objects_dir(), settings.zstd_objects());
         let index = IndexManager::open(&data_dir, &settings)?;
@@ -95,12 +124,15 @@ impl Engine {
             objects,
             index,
             vault,
+            audit,
             state: Mutex::new(EngineState {
                 lifecycle: HealthState::Starting,
                 index_ready: false,
                 maintenance: false,
                 degraded_reasons: Vec::new(),
                 last_recovery: None,
+                audit_repair,
+                audit_failure,
             }),
             event_sink: parking_lot::RwLock::new(None),
         })
@@ -114,6 +146,12 @@ impl Engine {
     /// Password-vault service owned by this engine/daemon.
     pub fn vault(&self) -> &VaultManager {
         &self.vault
+    }
+
+    /// Audit log handle when it could be opened (audit-data damage is reported
+    /// through [`Engine::audit_status`], not by a missing handle).
+    pub fn audit(&self) -> Option<&AuditLog> {
+        self.audit.as_ref()
     }
 
     /// Emit one already-serialized structured log line.

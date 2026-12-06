@@ -1,0 +1,25 @@
+   Compiling grain v0.1.0 (/root/grain/crates/grain)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 2.84s
+     Running tests/e2e_acceptance.rs (target/debug/build/grain/83f2a315e1fa6846/out/e2e_acceptance-83f2a315e1fa6846)
+
+running 7 tests
+test audit_append_p95_and_fail_closed_probe ... E2E_CASE	audit_append_p95	pass	1353	samples=40 p95Ms=167.382 probe=E_IO notesExit=0
+ok
+test audit_child_append_worker ... ok
+test audit_fail_closed_ipc_doctor_and_notes_availability ... E2E_CASE	audit_fail_closed	pass	1327	tailExit=3 summaryExit=3 doctorExit=3 notesExit=0 codes=["audit.damaged", "audit.corrupt_line"]
+ok
+test audit_hard_kill_during_append_is_recoverable ... E2E_CASE	audit_hard_kill	pass	3524	acked=300 retained=300 tailLines=300 repairRepaired=true
+ok
+test audit_missing_current_continues_from_last_segment ... E2E_CASE	audit_missing_current	pass	1838	records=4 tailLines=4
+ok
+test audit_rotation_crash_restart_keeps_fsynced_rows ... E2E_CASE	audit_rotation_crash	pass	8789	step=1 acked=856 retained=856 tailLines=856
+E2E_CASE	audit_rotation_crash	pass	9925	step=2 acked=856 retained=856 tailLines=856
+E2E_CASE	audit_rotation_crash	pass	17702	step=3 acked=1712 retained=1712 tailLines=1000
+E2E_CASE	audit_rotation_crash	pass	17214	step=4 acked=1712 retained=1712 tailLines=1000
+E2E_CASE	audit_rotation_crash	pass	17763	step=5 acked=1712 retained=1712 tailLines=1000
+ok
+test audit_startup_repair_and_read_queries ... E2E_CASE	audit_startup_repair	pass	2466	truncatedBytes=256 tailLines=1 repairEvents=1
+ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 19 filtered out; finished in 81.91s
+

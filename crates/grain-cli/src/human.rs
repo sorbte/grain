@@ -11,9 +11,9 @@ use grain_core::types::{
 use serde_json::Value;
 
 use crate::{
-    Command, DaemonCmd, DaemonSub, DiskCmd, DiskSub, DoctorCmd, DoctorSub, DriftCmd, DriftSub,
-    IndexCmd, IndexSub, McpCmd, McpSub, NotesCmd, NotesSub, SettingsCmd, SettingsSub, TrashCmd,
-    TrashSub, VaultAgentCmd, VaultAgentSub, VaultCmd, VaultSub,
+    AuditCmd, AuditSub, Command, DaemonCmd, DaemonSub, DiskCmd, DiskSub, DoctorCmd, DoctorSub,
+    DriftCmd, DriftSub, IndexCmd, IndexSub, McpCmd, McpSub, NotesCmd, NotesSub, SettingsCmd,
+    SettingsSub, TrashCmd, TrashSub, VaultAgentCmd, VaultAgentSub, VaultCmd, VaultSub,
 };
 
 /// `true` when the command was invoked with `--json` (only registered on
@@ -59,6 +59,9 @@ pub(crate) fn json_mode(command: &Command) -> bool {
         },
         Command::Disk(DiskCmd { command }) => match command {
             DiskSub::Usage { json } => *json,
+        },
+        Command::Audit(AuditCmd { command }) => match command {
+            AuditSub::Tail { json, .. } | AuditSub::Summary { json } => *json,
         },
         Command::Vault(VaultCmd { command }) => match command {
             VaultSub::Status { json } | VaultSub::List { json, .. } => *json,

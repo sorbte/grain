@@ -1,0 +1,97 @@
+{
+  "v": 1,
+  "schema": "grain-rep-host-profile-v1",
+  "kind": "reference-environment-profile",
+  "repId": "win11-dev-01",
+  "platform": "windows",
+  "collectedAt": "2026-12-06T20:55:24.5155831+08:00",
+  "osVersion": "10.0.26100",
+  "osBuild": "26100",
+  "osCaption": "Microsoft Windows 11 专业版",
+  "arch": "x86_64",
+  "vmOrPhysical": "physical",
+  "vmOrPhysicalBasis": "Win32_ComputerSystem Manufacturer='Gigabyte Technology Co., Ltd.' Model='B560 HD3'",
+  "wsl2": false,
+  "native": true,
+  "wsl2OrNativeSource": "this collector runs on the Windows host (WSL2 probe: collect-host-profile.sh)",
+  "cpuModel": "11th Gen Intel(R) Core(TM) i7-11700 @ 2.50GHz",
+  "physicalCores": 8,
+  "logicalCores": 16,
+  "cpuMaxClockMhz": 2496,
+  "ramMb": 32637,
+  "dataDirFs": "NTFS",
+  "dataDirFsSource": "Get-Volume",
+  "dataDirVolume": "E:",
+  "dataDirProbe": "repository .buildtmp (or -DataDir); the path itself is not recorded",
+  "diskType": "SSD",
+  "diskTypeSource": "Get-PhysicalDisk MediaType",
+  "powerPlan": "平衡",
+  "powerPlanGuid": "381b4222-f694-41f0-9685-ff5bb260df2e",
+  "powerPlanSource": "powercfg /getactivescheme (byte-aware decode)",
+  "defender": {
+    "available": true,
+    "runningMode": "Normal",
+    "realTimeProtection": true,
+    "antivirusEnabled": true,
+    "tamperProtection": true,
+    "source": "Get-MpComputerStatus",
+    "note": null
+  },
+  "antivirus": {
+    "note": "Microsoft Defender state above; third-party AV not separately enumerated (best effort)"
+  },
+  "indexer": {
+    "available": true,
+    "service": "WSearch",
+    "status": "Running",
+    "startType": "Automatic",
+    "source": "Get-Service WSearch",
+    "note": null
+  },
+  "runner": {
+    "kind": "developer-workstation",
+    "isCi": false,
+    "ciProvider": null,
+    "runnerName": null,
+    "source": "environment variables (GITHUB_ACTIONS/TF_BUILD/CI/RUNNER_NAME)"
+  },
+  "hostIdentity": {
+    "hostName": "root",
+    "hostIdentityNote": "Windows developer host identified by hostname only; no user name, user paths or tokens are collected."
+  },
+  "concurrency": {
+    "note": "Other builds/tests/daemons may run on this host while a measurement runs; the REP records the state at collection time (process counts above), and measurement harnesses must record their own concurrency note. Absolute CLI/startup latencies are noisier on a busy host.",
+    "processCounts": {
+      "grain": 0,
+      "cargo": 0,
+      "rustc": 0
+    }
+  },
+  "concurrencyNote": "Other builds/tests/daemons may run on this host while a measurement runs; the REP records the state at collection time (process counts above), and measurement harnesses must record their own concurrency note. Absolute CLI/startup latencies are noisier on a busy host.",
+  "requiredFields": {
+    "repId": true,
+    "platform": true,
+    "osVersion": true,
+    "osBuild": true,
+    "arch": true,
+    "vmOrPhysical": true,
+    "wsl2OrNative": true,
+    "cpuModel": true,
+    "physicalCores": true,
+    "logicalCores": true,
+    "ramMb": true,
+    "dataDirFs": true,
+    "diskType": true,
+    "powerPlan": true,
+    "defender": true,
+    "indexer": true,
+    "runnerIdentity": true,
+    "concurrency": true,
+    "collectedAt": true
+  },
+  "notes": [
+    "Best-effort fields are reported as unknown/null with a source/note; they are never guessed.",
+    "The REP binds actual thresholds (design D2); changing OS build, reference hardware, WSL2 version, AV/power policy invalidates the old actual threshold and requires re-measurement (see preflight/p0-bench/REP.md).",
+    "No user data, tokens, secrets or user file paths are written by this collector."
+  ]
+}

@@ -27,8 +27,9 @@ use grain_core::ipc_client::{ipc_record_path, IpcRecord};
 use grain_core::layout::DataDir;
 use grain_core::platform;
 use grain_core::protocol::{
-    method_not_found_response, DoctorParams, DriftRestoreParams, JsonRpcRequest, JsonRpcResponse,
-    PageParams, PathParams, PurgeParams, RebuildParams, RotateTokenResult, SettingsGetParams,
+    method_not_found_response, AuditLine, AuditSummaryParams, AuditSummaryResult, AuditTailParams,
+    AuditTailResult, DoctorParams, DriftRestoreParams, JsonRpcRequest, JsonRpcResponse, PageParams,
+    PathParams, PurgeParams, RebuildParams, RotateTokenResult, SettingsGetParams,
     SettingsSetParams, TrashRestoreParams, TsParams, VaultAgentCreateParams,
     VaultAgentRevokeParams, VaultCreateParams, VaultPasswdParams, VaultUnlockParams, IPC_METHODS,
     JSONRPC_INVALID_PARAMS, JSONRPC_METHOD_NOT_FOUND, JSONRPC_SERVER_ERROR,
@@ -646,6 +647,31 @@ async fn dispatch(
                 .await
         }
         "disk.usage" => read(state, |engine| engine.disk_usage()).await,
+        // §7.4/§7.7: read-only audit queries. `audit.tail` returns only the
+        // documented projection (no hash/prev_hash); `audit.summary` keeps the
+        // optional IPC-only `since` parameter (the CLI does not expose it).
+        "audit.tail" => {
+            let params: AuditTailParams = request.params_as().unwrap_or_default();
+            read(state, move |engine| {
+                engine.audit_tail(params.limit).map(|tail| AuditTailResult {
+                    lines: tail
+                        .records
+                        .iter()
+                        .map(AuditLine::from_record)
+                        .collect(),
+                })
+            })
+            .await
+        }
+        "audit.summary" => {
+            let params: AuditSummaryParams = request.params_as().unwrap_or_default();
+            read(state, move |engine| {
+                engine
+                    .audit_summary(params.since.as_deref())
+                    .map(|summary| AuditSummaryResult::from(&summary))
+            })
+            .await
+        }
         // §7.4/§7.7: the status result is nested under `vault` so the CLI JSON
         // contract is `{vault:{exists,locked,vaultId,session}}`.
         "vault.status" => match read(state, |engine| engine.vault().status()).await {

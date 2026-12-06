@@ -3485,3 +3485,682 @@ fn daemon_start_fails_fast_when_child_exits_before_ready() {
         },
     );
 }
+
+// ===========================================================================
+// Acceptance 22: audit core e2e (`p1-audit-core`)
+//
+// - real daemon startup repairs a trailing half line and records exactly one
+//   structured `audit.repair` event before `ready`;
+// - a missing `current` segment continues from the newest surviving hash;
+// - audit queries are read-only, shaped per §7.4/§7.7 and return `E_IO` for a
+//   fail-closed/corrupted trail while notes reads keep working;
+// - a real rotation crash (debug-only boundary abort in the child process,
+//   equivalent to `kill -9` without unwinding) preserves every acknowledged
+//   fsynced row across restart;
+// - append p95 is recorded informationally (not a §9.1 budget).
+// ===========================================================================
+
+const AUDIT_CHILD_DIR_ENV: &str = "GRAIN_E2E_AUDIT_CHILD_DIR";
+const AUDIT_CHILD_CRASH_ENV: &str = "GRAIN_AUDIT_TEST_CRASH_ROTATION_STEP";
+
+/// ~980-byte relative path: each audit line is ≈1.1 KiB so the documented
+/// minimum `audit.maxBytes` (1 MiB) rotates every ~950 appends.
+fn audit_child_entry(index: usize) -> String {
+    format!("secrets/{}-{index:06}.md", "x".repeat(960))
+}
+
+fn wait_ready_for(data: &DataDir, timeout: Duration) {
+    let deadline = Instant::now() + timeout;
+    loop {
+        if let Ok(Some(health)) = ipc_client::http_health(data) {
+            if health.ready {
+                return;
+            }
+        }
+        if Instant::now() >= deadline {
+            panic!("daemon /health.ready 未在 {timeout:?} 内变为 true");
+        }
+        std::thread::sleep(Duration::from_millis(25));
+    }
+}
+
+fn wait_daemon_stopped_for(data: &DataDir, timeout: Duration) {
+    let deadline = Instant::now() + timeout;
+    while ipc_client::is_running(data) {
+        if Instant::now() >= deadline {
+            panic!("daemon 未在 {timeout:?} 内停止");
+        }
+        std::thread::sleep(Duration::from_millis(25));
+    }
+}
+
+fn audit_files_snapshot(data: &DataDir) -> std::collections::BTreeMap<String, Vec<u8>> {
+    let mut snapshot = std::collections::BTreeMap::new();
+    let Ok(entries) = std::fs::read_dir(data.grain_dir()) else {
+        return snapshot;
+    };
+    for entry in entries.flatten() {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if name == "audit.jsonl" || name.starts_with("audit.jsonl.") {
+            snapshot.insert(name, std::fs::read(entry.path()).expect("read audit file"));
+        }
+    }
+    snapshot
+}
+
+/// Raw entries of every retained audit segment (oldest/newest order irrelevant
+/// for the durability subset check; startup repair may have truncated a partial
+/// unacknowledged tail line).
+fn retained_audit_entries(data: &DataDir) -> Vec<String> {
+    let mut entries = Vec::new();
+    let Ok(read_dir) = std::fs::read_dir(data.grain_dir()) else {
+        return entries;
+    };
+    for entry in read_dir.flatten() {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if !(name == "audit.jsonl" || name.starts_with("audit.jsonl.")) {
+            continue;
+        }
+        let text = std::fs::read_to_string(entry.path()).unwrap_or_default();
+        for line in text.lines() {
+            if let Ok(value) = serde_json::from_str::<Value>(line) {
+                if let Some(entry) = value["entry"].as_str() {
+                    entries.push(entry.to_string());
+                }
+            }
+        }
+    }
+    entries
+}
+
+fn audit_doctor_codes(output: &Output, what: &str) -> Vec<String> {
+    let report = stdout_json(output, what);
+    report["issues"]
+        .as_array()
+        .map(|issues| {
+            issues
+                .iter()
+                .filter_map(|issue| issue["code"].as_str().map(str::to_string))
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// Child worker for the rotation-crash case. Runs only when spawned by the
+/// parent case with `GRAIN_E2E_AUDIT_CHILD_DIR` set; a debug-only boundary hook
+/// aborts the process at the requested rotation step (no unwinding/Drop, like
+/// `kill -9`).
+#[test]
+fn audit_child_append_worker() {
+    let Ok(root) = std::env::var(AUDIT_CHILD_DIR_ENV) else {
+        return;
+    };
+    let data = DataDir::resolve_with(Some(Path::new(&root)), None, None).expect("child data dir");
+    let settings = Settings::load(&data.settings_path()).expect("child settings");
+    let log = grain_core::audit::AuditLog::open(&data, &settings).expect("child audit open");
+    for index in 0..50_000usize {
+        let entry = audit_child_entry(index);
+        log.append_read(
+            grain_core::audit::AuditChannel::Cli,
+            &entry,
+            grain_core::audit::AuditOp::Read,
+            grain_core::audit::AuditResult::Ok,
+        )
+        .expect("child append");
+        println!("AUDIT_ACK\t{entry}");
+        std::io::stdout().flush().expect("flush audit ack");
+    }
+}
+
+fn audit_rotation_crash_case(step: u32) -> String {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let root = dir.path();
+    let data = DataDir::resolve_with(Some(root), None, None).expect("data dir");
+    data.ensure_runtime().expect("runtime dirs");
+    let mut settings = Settings::new();
+    settings
+        .set("daemon.port", json!(free_port()))
+        .expect("valid port");
+    settings
+        .set("audit.maxBytes", json!(1024 * 1024))
+        .expect("valid audit.maxBytes");
+    settings.save(&data.settings_path()).expect("settings");
+
+    let exe = std::env::current_exe().expect("current test exe");
+    let mut child = Command::new(exe)
+        .args(["--exact", "audit_child_append_worker", "--nocapture"])
+        .env(AUDIT_CHILD_DIR_ENV, root)
+        .env(AUDIT_CHILD_CRASH_ENV, step.to_string())
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .expect("spawn audit child");
+    let stdout = child.stdout.take().expect("child stdout");
+    let mut acked = Vec::new();
+    for line in BufReader::new(stdout).lines() {
+        let line = line.expect("child stdout line");
+        if let Some(entry) = line.strip_prefix("AUDIT_ACK\t") {
+            acked.push(entry.to_string());
+        }
+    }
+    let status = child.wait().expect("wait audit child");
+    assert!(
+        !status.success(),
+        "step {step}: child must crash at a rotation boundary, got {status:?}"
+    );
+    assert!(
+        !acked.is_empty(),
+        "step {step}: expected acknowledged appends before the rotation crash"
+    );
+
+    let start = grain_output(root, &["daemon", "start"]);
+    assert_exit(&start, 0, "daemon start after rotation crash");
+    wait_ready_for(&data, Duration::from_secs(120));
+
+    // Every acknowledged (fsynced) row must still be on disk after the crash.
+    let retained = retained_audit_entries(&data);
+    let retained_set: std::collections::HashSet<&str> =
+        retained.iter().map(String::as_str).collect();
+    for entry in &acked {
+        assert!(
+            retained_set.contains(entry.as_str()),
+            "step {step}: acknowledged row lost after rotation crash: {entry}"
+        );
+    }
+    assert_eq!(
+        retained.len(),
+        acked.len(),
+        "step {step}: unexpected extra/missing rows after crash+repair"
+    );
+
+    // The daemon reads the trail through the documented IPC/CLI shape.
+    let tail = grain_output(root, &["audit", "tail", "--json", "--limit", "1000"]);
+    assert_exit(&tail, 0, "audit tail after rotation crash");
+    let parsed = stdout_json(&tail, "audit tail");
+    let lines = parsed["lines"].as_array().expect("lines array");
+    assert!(
+        !lines.is_empty(),
+        "step {step}: audit tail must be readable"
+    );
+    for line in lines {
+        let entry = line["entry"].as_str().expect("entry");
+        assert!(
+            retained_set.contains(entry),
+            "step {step}: tail returned a row that is not on disk: {entry}"
+        );
+    }
+
+    // A resumed/surviving rotation is not corruption: `doctor --deep` must not
+    // report audit line damage or delivery gaps.
+    let deep = grain_output(root, &["doctor", "check", "--deep", "--json"]);
+    let codes = audit_doctor_codes(&deep, "doctor deep after rotation crash");
+    for code in &codes {
+        assert!(
+            !matches!(
+                code.as_str(),
+                "audit.corrupt_line" | "audit.chain_gap" | "audit.damaged"
+            ),
+            "step {step}: rotation crash must not look like damage: {codes:?}"
+        );
+    }
+
+    let stop = grain_output(root, &["daemon", "stop"]);
+    assert_exit(&stop, 0, "daemon stop after rotation crash");
+    wait_daemon_stopped_for(&data, Duration::from_secs(20));
+    format!(
+        "step={step} acked={} retained={} tailLines={}",
+        acked.len(),
+        retained.len(),
+        lines.len()
+    )
+}
+
+#[test]
+fn audit_rotation_crash_restart_keeps_fsynced_rows() {
+    for step in 1..=5u32 {
+        case("audit_rotation_crash", || audit_rotation_crash_case(step));
+    }
+}
+
+#[test]
+fn audit_startup_repair_and_read_queries() {
+    case("audit_startup_repair", || {
+        let mut daemon = Daemon::start(|_| {});
+        daemon.stop();
+        let data = daemon.data.clone();
+        {
+            let settings = Settings::load(&data.settings_path()).expect("settings");
+            let log = grain_core::audit::AuditLog::open(&data, &settings).expect("audit open");
+            for entry in ["secrets/e-0001.md", "secrets/e-0002.md"] {
+                log.append_read(
+                    grain_core::audit::AuditChannel::Cli,
+                    entry,
+                    grain_core::audit::AuditOp::Read,
+                    grain_core::audit::AuditResult::Ok,
+                )
+                .expect("craft audit record");
+            }
+        }
+        // Simulate a crash in the middle of the second line.
+        let bytes = std::fs::read(data.audit_path()).expect("read audit");
+        std::fs::write(data.audit_path(), &bytes[..bytes.len() - 7]).expect("truncate tail");
+
+        daemon.start_process();
+        // Startup repair is the only allowed mutation; capture it after repair.
+        let after_repair = audit_files_snapshot(&data);
+        let log_text = std::fs::read_to_string(data.daemon_log_path()).expect("daemon.log");
+        let repair_events: Vec<&str> = log_text
+            .lines()
+            .filter(|line| line.contains("\"event\":\"audit.repair\""))
+            .collect();
+        assert_eq!(
+            repair_events.len(),
+            1,
+            "exactly one audit.repair event before ready: {log_text}"
+        );
+        let event: Value = serde_json::from_str(repair_events[0]).expect("repair event json");
+        assert_eq!(event["segment"], "audit.jsonl");
+        assert_eq!(event["reason"], "partial_tail");
+        assert!(event["truncatedBytes"].as_u64().unwrap() > 0);
+
+        // Read-only queries: tail/summary JSON shapes, chronological order.
+        let tail = grain_output(daemon.root(), &["audit", "tail", "--json"]);
+        assert_exit(&tail, 0, "audit tail");
+        let tail_json = stdout_json(&tail, "audit tail");
+        let lines = tail_json["lines"].as_array().expect("lines");
+        assert_eq!(lines.len(), 1, "only the complete first line survives");
+        assert_eq!(lines[0]["entry"], "secrets/e-0001.md");
+        assert_eq!(lines[0]["channel"], "cli");
+        assert_eq!(lines[0]["op"], "read");
+        assert_eq!(lines[0]["result"], "ok");
+        assert!(
+            lines[0].get("hash").is_none(),
+            "hash must not leak into IPC"
+        );
+
+        let summary = grain_output(daemon.root(), &["audit", "summary", "--json"]);
+        assert_exit(&summary, 0, "audit summary");
+        let summary_json = stdout_json(&summary, "audit summary");
+        assert_eq!(summary_json["total"], json!(1));
+        assert_eq!(summary_json["byChannel"]["cli"], json!(1));
+        assert_eq!(summary_json["byOp"]["read"], json!(1));
+        assert!(summary_json["lastAt"].is_string());
+
+        // IPC contract: default limit when params are absent, and the IPC-only
+        // `since?` parameter rejects a non-RFC3339 value with E_INVALID.
+        {
+            let mut client = daemon.ipc();
+            let raw = client
+                .call_raw("audit.tail", None)
+                .expect("audit.tail without params");
+            assert_eq!(raw["lines"].as_array().expect("lines").len(), 1);
+            let raw = client
+                .call_raw("audit.tail", Some(json!({ "limit": 1 })))
+                .expect("audit.tail limit=1");
+            assert_eq!(raw["lines"].as_array().expect("lines").len(), 1);
+            let error = client
+                .call_raw("audit.summary", Some(json!({ "since": "not-a-timestamp" })))
+                .expect_err("invalid since must be E_INVALID");
+            assert_eq!(error.code, grain_core::ErrorCode::Invalid);
+            let raw = client
+                .call_raw("audit.summary", None)
+                .expect("audit.summary without params");
+            assert_eq!(raw["total"], json!(1));
+        }
+
+        // Human summary ends with the fixed non-tamper-proof statement (§5.7).
+        let human = grain_output(daemon.root(), &["audit", "summary"]);
+        assert_exit(&human, 0, "audit summary human");
+        let human_text = stdout_text(&human);
+        assert!(
+            human_text.contains("审计不是防篡改日志：同用户进程可改写；哈希链只能发现截断/删除。"),
+            "missing non-tamper statement: {human_text}"
+        );
+
+        // Invalid limit is E_INVALID/exit 2 with empty stdout in JSON mode.
+        let bad_limit = grain_output(daemon.root(), &["audit", "tail", "--limit", "0", "--json"]);
+        assert_exit(&bad_limit, 2, "audit tail --limit 0");
+        assert!(stdout_text(&bad_limit).trim().is_empty());
+        let too_big = grain_output(
+            daemon.root(),
+            &["audit", "tail", "--limit", "1001", "--json"],
+        );
+        assert_exit(&too_big, 2, "audit tail --limit 1001");
+
+        // Queries and their implicit daemon-ensure never create the user skeleton.
+        assert!(!data.notes_dir().exists());
+        assert!(!data.secrets_dir().exists());
+        // Queries do not rotate/repair/append audit data.
+        assert_eq!(
+            audit_files_snapshot(&data),
+            after_repair,
+            "read-only audit queries must not modify audit files"
+        );
+
+        // A repaired file is idempotent: restart records no second repair event.
+        daemon.stop();
+        daemon.start_process();
+        let log_text = std::fs::read_to_string(data.daemon_log_path()).expect("daemon.log");
+        assert_eq!(
+            log_text
+                .lines()
+                .filter(|line| line.contains("\"event\":\"audit.repair\""))
+                .count(),
+            1,
+            "repair must be idempotent across restarts"
+        );
+        daemon.stop();
+        format!(
+            "truncatedBytes={} tailLines=1 repairEvents=1",
+            event["truncatedBytes"]
+        )
+    });
+}
+
+#[test]
+fn audit_missing_current_continues_from_last_segment() {
+    case("audit_missing_current", || {
+        let mut daemon = Daemon::start(|_| {});
+        daemon.stop();
+        let data = daemon.data.clone();
+        let settings = Settings::load(&data.settings_path()).expect("settings");
+        {
+            let log = grain_core::audit::AuditLog::open(&data, &settings).expect("audit open");
+            for index in 0..3 {
+                log.append_read(
+                    grain_core::audit::AuditChannel::Cli,
+                    &format!("secrets/e-{index:04}.md"),
+                    grain_core::audit::AuditOp::Read,
+                    grain_core::audit::AuditResult::Ok,
+                )
+                .expect("craft audit record");
+            }
+        }
+        // Crash after `current → .1`, before the new current is created.
+        std::fs::rename(data.audit_path(), data.grain_dir().join("audit.jsonl.1"))
+            .expect("rename current to .1");
+
+        // The next append (same public API the daemon uses) recreates `current`
+        // and carries the last surviving hash.
+        let expected_prev = {
+            let log = grain_core::audit::AuditLog::open(&data, &settings).expect("audit open");
+            let tail = log.tail(100).expect("tail");
+            tail.records.last().expect("last record").hash.clone()
+        };
+        {
+            let log = grain_core::audit::AuditLog::open(&data, &settings).expect("audit open");
+            log.append_read(
+                grain_core::audit::AuditChannel::Cli,
+                "secrets/e-9999.md",
+                grain_core::audit::AuditOp::Read,
+                grain_core::audit::AuditResult::Ok,
+            )
+            .expect("append after crash");
+            let tail = log.tail(100).expect("tail");
+            let last = tail.records.last().expect("last record");
+            assert_eq!(
+                last.prev_hash, expected_prev,
+                "missing current must continue the chain from the last surviving hash"
+            );
+        }
+
+        daemon.start_process();
+        let tail = grain_output(daemon.root(), &["audit", "tail", "--json", "--limit", "10"]);
+        assert_exit(&tail, 0, "audit tail after missing current");
+        let tail_json = stdout_json(&tail, "audit tail");
+        let lines = tail_json["lines"].as_array().expect("lines");
+        assert_eq!(lines.len(), 4, "all four records remain readable in order");
+        assert_eq!(lines[0]["entry"], "secrets/e-0000.md");
+        assert_eq!(lines[3]["entry"], "secrets/e-9999.md");
+        let codes = audit_doctor_codes(
+            &grain_output(daemon.root(), &["doctor", "check", "--deep", "--json"]),
+            "doctor deep after missing current",
+        );
+        assert!(
+            !codes.iter().any(|code| code.starts_with("audit.")),
+            "missing current is normal rotation history, not a finding: {codes:?}"
+        );
+        daemon.stop();
+        format!("records=4 tailLines={}", lines.len())
+    });
+}
+
+#[test]
+fn audit_fail_closed_ipc_doctor_and_notes_availability() {
+    case("audit_fail_closed", || {
+        let mut daemon = Daemon::start(|_| {});
+        daemon.stop();
+        let data = daemon.data.clone();
+        {
+            let settings = Settings::load(&data.settings_path()).expect("settings");
+            let log = grain_core::audit::AuditLog::open(&data, &settings).expect("audit open");
+            log.append_read(
+                grain_core::audit::AuditChannel::Cli,
+                "secrets/e-0001.md",
+                grain_core::audit::AuditOp::Read,
+                grain_core::audit::AuditResult::Ok,
+            )
+            .expect("craft audit record");
+        }
+        let mut bytes = std::fs::read(data.audit_path()).expect("read audit");
+        bytes.extend_from_slice(b"garbage-line\n");
+        std::fs::write(data.audit_path(), &bytes).expect("write damage");
+        let before = audit_files_snapshot(&data);
+
+        daemon.start_process();
+        // Audit damage never blocks readiness or notes/search reads.
+        assert!(daemon.health().expect("health").ready);
+        let notes = grain_output(daemon.root(), &["notes", "list", "--json"]);
+        assert_exit(&notes, 0, "notes list while audit is fail-closed");
+
+        for args in [
+            vec!["audit", "tail", "--json"],
+            vec!["audit", "summary", "--json"],
+        ] {
+            let output = grain_output(daemon.root(), &args);
+            assert_eq!(
+                output.status.code(),
+                Some(3),
+                "{args:?} must fail closed: stdout={} stderr={}",
+                stdout_text(&output),
+                stderr_text(&output)
+            );
+            let error = stderr_json(&output, &format!("{args:?} fail-closed error"));
+            assert_eq!(error["code"], "E_IO", "{args:?}: {error}");
+        }
+
+        let doctor = grain_output(daemon.root(), &["doctor", "check", "--json"]);
+        assert_eq!(
+            doctor.status.code(),
+            Some(3),
+            "doctor must report audit damage"
+        );
+        let doctor_codes = audit_doctor_codes(&doctor, "doctor audit damaged");
+        assert!(
+            doctor_codes.contains(&"audit.damaged".to_string()),
+            "{doctor_codes:?}"
+        );
+        let deep = grain_output(daemon.root(), &["doctor", "check", "--deep", "--json"]);
+        let deep_codes = audit_doctor_codes(&deep, "doctor deep audit damaged");
+        assert!(
+            deep_codes.contains(&"audit.corrupt_line".to_string()),
+            "{deep_codes:?}"
+        );
+
+        // No successful repair event for an unsafe repair; a WARN explains the
+        // fail-closed state. Audit data itself was never rewritten.
+        let log_text = std::fs::read_to_string(data.daemon_log_path()).expect("daemon.log");
+        assert!(
+            !log_text.contains("\"event\":\"audit.repair\""),
+            "unsafe repair must not emit a success event"
+        );
+        assert!(
+            log_text.contains("审计日志 fail-closed"),
+            "daemon must warn about the fail-closed audit: {log_text}"
+        );
+        assert_eq!(
+            audit_files_snapshot(&data),
+            before,
+            "doctor/queries must not rewrite damage"
+        );
+        daemon.stop();
+        format!(
+            "tailExit=3 summaryExit=3 doctorExit=3 notesExit=0 codes={:?}",
+            deep_codes
+        )
+    });
+}
+
+#[test]
+fn audit_append_p95_and_fail_closed_probe() {
+    case("audit_append_p95", || {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let data = DataDir::resolve_with(Some(dir.path()), None, None).expect("data dir");
+        data.ensure_runtime().expect("runtime dirs");
+        let engine = grain_core::Engine::open(data.clone()).expect("open engine");
+        let mut samples = Vec::new();
+        for index in 0..40 {
+            let started = Instant::now();
+            engine
+                .append_read_audit(
+                    grain_core::audit::AuditChannel::Cli,
+                    &format!("secrets/p95-{index:04}.md"),
+                    grain_core::audit::AuditOp::Read,
+                    grain_core::audit::AuditResult::Ok,
+                )
+                .expect("audit append");
+            samples.push(started.elapsed().as_secs_f64() * 1000.0);
+        }
+        samples.sort_by(f64::total_cmp);
+        let p95 = samples[(samples.len() * 95 / 100).min(samples.len() - 1)];
+        drop(engine);
+
+        // Fail-closed probe: damaged audit -> append fails (E_IO) and the probe
+        // never returns plaintext; notes reads still work.
+        let mut bytes = std::fs::read(data.audit_path()).expect("read audit");
+        bytes.extend_from_slice(b"garbage-line\n");
+        std::fs::write(data.audit_path(), &bytes).expect("write damage");
+        let engine = grain_core::Engine::open(data.clone()).expect("reopen engine");
+        let probe = |engine: &grain_core::Engine| -> grain_core::Result<String> {
+            engine.append_read_audit(
+                grain_core::audit::AuditChannel::Mcp,
+                "secrets/probe.md",
+                grain_core::audit::AuditOp::Read,
+                grain_core::audit::AuditResult::Ok,
+            )?;
+            Ok("PLAINTEXT-ONLY-AFTER-AUDIT".to_string())
+        };
+        let error = probe(&engine).expect_err("fail-closed probe must not return plaintext");
+        assert_eq!(error.code, grain_core::ErrorCode::Io);
+        engine
+            .list_notes(&grain_core::types::ListQuery::default())
+            .expect("notes list must not be blocked by audit damage");
+        format!(
+            "samples={} p95Ms={p95:.3} probe=E_IO notesExit=0",
+            samples.len()
+        )
+    });
+}
+
+#[test]
+fn audit_hard_kill_during_append_is_recoverable() {
+    case("audit_hard_kill", || {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let root = dir.path();
+        let data = DataDir::resolve_with(Some(root), None, None).expect("data dir");
+        data.ensure_runtime().expect("runtime dirs");
+        let mut settings = Settings::new();
+        settings
+            .set("daemon.port", json!(free_port()))
+            .expect("valid port");
+        settings
+            .set("audit.maxBytes", json!(1024 * 1024))
+            .expect("valid audit.maxBytes");
+        settings.save(&data.settings_path()).expect("settings");
+
+        let exe = std::env::current_exe().expect("current test exe");
+        let mut child = Command::new(exe)
+            .args(["--exact", "audit_child_append_worker", "--nocapture"])
+            .env(AUDIT_CHILD_DIR_ENV, root)
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn()
+            .expect("spawn audit child");
+        let stdout = child.stdout.take().expect("child stdout");
+        let mut reader = BufReader::new(stdout);
+        let mut acked = Vec::new();
+        let mut line = String::new();
+        while acked.len() < 300 {
+            line.clear();
+            if reader.read_line(&mut line).expect("read ack line") == 0 {
+                break;
+            }
+            if let Some(entry) = line.trim_end().strip_prefix("AUDIT_ACK\t") {
+                acked.push(entry.to_string());
+            }
+        }
+        // Hard kill: Windows TerminateProcess / Unix SIGKILL — no unwinding,
+        // destructors or flush, exactly the acceptance-22 crash semantics.
+        child.kill().expect("hard kill audit child");
+        let status = child.wait().expect("wait killed child");
+        assert!(
+            !status.success(),
+            "hard-killed child must not exit successfully"
+        );
+        drop(reader);
+        assert_eq!(
+            acked.len(),
+            300,
+            "parent must have observed 300 fsynced appends"
+        );
+
+        let start = grain_output(root, &["daemon", "start"]);
+        assert_exit(&start, 0, "daemon start after hard kill");
+        wait_ready_for(&data, Duration::from_secs(120));
+
+        let retained = retained_audit_entries(&data);
+        let retained_set: std::collections::HashSet<&str> =
+            retained.iter().map(String::as_str).collect();
+        for entry in &acked {
+            assert!(
+                retained_set.contains(entry.as_str()),
+                "acknowledged row lost after hard kill: {entry}"
+            );
+        }
+        assert!(
+            retained.len() >= acked.len(),
+            "hard kill lost rows: acked={} retained={}",
+            acked.len(),
+            retained.len()
+        );
+
+        let tail = grain_output(root, &["audit", "tail", "--json", "--limit", "1000"]);
+        assert_exit(&tail, 0, "audit tail after hard kill");
+        let tail_json = stdout_json(&tail, "audit tail");
+        let tail_lines = tail_json["lines"].as_array().expect("lines");
+        assert!(!tail_lines.is_empty());
+        let codes = audit_doctor_codes(
+            &grain_output(root, &["doctor", "check", "--deep", "--json"]),
+            "doctor deep after hard kill",
+        );
+        for code in &codes {
+            assert!(
+                !matches!(
+                    code.as_str(),
+                    "audit.corrupt_line" | "audit.chain_gap" | "audit.damaged"
+                ),
+                "hard kill must be repaired, not permanent damage: {codes:?}"
+            );
+        }
+        let stop = grain_output(root, &["daemon", "stop"]);
+        assert_exit(&stop, 0, "daemon stop after hard kill");
+        wait_daemon_stopped_for(&data, Duration::from_secs(20));
+        format!(
+            "acked=300 retained={} tailLines={} repairRepaired=true",
+            retained.len(),
+            tail_lines.len()
+        )
+    });
+}

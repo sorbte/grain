@@ -9,7 +9,7 @@ use crate::error::GrainError;
 
 /// Every IPC method registered by the P0 daemon. Used by the contract tests
 /// and by clients to fail fast on typos.
-pub const IPC_METHODS: [&str; 38] = [
+pub const IPC_METHODS: [&str; 39] = [
     "runtime.info",
     "daemon.stop",
     "mcp.info",
@@ -48,6 +48,7 @@ pub const IPC_METHODS: [&str; 38] = [
     "sync.doctor",
     "sync.trust",
     "audit.tail",
+    "audit.summary",
 ];
 
 /// Methods with no parameters (send `{}` or omit `params`).
@@ -315,6 +316,82 @@ pub struct TrashRestoreParams {
     pub id: String,
 }
 
+/// Params for `audit.tail` (`§7.4`): optional limit, default 100, max 1000,
+/// results in chronological order.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AuditTailParams {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub limit: Option<usize>,
+}
+
+/// Params for `audit.summary` (`§7.4`).
+///
+/// The CLI deliberately does not expose `--since` (`§7.1`); the IPC parameter
+/// stays as a pure additive field for future use.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AuditSummaryParams {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub since: Option<String>,
+}
+
+/// One line of the `audit.tail` result (`§7.4`/§7.7).
+///
+/// The public shape intentionally omits `hash`/`prev_hash`/`v`: the chain is an
+/// internal integrity aid, not a tamper-proof proof (`§5.7`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AuditLine {
+    pub ts: String,
+    pub channel: String,
+    pub entry: String,
+    pub op: String,
+    pub result: String,
+}
+
+impl AuditLine {
+    /// Project a persisted record onto the documented public shape.
+    pub fn from_record(record: &crate::audit::AuditRecord) -> Self {
+        Self {
+            ts: record.ts.clone(),
+            channel: record.channel.to_wire(),
+            entry: record.entry.clone(),
+            op: record.op.as_str().to_string(),
+            result: record.result.as_str().to_string(),
+        }
+    }
+}
+
+/// Result of `audit.tail` (`§7.4`).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AuditTailResult {
+    pub lines: Vec<AuditLine>,
+}
+
+/// Result of `audit.summary` (`§7.4`/§7.7): `{total,byChannel,byOp,lastAt}`,
+/// `lastAt` is null for an empty log.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AuditSummaryResult {
+    pub total: u64,
+    pub by_channel: std::collections::BTreeMap<String, u64>,
+    pub by_op: std::collections::BTreeMap<String, u64>,
+    pub last_at: Option<String>,
+}
+
+impl From<&crate::audit::AuditSummary> for AuditSummaryResult {
+    fn from(summary: &crate::audit::AuditSummary) -> Self {
+        Self {
+            total: summary.total,
+            by_channel: summary.by_channel.clone(),
+            by_op: summary.by_op.clone(),
+            last_at: summary.last_at.clone(),
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct OkResult {
     pub ok: bool,
@@ -374,5 +451,47 @@ mod tests {
         let request = JsonRpcRequest::new(Some(json!(1)), "notes.get", Some(json!({})));
         let error = request.params_as::<PathParams>().unwrap_err();
         assert_eq!(error.code, ErrorCode::Invalid);
+    }
+
+    #[test]
+    fn audit_methods_and_shapes_follow_the_contract() {
+        assert!(IPC_METHODS.contains(&"audit.tail"));
+        assert!(IPC_METHODS.contains(&"audit.summary"));
+        // Optional params: `{}`/absent parses to defaults (§7.4).
+        let tail: AuditTailParams = serde_json::from_value(json!({})).unwrap();
+        assert_eq!(tail.limit, None);
+        let summary: AuditSummaryParams = serde_json::from_value(json!({})).unwrap();
+        assert_eq!(summary.since, None);
+        let summary: AuditSummaryParams =
+            serde_json::from_value(json!({"since": "2026-01-01T00:00:00Z"})).unwrap();
+        assert_eq!(summary.since.as_deref(), Some("2026-01-01T00:00:00Z"));
+
+        let line = AuditLine {
+            ts: "2026-01-02T03:04:05.678Z".to_string(),
+            channel: "mcp-agent-codex".to_string(),
+            entry: "secrets/a.md".to_string(),
+            op: "read".to_string(),
+            result: "ok".to_string(),
+        };
+        assert_eq!(
+            serde_json::to_value(&line).unwrap(),
+            json!({
+                "ts": "2026-01-02T03:04:05.678Z",
+                "channel": "mcp-agent-codex",
+                "entry": "secrets/a.md",
+                "op": "read",
+                "result": "ok"
+            })
+        );
+        let summary = AuditSummaryResult {
+            total: 2,
+            by_channel: [("cli".to_string(), 2)].into_iter().collect(),
+            by_op: [("read".to_string(), 2)].into_iter().collect(),
+            last_at: None,
+        };
+        assert_eq!(
+            serde_json::to_value(&summary).unwrap(),
+            json!({"total":2,"byChannel":{"cli":2},"byOp":{"read":2},"lastAt":null})
+        );
     }
 }

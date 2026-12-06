@@ -489,6 +489,26 @@ fn run(data_dir: Option<PathBuf>) -> Result<()> {
     timing.mark("engine");
     logger.info("authority 已打开；writer 线程就绪（启动维护门已上锁）");
 
+    // §5.7/§4.3: the audit log was opened and repaired during Engine init, after
+    // the rotating event sink is installed it is announced here and before the
+    // daemon publishes `ready`. A fail-closed audit is reported (WARN) but never
+    // as a successful repair event and never by changing the global
+    // `ready`/`degraded` lifecycle (§10.2 clarification for this change).
+    if engine.announce_audit_repair() {
+        logger.info("audit.repair 已写入 daemon.log（启动修复截断了审计末尾半行）");
+    }
+    let audit_status = engine.audit_status();
+    if !audit_status.healthy {
+        let reason = audit_status
+            .failure
+            .as_ref()
+            .map(|failure| failure.reason.as_str())
+            .unwrap_or("-");
+        logger.warn(format!(
+            "审计日志 fail-closed（reason={reason}）：明文读取将返回 E_IO；未改变 daemon ready/degraded 状态，请运行 grain doctor check 获取恢复指引"
+        ));
+    }
+
     let mut lifecycle = Lifecycle {
         data_dir: data,
         logger: logger.clone(),

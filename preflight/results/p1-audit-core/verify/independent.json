@@ -1,0 +1,39 @@
+{
+  "spec": "p1-audit-core (audit, cli-contract, local-daemon)",
+  "change": "p1-audit-core",
+  "iteration": 1,
+  "independent": true,
+  "verifier": "lead (root agent)",
+  "generatedAt": "2026-12-06T21:25:00+08:00",
+  "verdict": "PASS",
+  "critical": [],
+  "warnings": [
+    "WSL2 is not native Linux; Linux evidence REP is wsl2-ubuntu2204-dev-01.",
+    "Real power-loss durability is not tested; only process-crash/kill consistency is evidenced.",
+    "Rotation crash e2e uses deterministic boundary aborts plus a real hard kill, not random-timing kill -9.",
+    "The real p1-secrets-agent plaintext-read fail-closed e2e is deferred to that change; this change verifies the Engine API and audit e2e.",
+    "A debug-only crash-injection hook is retained for acceptance-22 e2e; release ignores it.",
+    "The global health mapping for audit-unwritable remains an explicit follow-up; this change only fails closed on reads."
+  ],
+  "suggestions": [
+    "Rerun the ready Linux evidence script on a native ext4 runner before final closure.",
+    "Add the real secrets plaintext-read fail-closed e2e in p1-secrets-agent."
+  ],
+  "checks": {
+    "taskCompletion": "20/20",
+    "auditUnitTests": "52/52",
+    "acceptance22E2E": "7/7",
+    "workspaceLib": "PASS (core 500, server 66, CLI 49)",
+    "fmt": "PASS",
+    "clippy": "PASS",
+    "openspecValidateStrict": "PASS",
+    "dualPlatformEvidence": "PASS allPassed=true (Windows native, WSL2/ext4)"
+  },
+  "evidence": [
+    "preflight/results/p1-audit-core/verify/independent-review.md",
+    "preflight/results/p1-audit-core/README.md",
+    "preflight/results/p1-audit-core/windows/evidence.json",
+    "preflight/results/p1-audit-core/linux/evidence.json",
+    "docs/p1-audit-acceptance.md"
+  ]
+}

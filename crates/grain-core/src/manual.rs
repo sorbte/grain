@@ -44,6 +44,8 @@ Grain 是本地优先的个人知识库：Markdown（notes/<project>/<slug>.md�
   grain drift list | show <ts> | restore <ts> <path> | purge [--older-than D]
   grain trash list | restore <id> | purge [--older-than D]
   grain disk usage [--json]
+  grain audit tail [--limit N] [--json] / audit summary [--json]   审计只读查询
+  审计不是防篡改日志：同用户进程可改写；哈希链只能发现截断/删除。
   grain bench [--docs N] [--corpus DIR] [--corpus-source-kind synthetic|public|operator]
               [--corpus-source-label TEXT] [--corpus-license-note TEXT]
               [--out FILE] [--baseline FILE] [--tolerance X] [--json]
@@ -80,5 +82,14 @@ mod tests {
             );
         }
         assert!(!SKILL_TEXT.contains("secret_get"));
+        // Audit read-only commands + the documented non-tamper limitation are
+        // part of the shared CLI/MCP manual (`§5.7`/D9).
+        for needle in [
+            "grain audit tail",
+            "audit summary",
+            "审计不是防篡改日志：同用户进程可改写；哈希链只能发现截断/删除。",
+        ] {
+            assert!(SKILL_TEXT.contains(needle), "manual is missing {needle}");
+        }
     }
 }

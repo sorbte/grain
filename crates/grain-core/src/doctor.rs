@@ -6,6 +6,7 @@ use std::time::{Duration, Instant};
 
 use serde_json::json;
 
+use crate::audit::AuditHoleKind;
 use crate::authority::intent_state;
 use crate::engine::Engine;
 use crate::error::{GrainError, Result};
@@ -362,6 +363,12 @@ pub fn check(engine: &Engine, deep: bool, perf: bool, fix_acl: bool) -> Result<D
     // --- Password vault (read-only; never probes the keyring) ----------------
     check_vault(engine, &agent_inspection, &mut issues);
 
+    // --- Audit log (read-only; fail-closed never changes global health) ------
+    check_audit(engine, &mut issues);
+    if deep {
+        check_audit_deep(engine, &mut issues);
+    }
+
     // --- Deep object sampling ------------------------------------------------
     if deep {
         let sample_started = Instant::now();
@@ -691,9 +698,104 @@ pub(crate) fn acl_error(message: impl Into<String>) -> GrainError {
     GrainError::io_reason("permissions_not_private", message)
 }
 
+/// Report the cached/live audit state (`§5.7`/§10.3).
+///
+/// Audit damage or an unreadable/write-failing audit trail never changes the
+/// daemon's global `ready`/`degraded` state in this change; it is surfaced here
+/// with an actionable manual-archive instruction. `doctor` is read-only.
+fn check_audit(engine: &Engine, issues: &mut Vec<DoctorIssue>) {
+    let status = engine.audit_status();
+    let repair_hint = "归档 .grain/audit.jsonl* 中损坏段后重启 daemon（grain daemon restart）";
+    if !status.healthy {
+        let failure = status.failure.as_ref();
+        issues.push(issue(
+            "audit.damaged",
+            format!(
+                "审计日志不可用（fail-closed）：{}；明文读取会返回 E_IO；请{repair_hint}；doctor --deep 可查看逐行明细",
+                failure
+                    .map(|failure| failure.message.clone())
+                    .unwrap_or_else(|| "原因未知".to_string())
+            ),
+            json!({
+                "reason": failure.map(|failure| failure.reason.clone()),
+                "damage": status.damage,
+                "repair": repair_hint,
+            }),
+        ));
+    }
+    if let Some(anomaly) = &status.rotation_anomaly {
+        if !issues
+            .iter()
+            .any(|existing| existing.code == "audit.rotation_anomaly")
+        {
+            issues.push(issue(
+                "audit.rotation_anomaly",
+                format!(
+                    "审计轮转状态无法安全分类：{}；已保留全部文件，请人工归档后重启 daemon",
+                    anomaly.message
+                ),
+                json!({
+                    "presentOrdinals": anomaly.present_ordinals,
+                    "reason": anomaly.reason,
+                }),
+            ));
+        }
+    }
+}
+
+/// `doctor check --deep`: report each chain hole with segment/line details and
+/// never modify the audit files (`§5.7`).
+///
+/// Numbering holes and unverifiable chain starts are normal rotation history
+/// (retention eviction/interrupted rotation) and MUST NOT become findings.
+fn check_audit_deep(engine: &Engine, issues: &mut Vec<DoctorIssue>) {
+    let report = match engine.audit_verify() {
+        Ok(report) => report,
+        Err(error) => {
+            issues.push(issue(
+                "audit.unreadable",
+                format!(
+                    "审计日志无法读取/校验：{}；请检查 .grain/audit.jsonl* 权限并运行 doctor 后重试",
+                    error.message
+                ),
+                json!({ "reason": error.reason() }),
+            ));
+            return;
+        }
+    };
+    for hole in &report.holes {
+        let code = match hole.kind {
+            AuditHoleKind::UnparseableLine | AuditHoleKind::UnknownVersion => "audit.corrupt_line",
+            AuditHoleKind::PrevHashMismatch => "audit.chain_gap",
+            AuditHoleKind::RotationAnomaly => "audit.rotation_anomaly",
+            // Normal rotation history, not corruption (§5.7).
+            AuditHoleKind::MissingOrdinal | AuditHoleKind::ChainStartUnverified => continue,
+        };
+        if issues.iter().any(|existing| existing.code == code) {
+            continue;
+        }
+        issues.push(issue(
+            code,
+            format!(
+                "审计段 {} 第 {} 行异常（{}）：未自动修复；请归档损坏段后重启 daemon",
+                hole.segment,
+                hole.line,
+                hole.reason.as_deref().unwrap_or(hole.kind.as_str())
+            ),
+            json!({
+                "segment": hole.segment,
+                "line": hole.line,
+                "kind": hole.kind.as_str(),
+                "reason": hole.reason,
+            }),
+        ));
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::audit::{AuditChannel, AuditOp, AuditResult};
     use crate::authority::{intent_kind, intent_source, intent_state, FileRecord, IntentRecord};
     use crate::layout::DataDir;
     use crate::types::Domain;
@@ -1185,5 +1287,113 @@ mod tests {
         );
         assert!(platform::verify_private(&vault_dir, true).is_ok());
         assert!(platform::verify_private(&meta, false).is_ok());
+    }
+
+    // -----------------------------------------------------------------------
+    // Audit findings (tasks 5.4): read-only, no auto-repair, numbering holes
+    // and chain-start-unverified are normal rotation history.
+    // -----------------------------------------------------------------------
+
+    fn audit_data_dir() -> (tempfile::TempDir, DataDir) {
+        let dir = tempdir().unwrap();
+        let data = DataDir::resolve_with(Some(dir.path()), None, None).unwrap();
+        data.ensure_runtime().unwrap();
+        (dir, data)
+    }
+
+    fn append_audit(engine: &Engine, entry: &str) {
+        engine
+            .append_read_audit(AuditChannel::Cli, entry, AuditOp::Read, AuditResult::Ok)
+            .unwrap();
+    }
+
+    #[test]
+    fn audit_damage_is_reported_and_doctor_does_not_touch_it() {
+        let (_dir, data) = audit_data_dir();
+        {
+            let engine = Engine::open(data.clone()).unwrap();
+            append_audit(&engine, "secrets/a.md");
+        }
+        let mut bytes = std::fs::read(data.audit_path()).unwrap();
+        bytes.extend_from_slice(b"garbage-line\n");
+        std::fs::write(data.audit_path(), &bytes).unwrap();
+        let before = std::fs::read(data.audit_path()).unwrap();
+
+        let engine = Engine::open(data.clone()).unwrap();
+        assert!(!engine.audit_status().healthy);
+        let report = engine.doctor_check(false, false, false).unwrap();
+        assert!(
+            !report.ok,
+            "fail-closed audit must make doctor report an issue"
+        );
+        assert!(
+            codes(&report).contains(&"audit.damaged"),
+            "codes: {:?}",
+            codes(&report)
+        );
+        let deep = engine.doctor_check(true, false, false).unwrap();
+        assert!(
+            codes(&deep).contains(&"audit.corrupt_line"),
+            "deep codes: {:?}",
+            codes(&deep)
+        );
+        assert_eq!(
+            std::fs::read(data.audit_path()).unwrap(),
+            before,
+            "doctor must not modify audit data"
+        );
+    }
+
+    #[test]
+    fn audit_numbering_hole_alone_is_not_a_finding() {
+        let (_dir, data) = audit_data_dir();
+        {
+            let engine = Engine::open(data.clone()).unwrap();
+            append_audit(&engine, "secrets/a.md");
+            append_audit(&engine, "secrets/b.md");
+        }
+        // Simulate an interrupted rotation that left `.2` and no current: the
+        // missing `.1` is a numbering hole, not corruption.
+        std::fs::rename(data.audit_path(), data.grain_dir().join("audit.jsonl.2")).unwrap();
+
+        let engine = Engine::open(data.clone()).unwrap();
+        let report = engine.audit_verify().unwrap();
+        assert!(
+            !report.damage,
+            "numbering hole must not be damage: {report:?}"
+        );
+        let deep = engine.doctor_check(true, false, false).unwrap();
+        assert!(
+            !codes(&deep).iter().any(|code| code.starts_with("audit.")),
+            "numbering holes must not produce audit findings: {:?}",
+            codes(&deep)
+        );
+    }
+
+    #[test]
+    fn audit_rotation_anomaly_is_a_deep_finding() {
+        let (_dir, data) = audit_data_dir();
+        {
+            let engine = Engine::open(data.clone()).unwrap();
+            append_audit(&engine, "secrets/a.md");
+            append_audit(&engine, "secrets/b.md");
+        }
+        // Unclassifiable surviving set: `.2` and `.4` with two numbering holes.
+        let current = std::fs::read(data.audit_path()).unwrap();
+        std::fs::write(data.grain_dir().join("audit.jsonl.2"), &current).unwrap();
+        std::fs::write(data.grain_dir().join("audit.jsonl.4"), &current).unwrap();
+
+        let engine = Engine::open(data.clone()).unwrap();
+        let report = engine.audit_verify().unwrap();
+        assert!(
+            !report.damage,
+            "an unclassifiable rotation is not line damage"
+        );
+        let deep = engine.doctor_check(true, false, false).unwrap();
+        assert!(
+            codes(&deep).contains(&"audit.rotation_anomaly"),
+            "deep codes: {:?}",
+            codes(&deep)
+        );
     }
 }

@@ -1,0 +1,23 @@
+ M crates/grain-cli/src/commands/mod.rs
+ M crates/grain-cli/src/human.rs
+ M crates/grain-cli/src/lib.rs
+ M crates/grain-core/src/constants.rs
+ M crates/grain-core/src/doctor.rs
+ M crates/grain-core/src/engine/mod.rs
+ M crates/grain-core/src/lib.rs
+ M crates/grain-core/src/manual.rs
+ M crates/grain-core/src/protocol.rs
+ M crates/grain-core/src/vault/mod.rs
+ M crates/grain-server/src/daemon.rs
+ M crates/grain-server/src/ipc.rs
+ M crates/grain/tests/e2e_acceptance.rs
+ M docs/README.md
+ M docs/architecture.md
+ M preflight/README.md
+?? crates/grain-cli/src/commands/audit.rs
+?? crates/grain-core/src/audit/
+?? crates/grain-core/src/engine/audit.rs
+?? crates/grain-core/src/secrets/
+?? docs/p1-audit-acceptance.md
+?? preflight/audit/
+?? preflight/results/p1-audit-core/

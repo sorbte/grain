@@ -160,6 +160,48 @@ pub const FS_RETRY_MAX_MS: u64 = 1000;
 /// `notes_scan` sidecar sample cap kept in `health.json`.
 pub const HEALTH_SAMPLE_CAP: usize = 1000;
 
+// ---------------------------------------------------------------------------
+// Secret entries (`docs/architecture.md` §5.3/§6.6/§7.2)
+//
+// These are the single source of truth for the `p1-secrets-agent` format core.
+// `vault::crypto` already encodes the same payload v1 contract for the landed
+// vault primitives; `secrets::payload` uses these constants and cross-checks
+// that the two definitions cannot drift without a test failure.
+// ---------------------------------------------------------------------------
+
+/// Secret entry block / plaintext payload format version (`§5.12`).
+pub const SECRET_FORMAT_VERSION: u32 = 1;
+
+/// AAD domain prefix for an entry inside the data directory (`§5.3`).
+pub const SECRET_AAD_DOMAIN: &str = "main:v1";
+
+/// Fenced code block language tag inside `secrets/<slug>.md` (`§5.3`).
+pub const SECRET_BLOCK_FENCE: &str = "grain-secret";
+
+/// AES-256-GCM nonce length of an entry block (`§5.3`: 12 bytes).
+pub const SECRET_NONCE_BYTES: usize = 12;
+
+/// AES-256-GCM detached tag length of an entry block (`§5.3`: 16 bytes).
+pub const SECRET_TAG_BYTES: usize = 16;
+
+/// Maximum size of one decrypted payload field value (`§5.3`: 8 KiB).
+pub const SECRET_MAX_FIELD_VALUE_BYTES: usize = 8 * 1024;
+
+/// Maximum size of the whole serialized decrypted payload (`§5.3`: 16 KiB).
+pub const SECRET_MAX_PAYLOAD_BYTES: usize = 16 * 1024;
+
+/// Maximum characters of a payload field key (`^[a-z][a-z0-9_-]{0,63}$`, `§5.3`).
+pub const SECRET_MAX_FIELD_KEY_CHARS: usize = 64;
+
+/// Minimum number of refs accepted by `secret_resolve` (`§6.6`/§7.2: 1–50).
+pub const SECRET_REFS_MIN: usize = 1;
+
+/// Maximum number of refs accepted by `secret_resolve` (`§6.6`/§7.2: 1–50).
+pub const SECRET_REFS_MAX: usize = 50;
+
+/// Frontmatter fields that may be plaintext in a secret entry (`§5.3`).
+pub const SECRET_FRONTMATTER_FIELDS: [&str; 3] = ["title", "created", "updated"];
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -200,5 +242,27 @@ mod tests {
             FRONTMATTER_FIELD_ORDER,
             ["title", "project", "type", "tags", "keywords", "created", "updated"]
         );
+    }
+
+    /// `docs/architecture.md` §5.3/§6.6/§7.2: the secret format limits are a
+    /// stable contract consumed by `secrets::payload`/`secrets::refs`.
+    #[test]
+    fn secret_format_limits_match_architecture() {
+        assert_eq!(SECRET_FORMAT_VERSION, 1);
+        assert_eq!(SECRET_AAD_DOMAIN, "main:v1");
+        assert_eq!(SECRET_BLOCK_FENCE, "grain-secret");
+        assert_eq!(SECRET_NONCE_BYTES, 12);
+        assert_eq!(SECRET_TAG_BYTES, 16);
+        assert_eq!(SECRET_MAX_FIELD_VALUE_BYTES, 8 * 1024);
+        assert_eq!(SECRET_MAX_PAYLOAD_BYTES, 16 * 1024);
+        assert_eq!(SECRET_MAX_FIELD_KEY_CHARS, 64);
+        assert_eq!(SECRET_REFS_MIN, 1);
+        assert_eq!(SECRET_REFS_MAX, 50);
+        assert_eq!(SECRET_FRONTMATTER_FIELDS, ["title", "created", "updated"]);
+        // The "whole payload" limit must leave room for the per-field limit.
+        const { assert!(SECRET_MAX_PAYLOAD_BYTES > SECRET_MAX_FIELD_VALUE_BYTES) };
+        // `secret_set` reuses the note slug suffix range `-2`…`-999` (§5.3).
+        assert_eq!(MAX_SLUG_SUFFIX, 999);
+        const { assert!(SECRET_REFS_MIN <= SECRET_REFS_MAX) };
     }
 }

@@ -1,0 +1,506 @@
+{
+  "schemaVersion": 1,
+  "change": "p1-audit-core",
+  "kind": "linux-evidence",
+  "platform": "linux",
+  "wsl2": true,
+  "repId": "wsl2-ubuntu2204-dev-01",
+  "hostProfile": {
+    "v": 1,
+    "schema": "grain-rep-host-profile-v1",
+    "kind": "reference-environment-profile",
+    "repId": "wsl2-ubuntu2204-dev-01",
+    "platform": "linux",
+    "collectedAt": "2026-12-06T13:08:04Z",
+    "osVersion": "22.04",
+    "osBuild": "22.04",
+    "osCaption": "Ubuntu 22.04.5 LTS",
+    "kernel": "5.15.167.4-microsoft-standard-WSL2",
+    "arch": "x86_64",
+    "vmOrPhysical": "vm",
+    "vmOrPhysicalBasis": "systemd-detect-virt -> wsl",
+    "wsl2": true,
+    "native": false,
+    "wsl2OrNativeSource": "kernel release contains 'microsoft' -> WSL2 (not native Linux)",
+    "cpuModel": "11th Gen Intel(R) Core(TM) i7-11700 @ 2.50GHz",
+    "physicalCores": 2,
+    "physicalCoresNote": "lscpu -p=CORE,SOCKET unique pairs",
+    "logicalCores": 4,
+    "cpuMaxClockMhz": null,
+    "ramMb": 7946,
+    "dataDirFs": "ext4",
+    "dataDirFsSource": "df -T (nearest existing probe path; the path itself is not recorded)",
+    "dataDirVolume": "/dev/sdc",
+    "dataDirProbe": "data-directory filesystem probe; the path itself is not recorded",
+    "diskType": "unknown",
+    "diskTypeSource": "lsblk unavailable",
+    "powerPlan": "unknown",
+    "powerPlanGuid": "null",
+    "powerPlanSource": "unavailable",
+    "defender": {
+      "available": false,
+      "source": "not applicable on Linux",
+      "note": "not applicable on Linux (Microsoft Defender status is a Windows REP field)"
+    },
+    "antivirus": {
+      "note": "Linux AV/EDR not enumerated (best effort); no Defender/AV/indexer state is invented for Linux"
+    },
+    "indexer": {
+      "available": false,
+      "source": "not applicable on Linux",
+      "note": "not applicable on Linux (WSearch indexer is a Windows REP field)"
+    },
+    "runner": {
+      "kind": "developer-host",
+      "isCi": false,
+      "ciProvider": null,
+      "runnerName": null,
+      "source": "environment variables (GITHUB_ACTIONS/CI/RUNNER_NAME)"
+    },
+    "hostIdentity": {
+      "hostName": "root",
+      "hostIdentityNote": "Linux/WSL2 host identified by hostname only; no user name, user paths or tokens are collected."
+    },
+    "concurrency": {
+      "note": "Other builds/tests/daemons may run on this host while a measurement runs; the REP records the state at collection time (process counts below). Absolute CLI/startup latencies are noisier on a busy host.",
+      "processCounts": {
+        "grain": 1,
+        "cargo": 0,
+        "rustc": 0
+      }
+    },
+    "concurrencyNote": "Other builds/tests/daemons may run on this host while a measurement runs; the REP records the state at collection time (process counts below). Absolute CLI/startup latencies are noisier on a busy host.",
+    "notes": [
+      "Unavailable fields are reported as unknown/null with a source note; they are never guessed.",
+      "The REP binds actual thresholds (design D2); changing OS/kernel build, reference hardware, WSL2 version or power policy invalidates the old actual threshold and requires re-measurement (see preflight/p0-bench/REP.md).",
+      "Linux data directories must be on ext4; /mnt/* (drvfs/9p) is recorded as a warning and is never used for measurements.",
+      "No user data, tokens, secrets or user file paths are written by this collector."
+    ],
+    "requiredFields": {
+      "repId": true,
+      "platform": true,
+      "osVersion": true,
+      "osBuild": true,
+      "arch": true,
+      "vmOrPhysical": true,
+      "wsl2OrNative": true,
+      "cpuModel": true,
+      "physicalCores": true,
+      "logicalCores": true,
+      "ramMb": true,
+      "dataDirFs": true,
+      "diskType": true,
+      "powerPlan": true,
+      "defender": "not applicable on Linux",
+      "indexer": "not applicable on Linux",
+      "runnerIdentity": true,
+      "concurrency": true,
+      "collectedAt": true
+    }
+  },
+  "generatedAt": "2026-12-06T21:16:01+0800",
+  "filesystem": {
+    "dataDirFs": "ext4",
+    "dfT": "filesystem     type  1k-blocks     used available use% mounted on\n/dev/sdc       ext4 1055762868 49219080 952840316   5% /\n",
+    "repo": "/root/grain"
+  },
+  "git": {
+    "head": "6e7a22a7319bb1042f27388765df46303d142759",
+    "dirty": true,
+    "statusEntries": 724
+  },
+  "binary": {
+    "path": "target/debug/grain",
+    "sha256": "ec26866f8dee38dcd7b610967702cb4d63883184f0369b66302bd373bbec99b8"
+  },
+  "sourceFiles": {
+    "crates/grain-core/src/audit/mod.rs": "ddb43561503e8ff0c0144f9c54f149065477381e71a36e71b9f9fb3af566d536",
+    "crates/grain-core/src/audit/format.rs": "1fb7fe6322840499f9ea2ee45a84f7df7b3a0686aaeb9b8606d37a73e0005791",
+    "crates/grain-core/src/audit/segments.rs": "080d09f5eb55c82d3ff93aa835eea58e8c8805585a25dbae9f5a7c4a608e05c8",
+    "crates/grain-core/src/audit/chain.rs": "e475073dffbecc9e4e7d02d1278c9b52c09fbf8512f3afd18fe45890de529079",
+    "crates/grain-core/src/audit/rotator.rs": "5d8094bf162ea7b1475195a14270ebc5c52299003360cbe051eab512637251f0",
+    "crates/grain-core/src/audit/log.rs": "c6825abbd921135f60fd9861e3264074db2ed4a0cae3c45d2583fe217077c054",
+    "crates/grain-core/src/audit/tests.rs": "8bbb23e1dd6584a6a824efbee9be8ce2a4a8d7eee1b98666ae69713f308e0942",
+    "crates/grain-core/src/engine/audit.rs": "182361034016cd392742220d81ee8341ebbaa200f7b0badc668277a5b7cb76f5",
+    "crates/grain-core/src/engine/mod.rs": "1f915491a683430f61717b0b8dd1849ad80a40039ccd286172a6abf89649c63e",
+    "crates/grain-core/src/protocol.rs": "32023b67bc8d9af4e2702777a018a8ab4e927957f712621cfd7b50b256794aae",
+    "crates/grain-core/src/doctor.rs": "ebe301ada904b0420a1f23fdfa8e1bc8d32779c7e8ddd32fd63842dad3551cc5",
+    "crates/grain-core/src/manual.rs": "d9ba04ca78016c95a878f38b8329204899943dbfa8a270f6735ac877be23b595",
+    "crates/grain-server/src/daemon.rs": "05d4eb1a4eb69d736fd757e7814553e8e7a1168ad4dda96b703e2e64eba00468",
+    "crates/grain-server/src/ipc.rs": "9a54f27fd80240cd614f52cff7da69789f01b155f3d6334e5a16cccfc5d868c5",
+    "crates/grain-cli/src/lib.rs": "a2dd0c36d7328c6852c29e1e424b9f35a46bcfa61b5319532f4c8ba298b1981c",
+    "crates/grain-cli/src/human.rs": "3957c3a3f09530052f5b63e614b657bc54556293c412b2b6b2a0e35e460422ef",
+    "crates/grain-cli/src/commands/mod.rs": "97e747e5c3bc54e1eeb9c17d4db513cca397ed17719c1ab174c77e67b9c23a8e",
+    "crates/grain-cli/src/commands/audit.rs": "43bb44fb54208dab7f72e8eaf7f93dec8519f177858f5b114c75c55931a2390d",
+    "crates/grain/tests/e2e_acceptance.rs": "3bc14987f989b9eb5af4bbe98128f33e400f2968ef7a799f1f405a7a7c836b28"
+  },
+  "environmentNote": "TMPDIR mapped to .buildtmp/test-temp-linux (ext4); WSL2 is not native Linux (REP.md)",
+  "gates": [
+    {
+      "name": "fmt",
+      "command": "cargo fmt --all --check",
+      "exitCode": 0,
+      "durationMs": 1250.5,
+      "log": "/mnt/e/M/Rust/grain/preflight/results/p1-audit-core/linux/raw/cargo-fmt.log"
+    },
+    {
+      "name": "clippy",
+      "command": "cargo clippy --workspace --all-targets -- -D warnings",
+      "exitCode": 0,
+      "durationMs": 10729.5,
+      "log": "/mnt/e/M/Rust/grain/preflight/results/p1-audit-core/linux/raw/clippy.log"
+    },
+    {
+      "name": "workspace_lib",
+      "command": "cargo test --workspace --lib",
+      "exitCode": 0,
+      "durationMs": 139211.6,
+      "log": "/mnt/e/M/Rust/grain/preflight/results/p1-audit-core/linux/raw/workspace-lib.log"
+    },
+    {
+      "name": "vault_cli_e2e",
+      "command": "cargo test -p grain --test vault_cli_e2e",
+      "exitCode": 0,
+      "durationMs": 15768.1,
+      "log": "/mnt/e/M/Rust/grain/preflight/results/p1-audit-core/linux/raw/vault-cli-e2e.log"
+    },
+    {
+      "name": "audit_unit",
+      "command": "cargo test -p grain-core --lib audit::",
+      "exitCode": 0,
+      "durationMs": 36322.7,
+      "log": "/mnt/e/M/Rust/grain/preflight/results/p1-audit-core/linux/raw/audit-unit.log"
+    },
+    {
+      "name": "linux_dir_fsync",
+      "command": "cargo test -p grain-core --lib audit::tests::linux_",
+      "exitCode": 0,
+      "durationMs": 826.1,
+      "log": "/mnt/e/M/Rust/grain/preflight/results/p1-audit-core/linux/raw/audit-linux-dir-fsync.log"
+    },
+    {
+      "name": "audit_e2e",
+      "command": "cargo test -p grain --test e2e_acceptance audit_ -- --test-threads=1 --nocapture",
+      "exitCode": 0,
+      "durationMs": 84804.8,
+      "log": "/mnt/e/M/Rust/grain/preflight/results/p1-audit-core/linux/raw/audit-e2e.log"
+    },
+    {
+      "name": "full_e2e",
+      "command": "cargo test -p grain --test e2e_acceptance -- --test-threads=1 --nocapture",
+      "exitCode": 0,
+      "durationMs": 187364.7,
+      "log": "/mnt/e/M/Rust/grain/preflight/results/p1-audit-core/linux/raw/e2e-full.log"
+    }
+  ],
+  "tests": {
+    "workspaceLib": {
+      "suites": 4,
+      "passed": 611,
+      "failed": 0
+    },
+    "auditUnit": {
+      "suites": 1,
+      "passed": 54,
+      "failed": 0
+    },
+    "vaultCliE2E": {
+      "suites": 1,
+      "passed": 2,
+      "failed": 0
+    },
+    "linuxDirFsync": {
+      "suites": 1,
+      "passed": 2,
+      "failed": 0
+    }
+  },
+  "e2eCases": [
+    {
+      "name": "audit_append_p95",
+      "status": "pass",
+      "ms": 1353,
+      "detail": "samples=40 p95Ms=167.382 probe=E_IO notesExit=0"
+    },
+    {
+      "name": "audit_fail_closed",
+      "status": "pass",
+      "ms": 1327,
+      "detail": "tailExit=3 summaryExit=3 doctorExit=3 notesExit=0 codes=[\"audit.damaged\", \"audit.corrupt_line\"]"
+    },
+    {
+      "name": "audit_hard_kill",
+      "status": "pass",
+      "ms": 3524,
+      "detail": "acked=300 retained=300 tailLines=300 repairRepaired=true"
+    },
+    {
+      "name": "audit_missing_current",
+      "status": "pass",
+      "ms": 1838,
+      "detail": "records=4 tailLines=4"
+    },
+    {
+      "name": "audit_rotation_crash",
+      "status": "pass",
+      "ms": 8789,
+      "detail": "step=1 acked=856 retained=856 tailLines=856"
+    },
+    {
+      "name": "audit_rotation_crash",
+      "status": "pass",
+      "ms": 9925,
+      "detail": "step=2 acked=856 retained=856 tailLines=856"
+    },
+    {
+      "name": "audit_rotation_crash",
+      "status": "pass",
+      "ms": 17702,
+      "detail": "step=3 acked=1712 retained=1712 tailLines=1000"
+    },
+    {
+      "name": "audit_rotation_crash",
+      "status": "pass",
+      "ms": 17214,
+      "detail": "step=4 acked=1712 retained=1712 tailLines=1000"
+    },
+    {
+      "name": "audit_rotation_crash",
+      "status": "pass",
+      "ms": 17763,
+      "detail": "step=5 acked=1712 retained=1712 tailLines=1000"
+    },
+    {
+      "name": "audit_startup_repair",
+      "status": "pass",
+      "ms": 2466,
+      "detail": "truncatedBytes=256 tailLines=1 repairEvents=1"
+    }
+  ],
+  "fullE2ECases": [
+    {
+      "name": "audit_append_p95",
+      "status": "pass",
+      "ms": 1503,
+      "detail": "samples=40 p95Ms=29.944 probe=E_IO notesExit=0"
+    },
+    {
+      "name": "audit_fail_closed",
+      "status": "pass",
+      "ms": 1994,
+      "detail": "tailExit=3 summaryExit=3 doctorExit=3 notesExit=0 codes=[\"audit.damaged\", \"audit.corrupt_line\"]"
+    },
+    {
+      "name": "audit_hard_kill",
+      "status": "pass",
+      "ms": 4102,
+      "detail": "acked=300 retained=300 tailLines=300 repairRepaired=true"
+    },
+    {
+      "name": "audit_missing_current",
+      "status": "pass",
+      "ms": 2151,
+      "detail": "records=4 tailLines=4"
+    },
+    {
+      "name": "audit_rotation_crash",
+      "status": "pass",
+      "ms": 9911,
+      "detail": "step=1 acked=856 retained=856 tailLines=856"
+    },
+    {
+      "name": "audit_rotation_crash",
+      "status": "pass",
+      "ms": 9929,
+      "detail": "step=2 acked=856 retained=856 tailLines=856"
+    },
+    {
+      "name": "audit_rotation_crash",
+      "status": "pass",
+      "ms": 17663,
+      "detail": "step=3 acked=1712 retained=1712 tailLines=1000"
+    },
+    {
+      "name": "audit_rotation_crash",
+      "status": "pass",
+      "ms": 18262,
+      "detail": "step=4 acked=1712 retained=1712 tailLines=1000"
+    },
+    {
+      "name": "audit_rotation_crash",
+      "status": "pass",
+      "ms": 17463,
+      "detail": "step=5 acked=1712 retained=1712 tailLines=1000"
+    },
+    {
+      "name": "audit_startup_repair",
+      "status": "pass",
+      "ms": 3318,
+      "detail": "truncatedBytes=256 tailLines=1 repairEvents=1"
+    },
+    {
+      "name": "bench_tolerance_multiplier_contract",
+      "status": "pass",
+      "ms": 1815,
+      "detail": "默认 1.20 运行成功 docs=4；--tolerance 1.20 接受；0.20/0.9/0/-0.2 均为 E_INVALID exit=2"
+    },
+    {
+      "name": "cli_contract_exit_codes_and_json_stdout",
+      "status": "pass",
+      "ms": 1905,
+      "detail": "status=0、未知命令=2、notes get=3、零命中=1（reason=no_results）"
+    },
+    {
+      "name": "crash_recovery_drift_restore_interrupted",
+      "status": "pass",
+      "ms": 7055,
+      "detail": "留证 /root/grain/.buildtmp/test-temp-linux/.tmpuuTrlt/.grain/drift/20261206T131429Z/notes/drift/漂移崩溃笔记.md 后 kill；重启 10.095169ms 内还原权威 len=176 fnv1a=aca8e040db3b48e9；外部字节仍在留证、无残留 intent"
+    },
+    {
+      "name": "crash_recovery_index_rebuild_interrupted",
+      "status": "pass",
+      "ms": 33701,
+      "detail": "100 篇语料；重建代际 000000000002 出现后 kill daemon（rebuild CLI 退 Some(3)）；重启 status state=ok indexReady=true 检索=100（非诚实 ok=false）；再次 rebuild 后 ok、检索=100"
+    },
+    {
+      "name": "crash_recovery_mid_write_kill_has_unique_result",
+      "status": "pass",
+      "ms": 5541,
+      "detail": "小笔记 notes/crash/崩溃前小笔记.md 完整；in-flight 请求 1049971B（kill 时连接被中断（无完整成功响应））；崩溃后 intent=1 个 [\"write:authority_committed\"]；重启 recovery：2026-12-06T13:15:09.141Z INFO pid=55905 recovery 完成 intents=1 converged=1 indexRepaired=0 degraded=false；大笔记 len=1048576 fnv1a=449b98b627a2048f 结果=完整存在且字节一致"
+    },
+    {
+      "name": "crash_recovery_restart_and_second_instance_lock",
+      "status": "pass",
+      "ms": 1977,
+      "detail": "kill pid=55931 → restart pid=55965，2 篇笔记一致；第二实例 E_LOCKED=55965"
+    },
+    {
+      "name": "crash_recovery_sqlite_wal_and_shm_residue",
+      "status": "pass",
+      "ms": 2063,
+      "detail": "硬杀后残留 wal=234872B shm=32768B；重启 recovery：2026-12-06T13:15:13.301Z INFO pid=56028 recovery 完成 intents=0 converged=0 indexRepaired=0 degraded=false；3 篇正文一致、权威行数一致"
+    },
+    {
+      "name": "crash_recovery_trash_restore_after_kill",
+      "status": "pass",
+      "ms": 1583,
+      "detail": "kb_delete → kill → 重启 trash 行 1f1430233ee0d21fc26d10706690397f 可列；restore 后 len=176 fnv1a=2b686aedf028fc0b 字节一致"
+    },
+    {
+      "name": "daemon_lifecycle_start_health_record_stop",
+      "status": "pass",
+      "ms": 1385,
+      "detail": "pid=56107 port=39565 默认设置；stop 后 pid=null、进程退出、可再次启动"
+    },
+    {
+      "name": "daemon_start_fails_fast_when_child_exits_before_ready",
+      "status": "pass",
+      "ms": 590,
+      "detail": "elapsed=555.318336ms、exit=3、无残留 daemon"
+    },
+    {
+      "name": "degraded_startup_reconcile_timeout_write_busy_read_old_and_restart",
+      "status": "pass",
+      "ms": 14215,
+      "detail": "对账超预算→state=degraded ready=false indexReady=false、写 E_BUSY（无新文件）、读旧代际 notes/grain/降级对账笔记.md 与检索可用、doctor 修复命令、daemon.log 记录一次；重启后 ready/indexReady 恢复"
+    },
+    {
+      "name": "index_rebuild_conflict_and_accept_external",
+      "status": "pass",
+      "ms": 1835,
+      "detail": "E_CONFLICT 含路径 notes/grain/重建冲突笔记.md（exit 3）；--accept-external 后正文含外部标记并重建 rows="
+    },
+    {
+      "name": "linux_permission_errors_are_actionable",
+      "status": "pass",
+      "ms": 99,
+      "detail": "privileged=true；A 父路径为文件→E_IO 无骨架；B skipped(privileged user: 绕过权限位，需普通用户运行)；C 锁路径被占→E_IO 无骨架且有日志"
+    },
+    {
+      "name": "mcp_http_8mib_round_trip_and_limits",
+      "status": "pass",
+      "ms": 12563,
+      "detail": "len=8388608 fnv1a=c124480f73cbba0d 经 MCP kb_get 与 IPC notes.get 完整往返；8MiB+1/U+0007 被 E_INVALID 拒绝；全换行最坏转义 notes/grainescape/八兆全换行最坏转义.md: HTTP 请求 16777601B → kb_get 响应 33554777B，len=8388608 fnv1a=48d06fbb20222325 字节一致"
+    },
+    {
+      "name": "mcp_http_tools_auth_version_and_crud",
+      "status": "pass",
+      "ms": 2166,
+      "detail": "8 tools; CJK note notes/知识库/缓存穿透与连接池.md; 401/400 gates; CRUD 一致"
+    },
+    {
+      "name": "non_ascii_data_dir_and_long_paths",
+      "status": "pass",
+      "ms": 1537,
+      "detail": "数据目录 /root/grain/.buildtmp/test-temp-linux/.tmpAE6ZWj/Grain 数据 目录/知识库 space 层；非 ASCII 笔记 notes/知识库/非ASCII数据目录笔记.md（len=45）；长标题路径 139"
+    },
+    {
+      "name": "stdio_proxy_mirrors_http_and_exits_zero",
+      "status": "pass",
+      "ms": 1742,
+      "detail": "8 个工具、kb_list 1 条与 HTTP 一致；EOF 退出 0，stdout 无日志污染"
+    },
+    {
+      "name": "watch_drift_restore_and_evidence",
+      "status": "pass",
+      "ms": 6334,
+      "detail": "外部字节已留证 /root/grain/.buildtmp/test-temp-linux/.tmpXRs5eH/.grain/drift/20261206T131557Z/notes/grain/漂移还原笔记.md（len=212 fnv1a=c9bfae2e6e750c94）并还原权威 len=178 fnv1a=e40b7c0ad77aece7"
+    },
+    {
+      "name": "windows_non_ascii_notes_and_doctor",
+      "status": "pass",
+      "ms": 2751,
+      "detail": "非 ASCII 路径 notes/知识库/非ASCII笔记：缓存穿透与连接池.md；长标题路径 139；doctor 健康=0、发现=3、fix-acl=Some(0)"
+    }
+  ],
+  "auditP95": {
+    "samples": 40,
+    "p95Ms": 167.382,
+    "method": "Engine::append_read_audit in-process (40 samples, p95); excludes caller decryption",
+    "informational": true,
+    "notA9_1Budget": true,
+    "repId": "wsl2-ubuntu2204-dev-01",
+    "binarySha256": "ec26866f8dee38dcd7b610967702cb4d63883184f0369b66302bd373bbec99b8"
+  },
+  "acceptance22": {
+    "half_line_repair_and_audit_repair": {
+      "status": "pass",
+      "evidence": "e2eCases[name=audit_startup_repair]"
+    },
+    "rotation_crash_keeps_fsynced_rows": {
+      "status": "pass",
+      "stepsObserved": 5,
+      "method": "debug-only rotation-boundary abort in a child process (no unwinding/Drop = kill -9 crash semantics)",
+      "evidence": "e2eCases[name=audit_rotation_crash]"
+    },
+    "real_hard_kill_recoverable": {
+      "status": "pass",
+      "evidence": "e2eCases[name=audit_hard_kill]"
+    },
+    "missing_current_carries_chain": {
+      "status": "pass",
+      "evidence": "e2eCases[name=audit_missing_current]"
+    },
+    "audit_unwritable_fail_closed": {
+      "status": "pass",
+      "evidence": "e2eCases[name=audit_fail_closed]"
+    },
+    "linux_directory_fsync_injection": {
+      "status": "pass",
+      "tests": {
+        "suites": 1,
+        "passed": 2,
+        "failed": 0
+      },
+      "evidence": "gates[name=linux_dir_fsync]"
+    },
+    "audit_append_p95_informational": {
+      "status": "measured",
+      "samples": 40,
+      "p95Ms": 167.382,
+      "method": "Engine::append_read_audit in-process, 40 samples, p95; excludes caller decryption; informational only (not a §9.1 budget)",
+      "evidence": "e2eCases[name=audit_append_p95]"
+    }
+  },
+  "allPassed": true
+}

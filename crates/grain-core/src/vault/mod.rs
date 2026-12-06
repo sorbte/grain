@@ -1360,6 +1360,20 @@ impl VaultManager {
         crypto::open_entry(&dek, &vault_id, &normalized, &block)
     }
 
+    /// Decrypt a `grain-secret` block that the caller already read from the
+    /// **authoritative object** (not from the working-tree file). `p1-secrets-agent`
+    /// uses this instead of [`Self::open_entry`] so the read source is the
+    /// authority/object path (`§5.5`), never a `secrets/*.md` disk read.
+    pub fn open_entry_block(
+        &self,
+        credential: &Credential,
+        rel_path: &str,
+        block: &SecretBlock,
+    ) -> Result<SecretPayload> {
+        let (dek, normalized, vault_id) = self.resolve_entry_context(credential, rel_path)?;
+        crypto::open_entry(&dek, &vault_id, &normalized, block)
+    }
+
     // -----------------------------------------------------------------------
     // Agent credentials
     // -----------------------------------------------------------------------
