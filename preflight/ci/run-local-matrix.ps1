@@ -16,7 +16,7 @@
 #   e2e                cargo test -p grain --test e2e_acceptance -- --test-threads=1 --nocapture
 #   build-release      cargo build -p grain --release --locked
 #   bench              target/release/grain.exe bench --docs 2000 --out ... --json
-#   mcp-product-e2e    preflight/mcp-e2e/run-product-e2e.ps1 -SkipBuild (real daemon /mcp)
+#   mcp-product-e2e    preflight/mcp-e2e/run-product-e2e.ps1 (real daemon /mcp; builds the harness if needed)
 #
 # Notes:
 # - Data directories for tests are temporary (`.buildtmp/` and the test crates'
@@ -274,10 +274,10 @@ if ($releaseBuildFailed) {
 
 # --- 8. product daemon MCP e2e (real /mcp on a temporary daemon) -------------
 if ($releaseBuildFailed) {
-    Invoke-Stage -Name "mcp-product-e2e" -Command "pwsh -NoProfile -File preflight/mcp-e2e/run-product-e2e.ps1 -SkipBuild -OutDir $e2eRel" -SkipReason "build-release failed" -Body { }
+    Invoke-Stage -Name "mcp-product-e2e" -Command "pwsh -NoProfile -File preflight/mcp-e2e/run-product-e2e.ps1 -OutDir $e2eRel" -SkipReason "build-release failed" -Body { }
 } else {
-    Invoke-Stage -Name "mcp-product-e2e" -Command "pwsh -NoProfile -File preflight/mcp-e2e/run-product-e2e.ps1 -SkipBuild -OutDir $e2eRel" -SkipReason $(if ($SkipProductMcp) { "SkipProductMcp" } else { "" }) -Body {
-        & $pwshExe -NoProfile -File (Join-Path $RepoRoot "preflight\mcp-e2e\run-product-e2e.ps1") -SkipBuild -OutDir $E2eDir
+    Invoke-Stage -Name "mcp-product-e2e" -Command "pwsh -NoProfile -File preflight/mcp-e2e/run-product-e2e.ps1 -OutDir $e2eRel" -SkipReason $(if ($SkipProductMcp) { "SkipProductMcp" } else { "" }) -Body {
+        & $pwshExe -NoProfile -File (Join-Path $RepoRoot "preflight\mcp-e2e\run-product-e2e.ps1") -OutDir $E2eDir
     }
 }
 

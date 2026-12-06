@@ -18,7 +18,9 @@ $cargoBin = Split-Path $cargo -Parent
 $env:Path = "$cargoBin;$env:Path"
 # Rust GNU needs a mingw linker. Common local install:
 $mingw = 'E:\msys64\ucrt64\bin'
-if (Test-Path (Join-Path $mingw 'x86_64-w64-mingw32-gcc.exe')) { $env:Path = "$mingw;$env:Path" }
+if ((Test-Path -LiteralPath 'E:\') -and (Test-Path -LiteralPath (Join-Path $mingw 'x86_64-w64-mingw32-gcc.exe'))) {
+  $env:Path = "$mingw;$env:Path"
+}
 
 Write-Output ("cargo: " + (& $cargo --version))
 Write-Output ("rustc: " + (& (Join-Path $cargoBin 'rustc.exe') --version))
