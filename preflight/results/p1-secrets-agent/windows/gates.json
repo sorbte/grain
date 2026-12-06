@@ -1,0 +1,118 @@
+{
+  "change": "p1-secrets-agent",
+  "generatedAt": "2026-12-06T14:51:57Z",
+  "platform": {
+    "os": "Windows 11 x64",
+    "hostname": "ROOT",
+    "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+    "cargo": "cargo 1.100.1 (3acc79c0c 2026-11-05)",
+    "toolchain": "1.100.1-x86_64-pc-windows-gnu"
+  },
+  "gates": [
+    {
+      "id": "fmt",
+      "command": "cargo fmt --all --check",
+      "exitCode": 0,
+      "seconds": 0.8,
+      "log": "preflight/results/p1-secrets-agent/windows/fmt.log",
+      "summary": []
+    },
+    {
+      "id": "clippy",
+      "command": "cargo clippy --workspace --all-targets -- -D warnings",
+      "exitCode": 0,
+      "seconds": 0.7,
+      "log": "preflight/results/p1-secrets-agent/windows/clippy.log",
+      "summary": [
+        "Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.58s"
+      ]
+    },
+    {
+      "id": "test-core-cli",
+      "command": "cargo test -p grain-core -p grain-cli",
+      "exitCode": 0,
+      "seconds": 67.6,
+      "log": "preflight/results/p1-secrets-agent/windows/test-core-cli.log",
+      "summary": [
+        "test vault::format::tests::truncated_file_is_e_io_while_type_errors_are_e_invalid ... ok",
+        "test watch::tests::fallback_plan_only_switches_a_native_backend_on_limit_errors ... ok",
+        "test watch::tests::watch_limit_errors_select_the_polling_fallback ... ok",
+        "test result: ok. 517 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 45.83s",
+        "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s"
+      ]
+    },
+    {
+      "id": "test-server-serial",
+      "command": "cargo test -p grain-server --lib -- --test-threads=1",
+      "exitCode": 0,
+      "seconds": 73.0,
+      "log": "preflight/results/p1-secrets-agent/windows/test-server.log",
+      "summary": [
+        "test e2e_tests::http_mcp_auth_version_gate_and_tool_errors ... ok",
+        "test ipc::tests::error_response_preserves_stable_code_for_invalid_params ... ok",
+        "test mcp::tests::completion_helper_marks_tool_errors_as_is_error ... ok",
+        "test token::tests::corrupt_token_file_is_actionable_io_error ... ok",
+        "test vault_tests::ipc_vault_lifecycle_shapes_and_error_codes ... ok",
+        "test result: ok. 69 passed; 0 failed; 2 ignored; 0 measured; 0 filtered out; finished in 51.92s"
+      ]
+    },
+    {
+      "id": "openspec-validate",
+      "command": "openspec validate p1-secrets-agent --strict",
+      "exitCode": 0,
+      "seconds": 2.7,
+      "log": "preflight/results/p1-secrets-agent/windows/openspec-validate.log",
+      "summary": [
+        "Change 'p1-secrets-agent' is valid"
+      ]
+    }
+  ],
+  "e2e": {
+    "passed": 5,
+    "total": 5,
+    "cases": [
+      {
+        "name": "mcp_http_secret_agent_gate",
+        "exitCode": 0,
+        "status": "pass",
+        "ms": 10088,
+        "detail": "14 工具；无 key/invalid key/吊销后均 E_AUTH；有效 key 读取明文且审计 mcp-agent-ci；kb_* 不受影响；日志/审计无明文",
+        "log": "preflight/results/p1-secrets-agent/windows/e2e-mcp_http_secret_agent_gate.log"
+      },
+      {
+        "name": "stdio_secret_authorization",
+        "exitCode": 0,
+        "status": "pass",
+        "ms": 9388,
+        "detail": "stdio 锁定 E_AUTH、kb_* 不受影响、解锁后读取成功且审计通道 mcp",
+        "log": "preflight/results/p1-secrets-agent/windows/e2e-stdio_secret_authorization.log"
+      },
+      {
+        "name": "cli_secret_flow",
+        "exitCode": 0,
+        "status": "pass",
+        "ms": 9839,
+        "detail": "set/list/get/delete/restore + vault get 全链路；stdout 纪律/退出码/审计 cli 通道正确",
+        "log": "preflight/results/p1-secrets-agent/windows/e2e-cli_secret_flow.log"
+      },
+      {
+        "name": "acceptance7_secrets_chain",
+        "exitCode": 0,
+        "status": "pass",
+        "ms": 23383,
+        "detail": "init→unlock→set→get→resolve(2/3)→passwd→recovery→冷拷贝全部可读；审计 cli read=2 resolve=2，无明文",
+        "log": "preflight/results/p1-secrets-agent/windows/e2e-acceptance7_secrets_chain.log"
+      },
+      {
+        "name": "audit_fail_closed_secrets",
+        "exitCode": 0,
+        "status": "pass",
+        "ms": 20703,
+        "detail": "审计损坏：get/resolve E_IO 零明文，list 仍可用（fail-closed）",
+        "log": "preflight/results/p1-secrets-agent/windows/e2e-audit_fail_closed_secrets.log"
+      }
+    ]
+  },
+  "result": "pass"
+}

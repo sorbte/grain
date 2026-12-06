@@ -51,6 +51,9 @@ pub(crate) fn run(data_dir: &DataDir, sub: &VaultSub) -> Result<i32> {
             keyfile.as_deref(),
         ),
         VaultSub::Lock => lock(data_dir),
+        VaultSub::Get { title, field, json } => {
+            super::secret::get(data_dir, title, field.as_deref(), *json)
+        }
         VaultSub::Passwd {
             new_password_stdin: _,
         } => passwd(data_dir),

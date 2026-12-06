@@ -68,6 +68,19 @@ pub(crate) enum WriteOp {
     VaultAgentRevoke {
         label: String,
     },
+    /// `vault.set` / `secret set`: whole-entry replacement (secrets domain).
+    /// The credential is human-session for CLI/IPC and agent-key for HTTP MCP;
+    /// this operation must never write a read audit.
+    SecretSet {
+        title: String,
+        fields: Vec<grain_core::vault::crypto::SecretField>,
+        credential: grain_core::vault::Credential,
+    },
+    /// `vault.delete` / `secret delete`: move an entry to the trash.
+    SecretDelete {
+        title: String,
+        credential: grain_core::vault::Credential,
+    },
 }
 
 impl WriteOp {
@@ -90,6 +103,8 @@ impl WriteOp {
             WriteOp::VaultPasswd { .. } => "vault.passwd",
             WriteOp::VaultAgentCreate { .. } => "vault.agent.create",
             WriteOp::VaultAgentRevoke { .. } => "vault.agent.revoke",
+            WriteOp::SecretSet { .. } => "vault.set",
+            WriteOp::SecretDelete { .. } => "vault.delete",
         }
     }
 
@@ -447,6 +462,14 @@ fn execute_inner(engine: &Engine, op: WriteOp) -> Result<Value> {
         }
         WriteOp::VaultAgentCreate { label } => to_value(engine.vault().agent_create(&label)?),
         WriteOp::VaultAgentRevoke { label } => to_value(engine.vault().agent_revoke(&label)?),
+        WriteOp::SecretSet {
+            title,
+            fields,
+            credential,
+        } => to_value(engine.secret_set(&credential, &title, fields)?),
+        WriteOp::SecretDelete { title, credential } => {
+            to_value(engine.secret_delete(&credential, &title)?)
+        }
     }
 }
 

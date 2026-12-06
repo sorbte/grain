@@ -71,7 +71,7 @@ pub const MCP_BODY_MAX_BYTES: usize = 20 * 1024 * 1024;
 pub const MCP_BODY_MIN_BYTES: usize = 16 * 1024 * 1024;
 pub const MCP_BODY_MAX_BYTES_ALLOWED: usize = 64 * 1024 * 1024;
 
-/// P0 MCP tool surface, exactly these eight tools (§7.2).
+/// P0 MCP knowledge tools, exactly these eight (`§7.2`).
 pub const KB_TOOLS: [&str; 8] = [
     "kb_search",
     "kb_get",
@@ -83,9 +83,48 @@ pub const KB_TOOLS: [&str; 8] = [
     "kb_man",
 ];
 
-/// Tools that must NOT be exposed in P0.
+/// P1 secret tools (`§7.2`): list is read-only/no unlock, get/resolve write the
+/// fail-closed read audit, set/delete mutate through the single writer.
+pub const SECRET_TOOLS: [&str; 5] = [
+    "secret_list",
+    "secret_get",
+    "secret_set",
+    "secret_delete",
+    "secret_resolve",
+];
+
+/// P1 MCP tool surface: the eight `kb_*` tools + `kb_status` + five
+/// `secret_*` tools (exactly 14, `§7.2`).
+pub const P1_TOOLS: [&str; 14] = [
+    "kb_search",
+    "kb_get",
+    "kb_list",
+    "kb_store",
+    "kb_update",
+    "kb_delete",
+    "kb_rename",
+    "kb_man",
+    "kb_status",
+    "secret_list",
+    "secret_get",
+    "secret_set",
+    "secret_delete",
+    "secret_resolve",
+];
+
+/// Tools that MUST NOT be exposed in P1 (P3 share-staging capability, `§7.2`).
+pub const STAGING_TOOLS: [&str; 2] = ["staging_list", "staging_read"];
+
+/// Historical P0 exclusion list; the P1 surface keeps the same guarantees for
+/// the tools that stay outside the fourteen (`staging_*`).
 pub const FORBIDDEN_P0_TOOLS: [&str; 4] =
     ["secret_list", "secret_get", "staging_list", "kb_status"];
+
+/// HTTP header carrying the agent authorization key (`§6.6`/`§8.4`).
+pub const AGENT_KEY_HEADER: &str = "x-grain-agent-key";
+
+/// Number of hex characters in an agent authorization key (32 B, §6.6).
+pub const AGENT_KEY_HEX_CHARS: usize = 64;
 
 /// Default HTTP token length: 32 random bytes => 64 hex characters.
 pub const TOKEN_BYTES: usize = 32;
@@ -211,14 +250,39 @@ mod tests {
         assert_eq!(PROTOCOL_VERSION, "2026-07-28");
     }
 
+    /// P0 knowledge tools stay exactly eight (not silently deleted); the P1
+    /// surface adds `kb_status` + the five `secret_*` tools and must still not
+    /// expose `staging_*` (`§7.2`, task 4.1).
     #[test]
-    fn p0_tool_surface_is_exactly_eight() {
+    fn p1_tool_surface_is_exactly_fourteen() {
         assert_eq!(KB_TOOLS.len(), 8);
         for name in KB_TOOLS {
             assert!(name.starts_with("kb_"));
         }
         for forbidden in FORBIDDEN_P0_TOOLS {
             assert!(!KB_TOOLS.contains(&forbidden));
+        }
+        assert_eq!(P1_TOOLS.len(), 14);
+        assert_eq!(SECRET_TOOLS.len(), 5);
+        for name in KB_TOOLS {
+            assert!(P1_TOOLS.contains(&name), "missing kb tool {name}");
+        }
+        assert!(P1_TOOLS.contains(&"kb_status"));
+        for name in SECRET_TOOLS {
+            assert!(P1_TOOLS.contains(&name), "missing secret tool {name}");
+        }
+        for forbidden in STAGING_TOOLS {
+            assert!(
+                !P1_TOOLS.contains(&forbidden),
+                "staging tool must not be exposed: {forbidden}"
+            );
+        }
+        // No tool name appears twice (a duplicate would still pass a set check).
+        for (index, name) in P1_TOOLS.iter().enumerate() {
+            assert!(
+                !P1_TOOLS[..index].contains(name),
+                "duplicate tool in P1 surface: {name}"
+            );
         }
     }
 

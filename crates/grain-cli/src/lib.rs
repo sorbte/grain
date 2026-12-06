@@ -72,6 +72,9 @@ pub enum Command {
     /// Password vault (read-only status/list/agent list; write commands take
     /// secrets from stdin only).
     Vault(VaultCmd),
+    /// Secret entries (`list`/`get`/`set`/`delete`; `get` is the same read
+    /// surface as `vault get`, `list` the same metadata page as `vault list`).
+    Secret(SecretCmd),
     /// Print the built-in usage manual (same source as MCP `kb_man`).
     Skill,
     /// Deterministic search/index benchmark in a temporary directory.
@@ -375,6 +378,15 @@ pub enum VaultSub {
     },
     /// Lock the vault and clear the in-memory DEK.
     Lock,
+    /// Read one entry; plaintext is written to stdout only (same read surface
+    /// as `secret get`, audit channel `cli`).
+    Get {
+        title: String,
+        #[arg(long)]
+        field: Option<String>,
+        #[arg(long)]
+        json: bool,
+    },
     /// Change the master password; the new password is read from stdin.
     Passwd {
         /// Read the new password from stdin.
@@ -389,6 +401,49 @@ pub enum VaultSub {
 pub struct VaultAgentCmd {
     #[command(subcommand)]
     pub command: VaultAgentSub,
+}
+
+/// `grain secret ...` (`docs/architecture.md` §7.1/§7.7).
+///
+/// `secret get`/`vault get` and `secret list`/`vault list` are two names for the
+/// same documented read surfaces; the mutations never accept field values on
+/// argv (`secret set` reads the payload v1 JSON from stdin only).
+#[derive(Debug, Clone, Args)]
+pub struct SecretCmd {
+    #[command(subcommand)]
+    pub command: SecretSub,
+}
+
+#[derive(Debug, Clone, Subcommand)]
+pub enum SecretSub {
+    /// List plaintext entry metadata (`path/title/created/updated`); no unlock.
+    List {
+        #[arg(long)]
+        limit: Option<usize>,
+        #[arg(long)]
+        offset: Option<usize>,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Read one entry; plaintext only on stdout, with a terminal-history warning
+    /// on stderr.
+    Get {
+        title: String,
+        #[arg(long)]
+        field: Option<String>,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Replace an entry; the payload v1 JSON (`{"v":1,"fields":[...]}`) is read
+    /// from stdin only (field values never enter argv).
+    Set {
+        title: String,
+        /// Read the payload v1 JSON from stdin (`{"v":1,"fields":[...]}`).
+        #[arg(long = "fields-stdin", required = true)]
+        fields_stdin: bool,
+    },
+    /// Delete an entry (moved to the trash, recoverable).
+    Delete { title: String },
 }
 
 #[derive(Debug, Clone, Subcommand)]
@@ -537,7 +592,7 @@ fn exit_clap_error(error: clap::Error) -> ! {
             let _ = error.print();
             eprintln!();
             eprintln!(
-                "可用命令：notes, index, doctor, settings, daemon, mcp, drift, trash, disk, audit, vault, skill, bench"
+                "可用命令：notes, index, doctor, settings, daemon, mcp, drift, trash, disk, audit, vault, secret, skill, bench"
             );
             eprintln!("查看子命令选项：grain <命令> --help");
             std::process::exit(2);

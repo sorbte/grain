@@ -38,7 +38,7 @@ use std::time::{Duration, Instant};
 
 use grain_core::authority::{Authority, FileRecord};
 use grain_core::config::Settings;
-use grain_core::constants::{KB_TOOLS, MAX_BODY_BYTES, MCP_BODY_MAX_BYTES, PROTOCOL_VERSION};
+use grain_core::constants::{MAX_BODY_BYTES, MCP_BODY_MAX_BYTES, P1_TOOLS, PROTOCOL_VERSION};
 use grain_core::ipc_client::{self, IpcClient};
 use grain_core::layout::DataDir;
 use grain_core::objects::sha256_hex;
@@ -186,12 +186,28 @@ impl Daemon {
         Self::start_with_root(dir, None, mutate)
     }
 
+    /// Start a daemon with extra environment variables (debug-only vault test
+    /// hooks: in-memory keyring, temporary agent directory, fast KDF).
+    fn start_with_env(mutate: impl FnOnce(&mut Settings), envs: &[(&str, &str)]) -> Self {
+        let dir = tempfile::tempdir().expect("temp data dir");
+        Self::start_with_root_env(dir, None, mutate, envs)
+    }
+
     /// Start a daemon inside an existing `TempDir`, optionally using a nested
     /// non-ASCII/space data-directory root (Windows path regression, item 5.6).
     fn start_with_root(
         dir: tempfile::TempDir,
         root_override: Option<PathBuf>,
         mutate: impl FnOnce(&mut Settings),
+    ) -> Self {
+        Self::start_with_root_env(dir, root_override, mutate, &[])
+    }
+
+    fn start_with_root_env(
+        dir: tempfile::TempDir,
+        root_override: Option<PathBuf>,
+        mutate: impl FnOnce(&mut Settings),
+        envs: &[(&str, &str)],
     ) -> Self {
         let root = root_override.unwrap_or_else(|| dir.path().to_path_buf());
         std::fs::create_dir_all(&root).expect("create data dir root");
@@ -216,7 +232,7 @@ impl Daemon {
             port,
             started: false,
         };
-        daemon.start_process();
+        daemon.start_process_with_env(envs);
         daemon
     }
 
@@ -447,6 +463,17 @@ impl Daemon {
     }
 
     fn tool_call(&self, name: &str, arguments: Value) -> Value {
+        self.tool_call_extra(name, arguments, &[])
+    }
+
+    /// Tool call with extra request headers (e.g. `X-Grain-Agent-Key` for
+    /// `secret_*`; `kb_*` ignores it).
+    fn tool_call_extra(
+        &self,
+        name: &str,
+        arguments: Value,
+        extra_headers: &[(&'static str, String)],
+    ) -> Value {
         let body = serde_json::to_string(&json!({
             "jsonrpc": "2.0",
             "id": 101,
@@ -457,6 +484,9 @@ impl Daemon {
         let mut headers = self.mcp_headers();
         headers.push(("Mcp-Method", "tools/call".to_string()));
         headers.push(("Mcp-Name", name.to_string()));
+        for (header, value) in extra_headers {
+            headers.push((header, value.clone()));
+        }
         let reply = self.mcp_post(&body, &headers);
         assert_eq!(
             reply.status,
@@ -531,6 +561,124 @@ impl Drop for Daemon {
             }
         }
     }
+}
+
+/// Run the real CLI with optional stdin and extra environment variables.
+fn grain_cli(
+    root: &Path,
+    args: &[&str],
+    stdin_text: Option<&str>,
+    envs: &[(&str, &str)],
+) -> Output {
+    let mut command = Command::new(grain_bin());
+    command
+        .arg("--data-dir")
+        .arg(root)
+        .args(args)
+        .env_remove("GRAIN_HOME");
+    for (key, value) in envs {
+        command.env(key, value);
+    }
+    command.stdout(Stdio::piped()).stderr(Stdio::piped());
+    command.stdin(if stdin_text.is_some() {
+        Stdio::piped()
+    } else {
+        Stdio::null()
+    });
+    let mut child = command
+        .spawn()
+        .unwrap_or_else(|error| panic!("spawn grain {args:?}: {error}"));
+    if let Some(text) = stdin_text {
+        child
+            .stdin
+            .as_mut()
+            .expect("stdin pipe")
+            .write_all(text.as_bytes())
+            .expect("write stdin");
+    }
+    child.wait_with_output().expect("wait grain")
+}
+
+/// The three debug hooks needed to drive a real vault/agent flow without
+/// touching the OS keyring or the user's machine-level agent directory.
+fn vault_test_env(agent_dir: &str) -> [(&'static str, &str); 3] {
+    [
+        ("GRAIN_TEST_VAULT_KEYRING", "memory"),
+        ("GRAIN_TEST_VAULT_AGENT_DIR", agent_dir),
+        ("GRAIN_TEST_VAULT_KDF", "low"),
+    ]
+}
+
+/// First output line that is a one-time hex code (64 hex chars, optionally
+/// hyphen-separated): recovery code / agent authorization key.
+fn one_time_hex_code(output: &Output, what: &str) -> String {
+    let stdout = stdout_text(output);
+    for line in stdout.lines() {
+        let candidate: String = line.chars().filter(|ch| *ch != '-').collect();
+        if candidate.len() == 64 && candidate.chars().all(|ch| ch.is_ascii_hexdigit()) {
+            return line.trim().to_string();
+        }
+    }
+    panic!("{what} 未在 stdout 中给出一次性 64 位十六进制码：stdout={stdout}");
+}
+
+/// Recursively copy a data directory (cold-copy migration acceptance step).
+fn copy_dir_recursive(from: &Path, to: &Path) {
+    std::fs::create_dir_all(to).expect("create copy target");
+    for entry in std::fs::read_dir(from).expect("read source dir") {
+        let entry = entry.expect("dir entry");
+        let source = entry.path();
+        let target = to.join(entry.file_name());
+        if source.is_dir() {
+            copy_dir_recursive(&source, &target);
+        } else {
+            std::fs::copy(&source, &target).expect("copy file");
+        }
+    }
+}
+
+/// Re-apply the documented private permissions to a copied data directory.
+///
+/// `std::fs::copy` does not preserve the Windows DACL, so a cold-copied
+/// directory tree inherits the parent ACL; the daemon's fail-closed permission
+/// check (`§8.3`) would then refuse to start. This restores the same restriction
+/// the original directory had (test helper only; real migration instructions are
+/// `grain doctor check --fix-acl`).
+fn reset_private_tree(root: &Path) {
+    fn walk(dir: &Path, dirs: &mut Vec<PathBuf>, files: &mut Vec<PathBuf>) {
+        dirs.push(dir.to_path_buf());
+        if let Ok(entries) = std::fs::read_dir(dir) {
+            for entry in entries.flatten() {
+                let path = entry.path();
+                if path.is_dir() {
+                    walk(&path, dirs, files);
+                } else if path.is_file() {
+                    files.push(path);
+                }
+            }
+        }
+    }
+    let mut dirs = Vec::new();
+    let mut files = Vec::new();
+    walk(root, &mut dirs, &mut files);
+    for dir in &dirs {
+        let _ = grain_core::platform::set_private_perms(dir, true);
+    }
+    for file in &files {
+        let _ = grain_core::platform::set_private_perms(file, false);
+    }
+}
+
+/// Audit records as JSON values from the durable `.grain/audit.jsonl` segment.
+fn audit_json_lines(data: &DataDir) -> Vec<Value> {
+    let text = std::fs::read_to_string(data.audit_path()).unwrap_or_default();
+    text.lines()
+        .filter(|line| !line.trim().is_empty())
+        .map(|line| {
+            serde_json::from_str(line)
+                .unwrap_or_else(|error| panic!("audit 行不是 JSON：{error}：{line}"))
+        })
+        .collect()
 }
 
 fn tool_text(result: &Value) -> String {
@@ -1040,7 +1188,8 @@ fn mcp_http_tools_auth_version_and_crud() {
         let mut daemon = Daemon::start(|_| {});
         daemon.wait_index_ready(Duration::from_secs(60));
 
-        // tools/list: exactly the eight P0 kb_* tools, no vault/staging/status.
+        // tools/list: exactly the fourteen P1 tools (8 kb_* + kb_status + 5
+        // secret_*), and the P3 `staging_*` capability is not exposed.
         let listed = daemon.tools_list();
         let tools = listed["result"]["tools"]
             .as_array()
@@ -1050,14 +1199,15 @@ fn mcp_http_tools_auth_version_and_crud() {
             .filter_map(|tool| tool["name"].as_str().map(str::to_owned))
             .collect();
         names.sort();
-        let mut expected: Vec<String> = KB_TOOLS.iter().map(|name| name.to_string()).collect();
+        let mut expected: Vec<String> = P1_TOOLS.iter().map(|name| name.to_string()).collect();
         expected.sort();
-        assert_eq!(names, expected, "tools/list 必须恰好是 8 个 kb_* 工具");
+        assert_eq!(names, expected, "tools/list 必须恰好是 14 个 P1 工具");
         for name in &names {
-            assert!(name.starts_with("kb_"), "P0 工具必须 kb_*：{name}");
-            assert!(!name.starts_with("secret_"), "不得暴露 secret_*：{name}");
+            assert!(
+                name.starts_with("kb_") || name.starts_with("secret_"),
+                "P1 工具必须 kb_* 或 secret_*：{name}"
+            );
             assert!(!name.starts_with("staging_"), "不得暴露 staging_*：{name}");
-            assert_ne!(name, "kb_status", "不得暴露 kb_status");
         }
 
         // kb_store with CJK title/project/keywords/body (acceptance item 1).
@@ -4162,5 +4312,874 @@ fn audit_hard_kill_during_append_is_recoverable() {
             retained.len(),
             tail_lines.len()
         )
+    });
+}
+
+// ---------------------------------------------------------------------------
+// p1-secrets-agent acceptance (acceptance 7 read/resolve/audit chain, agent
+// gating, stdio authorization, CLI flow, audit fail-closed)
+// ---------------------------------------------------------------------------
+
+/// Acceptance items 7/22 (P1 half) + tasks 4.5/4.8: real daemon, real vault,
+/// real agent credential over HTTP MCP.
+#[test]
+fn mcp_http_secret_agent_gate() {
+    case("mcp_http_secret_agent_gate", || {
+        const PASSWORD: &str = "Correct-Horse-Battery-Staple-9!";
+        const SENTINEL: &str = "s3cret-sentinel-http-4f8a";
+        let agent_dir = tempfile::tempdir().expect("agent dir");
+        let agent_dir_text = agent_dir.path().to_string_lossy().into_owned();
+        let envs = vault_test_env(&agent_dir_text);
+        let mut daemon = Daemon::start_with_env(|_| {}, &envs);
+        daemon.wait_index_ready(Duration::from_secs(60));
+
+        let init = grain_cli(
+            daemon.root(),
+            &["vault", "init", "--password-stdin"],
+            Some(PASSWORD),
+            &envs,
+        );
+        assert_exit(&init, 0, "vault init");
+        let unlock = grain_cli(
+            daemon.root(),
+            &["vault", "unlock", "--password-stdin"],
+            Some(PASSWORD),
+            &envs,
+        );
+        assert_exit(&unlock, 0, "vault unlock");
+        let created = grain_cli(
+            daemon.root(),
+            &["vault", "agent", "create", "--label", "ci"],
+            None,
+            &envs,
+        );
+        assert_exit(&created, 0, "vault agent create");
+        let agent_key = one_time_hex_code(&created, "agent 授权码");
+
+        // tools/list: 14 P1 tools, no staging_*.
+        let listed = daemon.tools_list();
+        let mut names: Vec<String> = listed["result"]["tools"]
+            .as_array()
+            .expect("tools")
+            .iter()
+            .filter_map(|tool| tool["name"].as_str().map(str::to_owned))
+            .collect();
+        names.sort();
+        let mut expected: Vec<String> = P1_TOOLS.iter().map(|name| name.to_string()).collect();
+        expected.sort();
+        assert_eq!(names, expected, "tools/list 必须是 14 个 P1 工具");
+
+        // secret_list needs no unlock and no agent key.
+        let list = daemon.tool_call("secret_list", json!({}));
+        assert_ne!(list["isError"], json!(true), "secret_list 失败：{list}");
+        assert_eq!(list["structuredContent"]["total"], json!(0));
+
+        // secret_get without / with an invalid key is E_AUTH (no plaintext).
+        for extra in [
+            Vec::new(),
+            vec![("X-Grain-Agent-Key", "not-a-key".to_string())],
+        ] {
+            let result = daemon.tool_call_extra("secret_get", json!({"title": "GitHub"}), &extra);
+            assert_tool_error(&result, "E_AUTH", "secret_get 缺少有效 agent key");
+            assert!(!tool_text(&result).contains(SENTINEL));
+        }
+
+        // secret_set/secret_get with the real agent key (both raw and display
+        // forms are accepted).
+        let set = daemon.tool_call_extra(
+            "secret_set",
+            json!({
+                "title": "GitHub",
+                "fields": [{"key": "username", "value": "alice"}, {"key": "password", "value": SENTINEL}]
+            }),
+            &[("X-Grain-Agent-Key", agent_key.clone())],
+        );
+        assert_ne!(set["isError"], json!(true), "secret_set 失败：{set}");
+        assert_eq!(set["structuredContent"]["action"], json!("created"));
+        let hyphen_free = agent_key.replace('-', "").to_uppercase();
+        let get = daemon.tool_call_extra(
+            "secret_get",
+            json!({"title": "GitHub", "field": "password"}),
+            &[("X-Grain-Agent-Key", hyphen_free)],
+        );
+        assert_ne!(get["isError"], json!(true), "secret_get 失败：{get}");
+        assert_eq!(
+            get["structuredContent"]["entry"]["fields"][0]["value"],
+            json!(SENTINEL)
+        );
+        // The audit channel is `mcp-agent-<label>` and never contains values.
+        let audit = audit_json_lines(&daemon.data);
+        assert!(
+            audit.iter().any(|line| {
+                line["channel"] == json!("mcp-agent-ci")
+                    && line["entry"] == json!("secrets/GitHub.md")
+                    && line["op"] == json!("read")
+            }),
+            "缺少 mcp-agent-ci 审计行：{audit:?}"
+        );
+        let audit_text = std::fs::read_to_string(daemon.data.audit_path()).unwrap_or_default();
+        assert!(!audit_text.contains(SENTINEL), "审计泄漏明文");
+        let log_text = std::fs::read_to_string(daemon.data.daemon_log_path()).unwrap_or_default();
+        assert!(!log_text.contains(SENTINEL), "daemon.log 泄漏明文");
+
+        // kb_* never reads the agent header: an invalid key must not turn a
+        // knowledge-tool result into E_AUTH.
+        let kb = daemon.tool_call_extra(
+            "kb_list",
+            json!({}),
+            &[("X-Grain-Agent-Key", "not-a-key".to_string())],
+        );
+        assert_ne!(
+            kb["isError"],
+            json!(true),
+            "kb_list 受 agent key 影响：{kb}"
+        );
+        let kb_search = daemon.tool_call_extra(
+            "kb_search",
+            json!({"query": "没有任何命中的查询词 qzx"}),
+            &[("X-Grain-Agent-Key", "not-a-key".to_string())],
+        );
+        assert!(
+            !tool_text(&kb_search).contains("E_AUTH"),
+            "kb_search 被 agent key 阻断：{kb_search}"
+        );
+
+        // Revocation takes effect on the next request (no session/cache).
+        let revoked = grain_cli(
+            daemon.root(),
+            &["vault", "agent", "revoke", "--label", "ci"],
+            None,
+            &envs,
+        );
+        assert_exit(&revoked, 0, "vault agent revoke");
+        let after = daemon.tool_call_extra(
+            "secret_get",
+            json!({"title": "GitHub"}),
+            &[("X-Grain-Agent-Key", agent_key.clone())],
+        );
+        assert_tool_error(&after, "E_AUTH", "吊销后 secret_get");
+        assert!(!tool_text(&after).contains(SENTINEL));
+        // Listing (no plaintext) still works after revocation.
+        let list = daemon.tool_call("secret_list", json!({}));
+        assert_eq!(list["structuredContent"]["total"], json!(1));
+
+        daemon.stop();
+        "14 工具；无 key/invalid key/吊销后均 E_AUTH；有效 key 读取明文且审计 mcp-agent-ci；kb_* 不受影响；日志/审计无明文"
+            .to_string()
+    });
+}
+
+/// Task 4.6 + §8.4: stdio `secret_*` is authorized only by the human unlock
+/// session (no request headers), audited as channel `mcp`; `kb_*` keeps working
+/// while the vault is locked.
+#[test]
+fn stdio_secret_authorization() {
+    case("stdio_secret_authorization", || {
+        const PASSWORD: &str = "Correct-Horse-Battery-Staple-9!";
+        const SENTINEL: &str = "s3cret-sentinel-stdio-91c2";
+        let agent_dir = tempfile::tempdir().expect("agent dir");
+        let agent_dir_text = agent_dir.path().to_string_lossy().into_owned();
+        let envs = vault_test_env(&agent_dir_text);
+        let mut daemon = Daemon::start_with_env(|_| {}, &envs);
+        daemon.wait_index_ready(Duration::from_secs(60));
+        let init = grain_cli(
+            daemon.root(),
+            &["vault", "init", "--password-stdin"],
+            Some(PASSWORD),
+            &envs,
+        );
+        assert_exit(&init, 0, "vault init");
+
+        let mut child = Command::new(grain_bin())
+            .arg("--data-dir")
+            .arg(daemon.root())
+            .args(["mcp", "stdio"])
+            .env_remove("GRAIN_HOME")
+            .envs(envs.iter().copied())
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .expect("spawn grain mcp stdio");
+        let stdout = child.stdout.take().expect("stdio child stdout");
+        let (tx, rx) = mpsc::channel::<String>();
+        let reader = std::thread::spawn(move || {
+            for line in BufReader::new(stdout).lines() {
+                match line {
+                    Ok(line) => {
+                        if tx.send(line).is_err() {
+                            break;
+                        }
+                    }
+                    Err(_) => break,
+                }
+            }
+        });
+        let meta = Daemon::mcp_meta();
+        let frames = vec![
+            json!({ "jsonrpc": "2.0", "id": 1, "method": "server/discover", "params": { "_meta": meta } }),
+            json!({ "jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": { "_meta": meta } }),
+            json!({
+                "jsonrpc": "2.0", "id": 3, "method": "tools/call",
+                "params": { "name": "secret_get", "arguments": {"title": "GitHub"}, "_meta": meta }
+            }),
+            json!({
+                "jsonrpc": "2.0", "id": 4, "method": "tools/call",
+                "params": { "name": "kb_list", "arguments": {}, "_meta": meta }
+            }),
+        ];
+        {
+            let stdin = child.stdin.as_mut().expect("stdio child stdin");
+            for frame in &frames {
+                writeln!(stdin, "{}", serde_json::to_string(frame).expect("frame")).expect("write");
+            }
+            stdin.flush().ok();
+        }
+        // Responses may interleave (the proxy handles calls concurrently), so
+        // collect them by JSON-RPC id instead of assuming arrival order.
+        let mut responses: std::collections::BTreeMap<i64, Value> =
+            std::collections::BTreeMap::new();
+        while responses.len() < frames.len() {
+            let deadline = Instant::now() + Duration::from_secs(120);
+            let line = loop {
+                let Some(remaining) = deadline.checked_duration_since(Instant::now()) else {
+                    panic!(
+                        "stdio 代理未在超时内返回协议帧（已收 {} 帧）",
+                        responses.len()
+                    );
+                };
+                let line = rx
+                    .recv_timeout(remaining)
+                    .unwrap_or_else(|error| panic!("stdio 帧超时：{error}"));
+                if !line.trim().is_empty() {
+                    break line;
+                }
+            };
+            let trimmed = line.trim();
+            assert!(
+                trimmed.starts_with('{'),
+                "stdio stdout 只允许协议帧：{trimmed:?}"
+            );
+            let value: Value = serde_json::from_str(trimmed)
+                .unwrap_or_else(|error| panic!("stdio 帧不是 JSON：{error}"));
+            if let Some(id) = value["id"].as_i64() {
+                responses.insert(id, value);
+            }
+        }
+        let stdio_names: Vec<String> = responses[&2]["result"]["tools"]
+            .as_array()
+            .expect("stdio tools")
+            .iter()
+            .filter_map(|tool| tool["name"].as_str().map(str::to_owned))
+            .collect();
+        assert_eq!(stdio_names.len(), 14, "stdio 应镜像 14 个 P1 工具");
+        // Locked vault: secret_get E_AUTH and no credential prompt on the wire.
+        let locked = &responses[&3]["result"];
+        assert_eq!(
+            locked["isError"],
+            json!(true),
+            "锁定态 secret_get：{locked}"
+        );
+        assert!(
+            tool_text(locked).contains("E_AUTH"),
+            "{}",
+            tool_text(locked)
+        );
+        assert!(!tool_text(locked).contains(SENTINEL));
+        // kb_list works regardless of the vault state.
+        assert_eq!(
+            responses[&4]["result"]["isError"],
+            json!(false),
+            "锁定态 kb_list 不受影响：{}",
+            responses[&4]
+        );
+
+        // Unlock + create an entry through the CLI, then read it over the same
+        // stdio transport: the audit channel must be `mcp`.
+        let unlock = grain_cli(
+            daemon.root(),
+            &["vault", "unlock", "--password-stdin"],
+            Some(PASSWORD),
+            &envs,
+        );
+        assert_exit(&unlock, 0, "vault unlock");
+        let set = grain_cli(
+            daemon.root(),
+            &["secret", "set", "GitHub", "--fields-stdin"],
+            Some("{\"v\":1,\"fields\":[{\"key\":\"password\",\"value\":\"s3cret-sentinel-stdio-91c2\"}]}"),
+            &envs,
+        );
+        assert_exit(&set, 0, "secret set");
+        let stdin = child.stdin.as_mut().expect("stdio child stdin");
+        writeln!(
+            stdin,
+            "{}",
+            serde_json::to_string(&json!({
+                "jsonrpc": "2.0", "id": 5, "method": "tools/call",
+                "params": { "name": "secret_get", "arguments": {"title": "GitHub"}, "_meta": meta }
+            }))
+            .expect("frame")
+        )
+        .expect("write");
+        stdin.flush().ok();
+        let deadline = Instant::now() + Duration::from_secs(120);
+        let mut unlocked: Option<Value> = None;
+        while unlocked.is_none() {
+            let Some(remaining) = deadline.checked_duration_since(Instant::now()) else {
+                panic!("stdio 解锁后 secret_get 未返回");
+            };
+            let line = rx
+                .recv_timeout(remaining)
+                .unwrap_or_else(|error| panic!("stdio 帧超时：{error}"));
+            let trimmed = line.trim();
+            if trimmed.is_empty() {
+                continue;
+            }
+            assert!(trimmed.starts_with('{'), "stdio stdout 污染：{trimmed:?}");
+            let value: Value = serde_json::from_str(trimmed).expect("json frame");
+            if value["id"] == json!(5) {
+                unlocked = Some(value);
+            }
+        }
+        let unlocked = unlocked.expect("id=5 response");
+        assert_eq!(
+            unlocked["result"]["isError"],
+            json!(false),
+            "解锁后 secret_get 失败：{unlocked}"
+        );
+        let body = tool_text(&unlocked["result"]);
+        assert!(body.contains(SENTINEL), "stdio 应返回明文：{body}");
+        let audit = audit_json_lines(&daemon.data);
+        assert!(
+            audit.iter().any(|line| {
+                line["channel"] == json!("mcp")
+                    && line["entry"] == json!("secrets/GitHub.md")
+                    && line["op"] == json!("read")
+            }),
+            "stdio 读取审计通道应为 mcp：{audit:?}"
+        );
+        assert!(
+            !std::fs::read_to_string(daemon.data.audit_path())
+                .unwrap_or_default()
+                .contains(SENTINEL),
+            "审计泄漏明文"
+        );
+
+        drop(child.stdin.take());
+        let code = wait_child_exit(&mut child, Duration::from_secs(30));
+        reader.join().ok();
+        assert_eq!(code, Some(0), "stdio 代理 EOF 后应退出 0");
+        daemon.stop();
+        "stdio 锁定 E_AUTH、kb_* 不受影响、解锁后读取成功且审计通道 mcp".to_string()
+    });
+}
+
+/// Acceptance 7 (read/resolve/audit half) + task 6.1: full secrets chain against
+/// a real daemon/vault — set → get → resolve (partial success) → passwd →
+/// recovery-code re-read → cold-copy migration → re-read, with AAD intact.
+#[test]
+fn acceptance7_secrets_chain() {
+    case("acceptance7_secrets_chain", || {
+        const PASSWORD: &str = "Correct-Horse-Battery-Staple-9!";
+        const NEW_PASSWORD: &str = "Brand-New-Long-Password-3$";
+        const SENTINEL: &str = "s3cret-sentinel-acceptance7-b20e";
+        const TITLE: &str = "GitHub 生产账号";
+        let agent_dir = tempfile::tempdir().expect("agent dir");
+        let agent_dir_text = agent_dir.path().to_string_lossy().into_owned();
+        let envs = vault_test_env(&agent_dir_text);
+        let mut daemon = Daemon::start_with_env(|_| {}, &envs);
+        daemon.wait_index_ready(Duration::from_secs(60));
+
+        // init → unlock → set
+        let init = grain_cli(
+            daemon.root(),
+            &["vault", "init", "--password-stdin"],
+            Some(PASSWORD),
+            &envs,
+        );
+        assert_exit(&init, 0, "vault init");
+        let recovery = one_time_hex_code(&init, "恢复码");
+        assert_exit(
+            &grain_cli(
+                daemon.root(),
+                &["vault", "unlock", "--password-stdin"],
+                Some(PASSWORD),
+                &envs,
+            ),
+            0,
+            "vault unlock",
+        );
+        let payload = format!(
+            "{{\"v\":1,\"fields\":[{{\"key\":\"username\",\"value\":\"alice\"}},{{\"key\":\"password\",\"value\":\"{SENTINEL}\"}}]}}"
+        );
+        let set = grain_cli(
+            daemon.root(),
+            &["secret", "set", TITLE, "--fields-stdin"],
+            Some(&payload),
+            &envs,
+        );
+        assert_exit(&set, 0, "secret set");
+        assert!(
+            stdout_text(&set).contains("created: secrets/"),
+            "{}",
+            stdout_text(&set)
+        );
+
+        // get → authoritative object, plaintext only on stdout.
+        let get = grain_cli(
+            daemon.root(),
+            &["secret", "get", TITLE, "--json"],
+            None,
+            &envs,
+        );
+        assert_exit(&get, 0, "secret get --json");
+        let entry: Value = stdout_json(&get, "secret get --json");
+        assert_eq!(entry["entry"]["title"], json!(TITLE));
+        assert_eq!(entry["entry"]["fields"][1]["value"], json!(SENTINEL));
+        assert!(!stderr_text(&get).contains(SENTINEL), "stderr 泄漏明文");
+        let vault_get = grain_cli(
+            daemon.root(),
+            &["vault", "get", TITLE, "--json"],
+            None,
+            &envs,
+        );
+        assert_exit(&vault_get, 0, "vault get --json");
+        let vault_entry: Value = stdout_json(&vault_get, "vault get --json");
+        assert_eq!(vault_entry["entry"]["fields"], entry["entry"]["fields"]);
+
+        // resolve: partial success over IPC (1 title, 1 title#field, 1 missing).
+        let mut client = daemon.ipc();
+        let resolve = client
+            .call_raw(
+                "vault.resolve",
+                Some(json!({
+                    "refs": [format!("{TITLE}#password"), TITLE.to_string(), "Missing".to_string()],
+                    "channel": "cli"
+                })),
+            )
+            .expect("vault.resolve");
+        assert_eq!(resolve["resolved"].as_array().expect("resolved").len(), 2);
+        assert_eq!(
+            resolve["resolved"][0]["ref"],
+            json!(format!("{TITLE}#password"))
+        );
+        assert_eq!(
+            resolve["resolved"][0]["fields"][0]["value"],
+            json!(SENTINEL)
+        );
+        assert_eq!(resolve["unresolved"][0]["reason"], json!("not_found"));
+        let audit = audit_json_lines(&daemon.data);
+        let cli_reads = audit
+            .iter()
+            .filter(|line| line["channel"] == json!("cli") && line["op"] == json!("read"))
+            .count();
+        let cli_resolves = audit
+            .iter()
+            .filter(|line| line["channel"] == json!("cli") && line["op"] == json!("resolve"))
+            .count();
+        assert!(cli_reads >= 2, "cli read 审计行不足：{audit:?}");
+        assert_eq!(cli_resolves, 2, "每条 resolved ref 一行 resolve 审计");
+        assert!(!std::fs::read_to_string(daemon.data.audit_path())
+            .unwrap_or_default()
+            .contains(SENTINEL));
+
+        // passwd → re-read with the new password (entry ciphertext unchanged).
+        let passwd = grain_cli(
+            daemon.root(),
+            &["vault", "passwd", "--new-password-stdin"],
+            Some(NEW_PASSWORD),
+            &envs,
+        );
+        assert_exit(&passwd, 0, "vault passwd");
+        assert_exit(
+            &grain_cli(daemon.root(), &["vault", "lock"], None, &envs),
+            0,
+            "vault lock",
+        );
+        assert_exit(
+            &grain_cli(
+                daemon.root(),
+                &["vault", "unlock", "--password-stdin"],
+                Some(NEW_PASSWORD),
+                &envs,
+            ),
+            0,
+            "unlock with new password",
+        );
+        let after_passwd = grain_cli(
+            daemon.root(),
+            &["secret", "get", TITLE, "--json"],
+            None,
+            &envs,
+        );
+        assert_exit(&after_passwd, 0, "read after passwd");
+        let after_passwd: Value = stdout_json(&after_passwd, "read after passwd");
+        assert_eq!(after_passwd["entry"]["fields"][1]["value"], json!(SENTINEL));
+
+        // recovery code → re-read after a lock (same DEK, same AAD).
+        assert_exit(
+            &grain_cli(daemon.root(), &["vault", "lock"], None, &envs),
+            0,
+            "vault lock",
+        );
+        assert_exit(
+            &grain_cli(
+                daemon.root(),
+                &["vault", "unlock", "--recovery-code-stdin"],
+                Some(&recovery),
+                &envs,
+            ),
+            0,
+            "unlock with recovery code",
+        );
+        let after_recovery = grain_cli(
+            daemon.root(),
+            &["secret", "get", TITLE, "--json"],
+            None,
+            &envs,
+        );
+        assert_exit(&after_recovery, 0, "read after recovery unlock");
+        let after_recovery: Value = stdout_json(&after_recovery, "read after recovery");
+        assert_eq!(
+            after_recovery["entry"]["fields"][1]["value"],
+            json!(SENTINEL)
+        );
+
+        // Cold-copy migration: stop, copy the whole data directory, start a new
+        // daemon on the copy and re-read (AAD = main:v1:<vaultId>:<path>).
+        daemon.stop();
+        let moved_dir = tempfile::tempdir().expect("moved data dir");
+        copy_dir_recursive(daemon.data.root(), moved_dir.path());
+        // Cold copy does not preserve ACLs; restore the same private-permission
+        // contract before starting the daemon on the migrated profile.
+        reset_private_tree(moved_dir.path());
+        let mut moved = Daemon::start_with_root_env(moved_dir, None, |_| {}, &envs);
+        moved.wait_index_ready(Duration::from_secs(60));
+        assert_exit(
+            &grain_cli(
+                moved.root(),
+                &["vault", "unlock", "--password-stdin"],
+                Some(NEW_PASSWORD),
+                &envs,
+            ),
+            0,
+            "unlock migrated copy",
+        );
+        let migrated = grain_cli(
+            moved.root(),
+            &["secret", "get", TITLE, "--json"],
+            None,
+            &envs,
+        );
+        assert_exit(&migrated, 0, "read migrated copy");
+        let migrated: Value = stdout_json(&migrated, "read migrated copy");
+        assert_eq!(migrated["entry"]["fields"][1]["value"], json!(SENTINEL));
+        // The migrated profile still lists the entry and keeps its audit trail.
+        let list = grain_cli(moved.root(), &["secret", "list", "--json"], None, &envs);
+        assert_exit(&list, 0, "list migrated copy");
+        let list: Value = stdout_json(&list, "list migrated copy");
+        assert_eq!(list["total"], json!(1));
+        let moved_audit = moved.data.audit_path();
+        assert!(
+            std::fs::read_to_string(&moved_audit)
+                .unwrap_or_default()
+                .contains("secrets/"),
+            "冷拷贝应保留审计记录"
+        );
+        assert!(
+            !std::fs::read_to_string(&moved_audit)
+                .unwrap_or_default()
+                .contains(SENTINEL),
+            "冷拷贝审计不得含明文"
+        );
+        moved.stop();
+        format!(
+            "init→unlock→set→get→resolve(2/3)→passwd→recovery→冷拷贝全部可读；审计 cli read={cli_reads} resolve={cli_resolves}，无明文"
+        )
+    });
+}
+
+/// Acceptance 22 (P1 half) + task 6.2: audit fail-closed — a damaged audit
+/// segment makes secret reads return `E_IO` with zero plaintext, while metadata
+/// listing keeps working.
+#[test]
+fn audit_fail_closed_secrets() {
+    case("audit_fail_closed_secrets", || {
+        const PASSWORD: &str = "Correct-Horse-Battery-Staple-9!";
+        const SENTINEL: &str = "s3cret-sentinel-audit-fail-7788";
+        let agent_dir = tempfile::tempdir().expect("agent dir");
+        let agent_dir_text = agent_dir.path().to_string_lossy().into_owned();
+        let envs = vault_test_env(&agent_dir_text);
+        let mut daemon = Daemon::start_with_env(|_| {}, &envs);
+        daemon.wait_index_ready(Duration::from_secs(60));
+        assert_exit(
+            &grain_cli(
+                daemon.root(),
+                &["vault", "init", "--password-stdin"],
+                Some(PASSWORD),
+                &envs,
+            ),
+            0,
+            "vault init",
+        );
+        assert_exit(
+            &grain_cli(
+                daemon.root(),
+                &["vault", "unlock", "--password-stdin"],
+                Some(PASSWORD),
+                &envs,
+            ),
+            0,
+            "vault unlock",
+        );
+        assert_exit(
+            &grain_cli(
+                daemon.root(),
+                &["secret", "set", "GitHub", "--fields-stdin"],
+                Some(&format!(
+                    "{{\"v\":1,\"fields\":[{{\"key\":\"password\",\"value\":\"{SENTINEL}\"}}]}}"
+                )),
+                &envs,
+            ),
+            0,
+            "secret set",
+        );
+        assert_exit(
+            &grain_cli(
+                daemon.root(),
+                &["secret", "get", "GitHub", "--json"],
+                None,
+                &envs,
+            ),
+            0,
+            "healthy read",
+        );
+
+        // Damage the committed audit segment while the daemon is stopped.
+        daemon.stop();
+        let mut audit = std::fs::OpenOptions::new()
+            .append(true)
+            .open(daemon.data.audit_path())
+            .expect("audit file");
+        audit
+            .write_all(b"not a json audit line\n")
+            .expect("damage audit");
+        drop(audit);
+        daemon.start_process_with_env(&envs);
+        daemon.wait_index_ready(Duration::from_secs(60));
+        assert_exit(
+            &grain_cli(
+                daemon.root(),
+                &["vault", "unlock", "--password-stdin"],
+                Some(PASSWORD),
+                &envs,
+            ),
+            0,
+            "unlock with damaged audit",
+        );
+
+        // Fail-closed: plaintext read is E_IO with empty stdout and no value.
+        let get = grain_cli(
+            daemon.root(),
+            &["secret", "get", "GitHub", "--json"],
+            None,
+            &envs,
+        );
+        assert_exit(&get, 3, "secret get with damaged audit");
+        assert_eq!(stdout_text(&get), "", "失败时 stdout 必须为空");
+        let stderr = stderr_text(&get);
+        assert!(stderr.contains("E_IO"), "stderr 应为 E_IO：{stderr}");
+        assert!(!stderr.contains(SENTINEL), "错误文本泄漏明文：{stderr}");
+        // resolve is fail-closed for the whole call.
+        let mut client = daemon.ipc();
+        let resolve = client.call_raw(
+            "vault.resolve",
+            Some(json!({"refs": ["GitHub"], "channel": "cli"})),
+        );
+        assert!(resolve.is_err(), "审计损坏时 resolve 必须失败：{resolve:?}");
+        assert!(!format!("{resolve:?}").contains(SENTINEL));
+        // Metadata listing returns no plaintext, so it stays available.
+        let list = grain_cli(daemon.root(), &["secret", "list", "--json"], None, &envs);
+        assert_exit(&list, 0, "secret list with damaged audit");
+        let list: Value = stdout_json(&list, "secret list");
+        assert_eq!(list["total"], json!(1));
+        assert!(!serde_json::to_string(&list).unwrap().contains(SENTINEL));
+        daemon.stop();
+        "审计损坏：get/resolve E_IO 零明文，list 仍可用（fail-closed）".to_string()
+    });
+}
+
+/// Task 5.7 + CLI contract: `secret list/get/set/delete` + `vault get` against a
+/// real daemon; stdin-only payload, stdout/stderr discipline, exit codes and
+/// audit channel `cli`.
+#[test]
+fn cli_secret_flow() {
+    case("cli_secret_flow", || {
+        const PASSWORD: &str = "Correct-Horse-Battery-Staple-9!";
+        const SENTINEL: &str = "s3cret-sentinel-cli-55aa";
+        let agent_dir = tempfile::tempdir().expect("agent dir");
+        let agent_dir_text = agent_dir.path().to_string_lossy().into_owned();
+        let envs = vault_test_env(&agent_dir_text);
+        let mut daemon = Daemon::start_with_env(|_| {}, &envs);
+        daemon.wait_index_ready(Duration::from_secs(60));
+        assert_exit(
+            &grain_cli(
+                daemon.root(),
+                &["vault", "init", "--password-stdin"],
+                Some(PASSWORD),
+                &envs,
+            ),
+            0,
+            "vault init",
+        );
+        assert_exit(
+            &grain_cli(
+                daemon.root(),
+                &["vault", "unlock", "--password-stdin"],
+                Some(PASSWORD),
+                &envs,
+            ),
+            0,
+            "vault unlock",
+        );
+
+        // Invalid payload: exit 2 before any write.
+        let invalid = grain_cli(
+            daemon.root(),
+            &["secret", "set", "GitHub", "--fields-stdin"],
+            Some("not a payload"),
+            &envs,
+        );
+        assert_exit(&invalid, 2, "invalid payload");
+        assert!(stderr_text(&invalid).contains("E_INVALID"));
+        // Missing --fields-stdin is a usage error (exit 2).
+        let missing_flag = grain_cli(daemon.root(), &["secret", "set", "GitHub"], None, &envs);
+        assert_exit(&missing_flag, 2, "missing --fields-stdin");
+
+        // Valid payload from stdin only; stdout reports the action/path.
+        let payload = format!(
+            "{{\"v\":1,\"fields\":[{{\"key\":\"username\",\"value\":\"alice\"}},{{\"key\":\"password\",\"value\":\"{SENTINEL}\"}}]}}"
+        );
+        let set = grain_cli(
+            daemon.root(),
+            &["secret", "set", "GitHub", "--fields-stdin"],
+            Some(&payload),
+            &envs,
+        );
+        assert_exit(&set, 0, "secret set");
+        assert!(stdout_text(&set).contains("created: secrets/GitHub.md"));
+        // Permission probe (§8.3/§11.1): the entry file and `secrets/` are
+        // restricted to the current user on this platform.
+        assert!(
+            grain_core::platform::verify_private(&daemon.data.absolute("secrets/GitHub.md"), false)
+                .is_ok(),
+            "密码条目文件权限必须仅当前用户可访问"
+        );
+        assert!(
+            grain_core::platform::verify_private(&daemon.data.secrets_dir(), true).is_ok(),
+            "secrets/ 目录权限必须仅当前用户可访问"
+        );
+
+        // list: metadata only, no field values.
+        let list = grain_cli(daemon.root(), &["secret", "list", "--json"], None, &envs);
+        assert_exit(&list, 0, "secret list");
+        let list: Value = stdout_json(&list, "secret list");
+        assert_eq!(list["total"], json!(1));
+        assert_eq!(list["entries"][0]["path"], json!("secrets/GitHub.md"));
+        assert!(!serde_json::to_string(&list).unwrap().contains(SENTINEL));
+
+        // get: plaintext only on stdout, terminal-risk warning on stderr.
+        let get = grain_cli(
+            daemon.root(),
+            &["secret", "get", "GitHub", "--json"],
+            None,
+            &envs,
+        );
+        assert_exit(&get, 0, "secret get");
+        let entry: Value = stdout_json(&get, "secret get");
+        assert_eq!(entry["entry"]["fields"][1]["value"], json!(SENTINEL));
+        let warning = stderr_text(&get);
+        assert!(
+            warning.contains("终端") && warning.contains("回滚"),
+            "stderr 应提示终端记录风险：{warning}"
+        );
+        assert!(!warning.contains(SENTINEL), "stderr 泄漏明文：{warning}");
+        let human = grain_cli(daemon.root(), &["secret", "get", "GitHub"], None, &envs);
+        assert_exit(&human, 0, "secret get human");
+        assert!(stdout_text(&human).contains(SENTINEL));
+        let alias = grain_cli(
+            daemon.root(),
+            &["vault", "get", "GitHub", "--field", "password"],
+            None,
+            &envs,
+        );
+        assert_exit(&alias, 0, "vault get alias");
+        assert!(stdout_text(&alias).contains(SENTINEL));
+        // Unknown title: exit 3 + E_NOT_FOUND.
+        let missing = grain_cli(daemon.root(), &["secret", "get", "Missing"], None, &envs);
+        assert_exit(&missing, 3, "unknown title");
+        assert!(stderr_text(&missing).contains("E_NOT_FOUND"));
+
+        // delete → recoverable trash row; list/get no longer see it.
+        let delete = grain_cli(daemon.root(), &["secret", "delete", "GitHub"], None, &envs);
+        assert_exit(&delete, 0, "secret delete");
+        let delete_stdout = stdout_text(&delete);
+        assert!(delete_stdout.contains("回收站"), "{delete_stdout}");
+        let trash_id = delete_stdout
+            .split("回收站 ")
+            .nth(1)
+            .and_then(|rest| rest.split('，').next())
+            .expect("trash id")
+            .trim()
+            .to_string();
+        let after_delete = grain_cli(daemon.root(), &["secret", "list", "--json"], None, &envs);
+        let after_delete: Value = stdout_json(&after_delete, "list after delete");
+        assert_eq!(after_delete["total"], json!(0));
+        let restore = grain_cli(daemon.root(), &["trash", "restore", &trash_id], None, &envs);
+        assert_exit(&restore, 0, "trash restore");
+        let restored = grain_cli(
+            daemon.root(),
+            &["secret", "get", "GitHub", "--json"],
+            None,
+            &envs,
+        );
+        assert_exit(&restored, 0, "get restored entry");
+        let restored: Value = stdout_json(&restored, "get restored");
+        assert_eq!(restored["entry"]["fields"][1]["value"], json!(SENTINEL));
+
+        // Audit channel is `cli` and contains no field values.
+        let audit = audit_json_lines(&daemon.data);
+        assert!(
+            audit
+                .iter()
+                .filter(|line| line["channel"] == json!("cli") && line["op"] == json!("read"))
+                .count()
+                >= 3,
+            "CLI 读取应写 cli 通道审计：{audit:?}"
+        );
+        assert!(!std::fs::read_to_string(daemon.data.audit_path())
+            .unwrap_or_default()
+            .contains(SENTINEL));
+
+        // Locked vault: exit 3 + E_AUTH, no partial data on stdout.
+        assert_exit(
+            &grain_cli(daemon.root(), &["vault", "lock"], None, &envs),
+            0,
+            "vault lock",
+        );
+        let locked = grain_cli(daemon.root(), &["secret", "get", "GitHub"], None, &envs);
+        assert_exit(&locked, 3, "locked get");
+        assert_eq!(stdout_text(&locked), "", "锁定读取 stdout 必须为空");
+        assert!(
+            stderr_text(&locked).contains("E_AUTH"),
+            "{}",
+            stderr_text(&locked)
+        );
+        // Listing without unlock still works.
+        let locked_list = grain_cli(daemon.root(), &["secret", "list", "--json"], None, &envs);
+        assert_exit(&locked_list, 0, "locked list");
+        daemon.stop();
+        "set/list/get/delete/restore + vault get 全链路；stdout 纪律/退出码/审计 cli 通道正确"
+            .to_string()
     });
 }

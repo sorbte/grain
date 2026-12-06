@@ -1,0 +1,34 @@
+[23:01:02] repo: E:\M\Rust\grain
+[23:01:02] evidence: E:\M\Rust\grain\preflight\results\p1-secrets-agent\ci\windows-full.json
+[23:01:02] only: <all>
+[23:01:02] === smoke ===
+[23:01:02] command: pwsh -NoProfile -File preflight/ci/windows-smoke.ps1
+[23:01:05] smoke: exit=0 ok=True elapsed=3163ms log=preflight/results/p1-secrets-agent/ci/logs/smoke-windows.log
+[23:01:05] === fmt ===
+[23:01:05] command: cargo fmt --all --check
+[23:01:07] fmt: exit=0 ok=True elapsed=1486ms log=preflight/results/p1-secrets-agent/ci/logs/fmt-windows.log
+[23:01:07] === fmt-mcp-e2e ===
+[23:01:07] command: cargo fmt --manifest-path preflight/mcp-e2e/Cargo.toml -- --check
+[23:01:07] fmt-mcp-e2e: exit=0 ok=True elapsed=300ms log=preflight/results/p1-secrets-agent/ci/logs/fmt-mcp-e2e-windows.log
+[23:01:07] === clippy ===
+[23:01:07] command: cargo clippy --workspace --all-targets -- -D warnings
+[23:01:08] clippy: exit=0 ok=True elapsed=843ms log=preflight/results/p1-secrets-agent/ci/logs/clippy-windows.log
+[23:01:08] === clippy-mcp-e2e ===
+[23:01:08] command: cargo clippy --manifest-path preflight/mcp-e2e/Cargo.toml --all-targets -- -D warnings
+[23:01:08] clippy-mcp-e2e: exit=0 ok=True elapsed=520ms log=preflight/results/p1-secrets-agent/ci/logs/clippy-mcp-e2e-windows.log
+[23:01:08] === test ===
+[23:01:08] command: cargo test --workspace --all-targets
+[23:04:32] test: exit=0 ok=True elapsed=203671ms log=preflight/results/p1-secrets-agent/ci/logs/test-windows.log
+[23:04:32] === e2e ===
+[23:04:32] command: cargo test -p grain --test e2e_acceptance -- --test-threads=1 --nocapture
+[23:13:34] e2e: exit=0 ok=True elapsed=542247ms log=preflight/results/p1-secrets-agent/ci/logs/e2e-windows.log
+[23:13:34] === build-release ===
+[23:13:34] command: cargo build -p grain --release --locked
+[23:15:50] build-release: exit=0 ok=True elapsed=135267ms log=preflight/results/p1-secrets-agent/ci/logs/build-release-windows.log
+[23:15:50] === bench ===
+[23:15:50] command: target/release/grain.exe bench --docs 2000 --out preflight/results/p1-secrets-agent/ci/bench-windows-2000.json --json
+[23:15:55] bench: exit=0 ok=True elapsed=5126ms log=preflight/results/p1-secrets-agent/ci/logs/bench-windows.log
+[23:15:55] === mcp-product-e2e ===
+[23:15:55] command: pwsh -NoProfile -File preflight/mcp-e2e/run-product-e2e.ps1 -OutDir preflight/results/p1-secrets-agent/e2e
+[23:16:08] mcp-product-e2e: exit=0 ok=True elapsed=13090ms log=preflight/results/p1-secrets-agent/ci/logs/mcp-product-e2e-windows.log
+[23:16:08] wrote E:\M\Rust\grain\preflight\results\p1-secrets-agent\ci\windows-full.json

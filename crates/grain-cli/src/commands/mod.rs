@@ -32,6 +32,7 @@ use crate::{
 
 mod audit;
 mod daemon;
+mod secret;
 mod vault;
 
 // IPC method names used by the CLI. Kept as constants so a contract test can
@@ -57,6 +58,9 @@ const M_DISK_USAGE: &str = "disk.usage";
 const M_AUDIT_TAIL: &str = "audit.tail";
 const M_AUDIT_SUMMARY: &str = "audit.summary";
 const M_VAULT_STATUS: &str = "vault.status";
+const M_VAULT_GET: &str = "vault.get";
+const M_VAULT_SET: &str = "vault.set";
+const M_VAULT_DELETE: &str = "vault.delete";
 const M_VAULT_LIST: &str = "vault.list";
 const M_VAULT_CREATE: &str = "vault.create";
 const M_VAULT_UNLOCK: &str = "vault.unlock";
@@ -67,7 +71,7 @@ const M_VAULT_AGENT_LIST: &str = "vault.agent.list";
 const M_VAULT_AGENT_REVOKE: &str = "vault.agent.revoke";
 
 #[cfg(test)]
-const ALL_METHODS: [&str; 29] = [
+const ALL_METHODS: [&str; 32] = [
     M_NOTES_LIST,
     M_NOTES_GET,
     M_NOTES_SEARCH,
@@ -90,6 +94,9 @@ const ALL_METHODS: [&str; 29] = [
     M_AUDIT_SUMMARY,
     M_VAULT_STATUS,
     M_VAULT_LIST,
+    M_VAULT_GET,
+    M_VAULT_SET,
+    M_VAULT_DELETE,
     M_VAULT_CREATE,
     M_VAULT_UNLOCK,
     M_VAULT_LOCK,
@@ -196,6 +203,10 @@ fn dispatch(cli: &Cli) -> Result<i32> {
         Command::Vault(cmd) => {
             let data_dir = resolve_data_dir(cli)?;
             vault::run(&data_dir, &cmd.command)
+        }
+        Command::Secret(cmd) => {
+            let data_dir = resolve_data_dir(cli)?;
+            secret::run(&data_dir, &cmd.command)
         }
     }
 }

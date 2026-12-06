@@ -7,9 +7,9 @@ use serde_json::{json, Value};
 
 use crate::error::GrainError;
 
-/// Every IPC method registered by the P0 daemon. Used by the contract tests
+/// Every IPC method registered by the P0/P1 daemon. Used by the contract tests
 /// and by clients to fail fast on typos.
-pub const IPC_METHODS: [&str; 39] = [
+pub const IPC_METHODS: [&str; 42] = [
     "runtime.info",
     "daemon.stop",
     "mcp.info",
@@ -33,6 +33,9 @@ pub const IPC_METHODS: [&str; 39] = [
     "vault.status",
     "vault.list",
     "vault.get",
+    "vault.set",
+    "vault.delete",
+    "vault.resolve",
     "vault.create",
     "vault.unlock",
     "vault.lock",

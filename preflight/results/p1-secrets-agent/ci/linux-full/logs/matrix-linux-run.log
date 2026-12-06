@@ -1,0 +1,38 @@
+[23:32:57] repo: /root/grain-current
+[23:32:57] evidence: /root/grain-current/preflight/results/p0-closeout/ci/linux.json
+[23:32:57] kernel: Linux 5.15.167.4-microsoft-standard-WSL2 x86_64 (wsl2=yes) fs=ext2/ext3 tmpfs=ext2/ext3
+[23:32:57] musl target installed: yes
+[23:32:57] === smoke ===
+[23:32:57] command: bash preflight/ci/linux-smoke.sh
+[23:32:58] smoke: exit=0 ok elapsed=514ms log=preflight/results/p0-closeout/ci/logs/smoke-linux.log
+[23:32:58] === fmt ===
+[23:32:58] command: cargo fmt --all --check
+[23:32:58] fmt: exit=0 ok elapsed=605ms log=preflight/results/p0-closeout/ci/logs/fmt-linux.log
+[23:32:58] === fmt-mcp-e2e ===
+[23:32:58] command: cargo fmt --manifest-path preflight/mcp-e2e/Cargo.toml -- --check
+[23:32:58] fmt-mcp-e2e: exit=0 ok elapsed=93ms log=preflight/results/p0-closeout/ci/logs/fmt-mcp-e2e-linux.log
+[23:32:58] === clippy ===
+[23:32:58] command: cargo clippy --workspace --all-targets -- -D warnings
+[23:33:55] clippy: exit=0 ok elapsed=56634ms log=preflight/results/p0-closeout/ci/logs/clippy-linux.log
+[23:33:55] === clippy-mcp-e2e ===
+[23:33:55] command: cargo clippy --manifest-path preflight/mcp-e2e/Cargo.toml --all-targets -- -D warnings
+[23:33:56] clippy-mcp-e2e: exit=0 ok elapsed=965ms log=preflight/results/p0-closeout/ci/logs/clippy-mcp-e2e-linux.log
+[23:33:56] === test ===
+[23:33:56] command: cargo test --workspace --all-targets
+[23:39:25] test: exit=0 ok elapsed=328565ms log=preflight/results/p0-closeout/ci/logs/test-linux.log
+[23:39:25] === e2e ===
+[23:39:25] command: cargo test -p grain --test e2e_acceptance -- --test-threads=1 --nocapture
+[23:42:31] e2e: exit=0 ok elapsed=186603ms log=preflight/results/p0-closeout/ci/logs/e2e-linux.log
+[23:42:31] === build-release ===
+[23:42:31] command: cargo build -p grain --release --locked
+[23:46:22] build-release: exit=0 ok elapsed=230587ms log=preflight/results/p0-closeout/ci/logs/build-release-linux.log
+[23:46:23] === build-musl ===
+[23:46:23] command: cargo build --release --locked --target x86_64-unknown-linux-musl
+[23:50:01] build-musl: exit=0 ok elapsed=218621ms log=preflight/results/p0-closeout/ci/logs/build-musl-linux.log
+[23:50:01] === musl-smoke ===
+[23:50:01] command: target/x86_64-unknown-linux-musl/release/grain --version
+[23:50:01] musl-smoke: exit=0 ok elapsed=7ms log=preflight/results/p0-closeout/ci/logs/musl-smoke-linux.log
+[23:50:01] === bench ===
+[23:50:01] command: ./target/release/grain bench --docs 2000 --out /root/grain-current/preflight/results/p0-closeout/ci/bench-linux-2000.json --json
+[23:50:03] bench: exit=0 ok elapsed=1369ms log=preflight/results/p0-closeout/ci/logs/bench-linux.log
+[23:50:03] wrote /root/grain-current/preflight/results/p0-closeout/ci/linux.json

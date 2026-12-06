@@ -884,6 +884,7 @@ CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT NOT NULL);
 - **密码策略**：见 §5.13。
 - **读取审计**：返回明文前写审计（fail-closed），通道 `cli`/`mcp`/`mcp-agent-<label>`/`share`。
 - **笔记引用**：正文可用 `[[secret:<title>]]` / `[[secret:<title>#<field>]]`；只经 `secret_resolve` 批量解析（1–50 条、逐条审计、部分成功）；引用不阻断笔记操作，不建索引表。
+- **读取面与通道**：`vault.list`（IPC，无需解锁）与 `vault.get/set/delete/resolve`（IPC，`channel="cli"|"mcp"`，默认 `cli`）是 secrets 的 CLI/stdio 读取写入面；HTTP MCP 的 `secret_*` 在 daemon 进程内直接调用同一实现，授权与通道见 §8.4（Bearer + agent key；通道 `mcp-agent-<label>`）。返回任何明文前必须成功写审计（fail-closed）。
 
 ### 6.7 同步（可选）
 
@@ -1070,13 +1071,17 @@ CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT NOT NULL);
 | vault | `init` | `--password-stdin` `[--keyfile <path>]` | 恢复码只显示一次；keyfile 不存在则生成 |
 | | `unlock` | `--password-stdin` / `--recovery-code-stdin` / `--keyfile <path>` | |
 | | `lock` | — | 幂等；失败进入 lockPending |
-| | `get <title>` | `--field` `--json` | 明文只写 stdout；写审计 |
-| | `list` | `--limit <n>` `--offset <n>` `--json` | 只返回 path/title/created/updated，无需解锁；默认 limit 100、上限 1000 |
+| | `get <title>` | `--field <key>` `--json` | 明文只写 stdout、stderr 提示终端记录风险；读前写审计（通道 `cli`）；`--json` 形状 `{entry:{...}}` |
+| | `list` | `--limit <n>` `--offset <n>` `--json` | 只返回 path/title/created/updated，无需解锁、不解密、不写审计；默认 limit 100、上限 1000 |
 | | `passwd` | `--new-password-stdin` | 只重包装 |
 | | `status` | `--json` | 无 vault 也退 0 |
 | | `agent create` | `--label <slug>` | 需已解锁；授权码只显示一次 |
 | | `agent list` | `--json` | 无需解锁 |
 | | `agent revoke` | `--label <slug>` | 立即失效 |
+| secret | `list` | `--limit <n>` `--offset <n>` `--json` | `secret_list` 的 CLI 形式（IPC `vault.list`）；只返回 path/title/created/updated，无需解锁；默认 limit 100、上限 1000 |
+| | `get <title>` | `--field <key>` `--json` | 与 `vault get` 同源（IPC `vault.get`，`channel=cli`）；明文只写 stdout、stderr 提示终端记录风险；读前写审计 |
+| | `set <title>` | `--fields-stdin` | 从 stdin 读 payload v1 JSON（有序 `fields`、至少 1 项、整载荷 ≤16 KiB）；字段值绝不进 argv（避免进程列表泄漏）；整体替换；需可解密 |
+| | `delete <title>` | — | 删除条目并登记回收站（可恢复）；需可解密；不写读审计 |
 | sync | `init` | `--remote <url>` | 幂等接管主仓库 |
 | | `config` | `--backend` `--auto` `--interval` `--quiet` `--pull-on-start` `--op-timeout` | 任意子集 |
 | | `pull` / `push` | — | 长任务 |
@@ -1111,7 +1116,9 @@ CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT NOT NULL);
 | 顶层 | `skill` | — | 输出内置使用手册（与 MCP `kb_man` 同源） |
 | 顶层 | `bench` | `--docs <n>` `--corpus <dir>` `--corpus-source-kind <s>` `--corpus-source-label <s>` `--corpus-license-note <s>` `--out <file>` `--baseline <file>` `--tolerance <x>` `--json` | 生成确定性语料（或只读非合成语料：operator 语料 / AI 收集的公开文章文档）并测量重建/查询/体积比；写文件并输出 JSON |
 
-- `--json` 只注册在只读命令上（`bench --json` 例外：它只输出报告，不写用户数据）；写命令传入 `--json` 按未知选项退 2。
+- `--json` 只注册在只读命令上（`bench --json` 例外：它只输出报告，不写用户数据）；写命令传入 `--json` 按未知选项退 2。`secret set`/`secret delete`/`vault set`/`vault delete` 是写命令，不注册 `--json`。
+- `secret get` 与 `vault get` 是同一个读取面的两个命令名；`secret list` 与 `vault list` 是同一个列表面。明文只写 stdout；CLI 明文读取一律经 IPC `vault.get`/`vault.resolve`（daemon 在返回明文前完成审计 fail-closed），审计通道为 `cli`。
+- `secret set` 的 stdin payload 与落盘载荷同格式（`{"v":1,"fields":[{"key":"...","value":"..."}]}`），CLI 先做结构/限额校验、daemon 再做权威校验；缺少 `--fields-stdin` 或 stdin 为空 → `E_INVALID` 退 2。
 - 未注册命令退 2 并列出可用命令。
 - `bench` 在临时目录生成语料、使用临时数据目录，不触碰用户数据；默认执行一次 2000 篇档位，`--docs` 可指定 10000/50000。
 - `bench --corpus <dir>`（P0 收尾新增、当前 change 扩展的 CLI 契约）以**只读**方式使用**非合成语料**——operator 提供的语料，或 AI 收集的公开可访问文章/文档（公开语料 manifest 记录公开 URL/许可/抓取时间/sha256，内容不入库）——构建同一设计 schema 的测量；不复制语料、不提交仓库、不记录正文或绝对路径，报告记录语料来源类别/来源与许可说明/字节数/文档数。语料路径缺失/不可读/非目录在测量开始前返回 `E_INVALID`。非合成语料结果与合成语料结果分别记录，不得互相替代。
@@ -1162,6 +1169,10 @@ CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT NOT NULL);
 | `staging_read` | `{id,path,kind:"note"\|"secret",content,masked?,offset,length,totalBytes,truncated}`；secret 只给脱敏外壳字段；单次 ≤4 MiB，`truncated=true` 表示后面还有内容 |
 
 - `secret_get`/`secret_resolve`/`staging_*` 同时返回文本与 `structuredContent`；`kb_man` 只返回文本（无结构化内容）；其余工具的结构化字段以上表为准。
+- **P1 暴露面与 P3 预留**：P1 实现实际暴露上表 1–14（8 个 `kb_*` + `kb_status` + 5 个 `secret_*`）；`staging_list`/`staging_read` 属 P3 分享暂存能力，在 P1 的 `tools/list` 中**不出现**（契约测试断言 `staging_*` 不在工具面）。
+- **secret 工具授权（HTTP `/mcp`）**：`secret_*` 调用必须同时携带有效 `Bearer` token 与 `X-Grain-Agent-Key`（64 个十六进制字符，带/不带连字符均可）。daemon 在每次请求内联解析该头并用 vault 材料验证，**不建立、不缓存、不复用人工解锁会话**，因此 `agent revoke` 对下一请求立即生效。缺失/无效/已吊销/材料损坏 → 仅 `secret_*` 返回 `E_AUTH`（HTTP 200 + `isError:true`、零明文）；`kb_*` 完全不读该头，不受影响。失败按 label 分桶限速（`vault.agentMaxFailures` 默认 5 / `vault.agentLockSeconds` 默认 60），一个 label 锁定不影响其他 label 与 `kb_*`；未知指纹没有 label，直接廉价拒绝。审计通道为 `mcp-agent-<label>`，内容只有相对路径与 `op`，不含字段值。
+- **secret 工具授权（stdio）**：`grain mcp stdio` 无请求头传输，`secret_*` 只接受人工解锁会话（经 IPC `vault.get`/`vault.set`/`vault.delete`/`vault.resolve`，`channel="mcp"`），审计通道记 `mcp`；锁定/无 vault → `E_AUTH`，**绝不在协议流上提示输入密码**；`kb_*` 不受 vault 状态影响。stdio 代理的 stdout 只能有协议帧，明文只出现在 `structuredContent`/文本结果中。
+- **审计前置**：`secret_get`/`secret_resolve` 在返回任何明文前先成功追加审计行（fail-closed）；`secret_list` 不解锁、不写审计；`secret_set`/`secret_delete` 不写读取审计（delete 仅要求可解密）。
 
 ### 7.3 HTTP 端点
 
@@ -1203,7 +1214,10 @@ CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT NOT NULL);
 | `vault.unlock` | `{password?\|recoveryCode?\|keyfile?}` | `{vaultId,expiresAt,persistent}` |
 | `vault.lock` | — | `{locked:true}` |
 | `vault.list` | `{limit?,offset?}` | `{entries:[{path,title,created,updated}],total,limit,offset}` |
-| `vault.get` | `{title,field?}` | `{entry:{path,title,created,updated,fields}}` |
+| `vault.get` | `{title,field?,channel?}` | `{entry:{path,title,created,updated,fields:[{key,value}]}}`；明文返回前写审计（channel 默认 `cli`） |
+| `vault.set` | `{title,fields:[{key,value}]}` | `{path,action:"created"\|"replaced"}`；需可解密；不写读审计 |
+| `vault.delete` | `{title}` | `{path,action:"deleted",trashId}`；需可解密；不写读审计 |
+| `vault.resolve` | `{refs:[string],channel?}` | `{resolved:[{ref,title,field,fields}],unresolved:[{ref,reason}]}`；逐条审计后才返回明文 |
 | `vault.passwd` | `{newPassword}` | `{ok:true}` |
 | `vault.agent.create` | `{label}` | `{label,agentKey,fingerprint,createdAt}` |
 | `vault.agent.list` | — | `{agents:[{label,fingerprint,createdAt}]}` |
@@ -1232,7 +1246,9 @@ CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT NOT NULL);
 - 长任务（重建、备份、分享、合并）不设全局请求超时；客户端按需设置。
 - `ipc.mode` 控制本机通道：`auto`（默认）= Linux 用 AF_UNIX、Windows 用 `127.0.0.1` + Bearer；`socket` 在 Linux 强制 AF_UNIX（失败即启动失败）、在 Windows 不支持（启动失败并给出可操作原因）；`http` 强制回环 HTTP + Bearer。启动日志与 `daemon.json.ipcMode` 记录实际通道。
 - `share.*` 参数：`share.create{selection:{projects?,tags?,since?,withSecrets?},out?,remote?}`、`share.update{snapshotId,message?}`、`share.list{}`、`share.status{snapshotId}`、`share.delete{snapshotId,remote?,confirm?}`、`share.export{snapshotId,out,format?:zip\|dir,embedKey?,confirm?}`、`share.rotate{snapshotId}`、`share.key.show{snapshotId?\|keyId?}`、`share.key.export{snapshotId?\|keyId?,out,confirm?}`、`share.key.import{stagingId,file}`、`share.pull{source,kind?}`、`share.importFile{files,group?}`、`share.verify{stagingId}`、`share.staging.list{}`、`share.staging.inspect{stagingId}`、`share.clean{stagingId}`、`share.review{stagingId}`、`share.merge{stagingId,mode:"decisions"\|"curated"\|"force",decisions?,force?,dryRun?,keepStaging?,confirm?}`。
-- 列表方法（`notes.list`/`vault.list`/`drift.list`/`trash.list`）统一分页：`limit` 默认 100、上限 1000，`offset` 默认 0；越界返回空数组。`vault.list` 在无 vault 时返回空页（`entries:[]`、`total:0`，退出 0），结果按 `path` 升序；不创建 `secrets/` 骨架、不解锁、不取写锁。`vault.get` 与 `secret_*` 由 P1 secrets 工具面实现（返回明文前需审计 fail-closed），vault-core 只提供 `vault.status/list/create/unlock/lock/passwd` 与 `vault.agent.create/list/revoke`。
+- 列表方法（`notes.list`/`vault.list`/`drift.list`/`trash.list`）统一分页：`limit` 默认 100、上限 1000，`offset` 默认 0；越界返回空数组。`vault.list` 在无 vault 时返回空页（`entries:[]`、`total:0`，退出 0），结果按 `path` 升序；条目元数据从权威对象外壳读取（§5.5：不回退磁盘 `secrets/*.md`），不创建 `secrets/` 骨架、不解锁、不取写锁、不写审计。`vault.get`/`vault.set`/`vault.delete`/`vault.resolve` 与 MCP `secret_*` 同源实现（返回明文前需审计 fail-closed）；`p1-vault-core` 只提供 `vault.status/list/create/unlock/lock/passwd` 与 `vault.agent.create/list/revoke` 的底层能力。
+- `vault.get`/`vault.resolve` 接受可选 `channel: "cli"|"mcp"`（默认 `cli`）：CLI 不传；stdio 代理显式传 `mcp`，使其读取审计归属 `mcp`。daemon 只接受这两个值，其他值 `E_INVALID`。HTTP MCP 在 daemon 进程内直接调用同一实现，不经 IPC，通道由凭据决定为 `mcp-agent-<label>`。
+- `vault.set`/`vault.delete` 是 secrets 写命令（`secret set/delete` 的 IPC 形式），走与笔记相同的单 writer、intent、authority、trash 路径，但不补索引；`vault.set` 覆盖时把旧版本登记 `trash(reason=overwrite)`，`vault.delete` 登记 `trash(reason=user_delete)`。
 - `mcp.rotateToken` 由 daemon 生成新 token、原子写 `token` 文件、替换内存值；旧 token 立即 401。CLI 的 `mcp rotate-token` 只经此方法，不直接改文件。
 - 控制类命令不全部经 IPC：`daemon status` 读 `daemon.json`+`/health`，`daemon logs` 读日志文件，`daemon set-port` 直接改 `settings.json`（未运行时），`daemon stop` 经 IPC；`bench` 在 CLI 进程内用临时目录运行，不连 daemon；`doctor check --fix-acl` 由 daemon 执行（需要其文件权限上下文）。
 
@@ -1357,11 +1373,15 @@ wrap = AES-256-GCM(KEK, 12 B nonce, DEK) + KDF 参数 + salt → secrets/.vault/
 |---|---|---|
 | 本机 IPC | OS 身份（Linux）/ Bearer token（Windows P0） | Linux `SO_PEERCRED`；Windows P0 为 loopback TCP + `.grain/token` Bearer（AF_UNIX 延后，见 §7.4） |
 | HTTP `/mcp` | Bearer token（`/health` 除外） | token 32 B，常量时间比较；轮换即失效 |
-| secrets 读取 | 人工解锁会话或 agent 凭据 | 二者独立；会话 TTL 默认 600 s |
-| agent 凭据 | `X-Grain-Agent-Key`（经工具层） | 每次验证、不建会话、按 label 限速 |
+| HTTP `/mcp` 的 `secret_*` | Bearer + `X-Grain-Agent-Key` 双凭据 | 64 个十六进制字符（带/不带连字符）；每次请求验证、不建会话、不可缓存；只影响 `secret_*`，`kb_*` 不读该头；按 label 失败限速 |
+| secrets 读取（CLI） | 人工解锁会话 | 经 IPC `vault.get`/`vault.resolve`（`channel=cli`）；会话 TTL 默认 600 s |
+| secrets 读取（stdio MCP） | 人工解锁会话 | 无请求头通道；经 IPC `vault.get`/`vault.resolve`（`channel=mcp`）；锁定 → `E_AUTH`，不在协议流上提示输入凭据 |
+| agent 凭据 | `X-Grain-Agent-Key`（经工具层） | 每次验证、不建会话、按 label 限速；材料缺失/损坏按无效处理；`agent revoke` 下一请求生效 |
 
 - 解锁全局单飞 + 失败退避；`lockPending` 状态防止锁失败后隐式恢复。
 - 会话状态不落盘；钥匙串只缓存，重启后按需恢复未过期会话。
+- `X-Grain-Agent-Key` 值接受带/不带连字符的 64 个十六进制字符；服务端每请求归一化后交给 vault 材料验证（不建会话、不缓存结果）。未知指纹（不匹配任何 label）直接拒绝、不做全局失败记录（避免 DoS 放大，残余风险见验收报告）；已知 label 的解密失败/材料损坏/已吊销走按 label 失败限速（`vault.agentMaxFailures`/`vault.agentLockSeconds`），一个 label 锁定不影响其他 label 与 `kb_*`。缺失/无效/吊销/材料损坏一律 `E_AUTH`，不透露该 key 是否存在。
+- stdio 代理没有请求头通道：其 `secret_*` 只接受人工解锁会话（审计通道 `mcp`），锁定/无 vault 返回 `E_AUTH`，绝不在协议流上提示输入密码；`kb_*` 不受 vault 状态影响。
 - MCP 协议层：`rmcp` Streamable HTTP 配置 `legacy_session_mode=false`（只服务 2026-07-28+，无 session id、无 `initialize`，每请求带协议元数据）；**stdio 代理的 handler 同样只声明 `[V_2026_07_28]`**；旧协议客户端不进入兼容路径，直接报协议版本错误并提示升级客户端。
 
 ### 8.5 审计

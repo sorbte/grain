@@ -409,9 +409,17 @@ fn daemon_lifecycle_health_ipc_and_clean_exit() {
         ipc.call("runtime.info", None).expect("runtime.info");
     assert_eq!(runtime_info.protocol_version, PROTOCOL_VERSION);
     let info: grain_core::types::McpInfo = ipc.call("mcp.info", None).expect("mcp.info");
-    assert_eq!(info.tools.len(), 8);
+    // P1 exposes exactly the fourteen tools (eight kb_* + kb_status + five
+    // secret_*); staging_* stays out.
+    assert_eq!(info.tools.len(), grain_core::constants::P1_TOOLS.len());
     for tool in &info.tools {
-        assert!(tool.starts_with("kb_"), "{tool}");
+        assert!(
+            tool.starts_with("kb_") || tool.starts_with("secret_"),
+            "{tool}"
+        );
+    }
+    for forbidden in grain_core::constants::STAGING_TOOLS {
+        assert!(!info.tools.iter().any(|tool| tool == forbidden));
     }
     assert!(!serde_json::to_string(&info).unwrap().contains(&token));
     let port_value: Value = ipc
@@ -589,12 +597,12 @@ fn ipc_rejects_unknown_methods_and_malformed_lines_without_crashing() {
     assert!(status["vault"]["vaultId"].is_null());
     assert!(status["vault"]["session"].is_null());
 
-    // `vault.get` stays deferred to `p1-secrets-agent` (plaintext read needs the
-    // audit fail-closed path), so it still reports `E_UNSUPPORTED`.
+    // `vault.get` is implemented by `p1-secrets-agent`; without a vault it fails
+    // closed with `E_AUTH` (credential before data access, never `E_UNSUPPORTED`).
     let error = ipc
-        .call_raw("vault.get", None)
-        .expect_err("vault.get deferred");
-    assert_eq!(error.code, grain_core::ErrorCode::Unsupported);
+        .call_raw("vault.get", Some(json!({ "title": "Missing" })))
+        .expect_err("vault.get requires a vault");
+    assert_eq!(error.code, grain_core::ErrorCode::Auth);
 
     // Raw malformed line: authentication handshake, then invalid JSON.
     let record = ipc_client::read_ipc_record(&daemon.data)
@@ -731,8 +739,8 @@ fn http_mcp_auth_version_gate_and_tool_errors() {
         .iter()
         .filter_map(|tool| tool["name"].as_str().map(str::to_owned))
         .collect();
-    assert_eq!(names.len(), 8, "{names:?}");
-    for forbidden in ["secret_list", "secret_get", "staging_list", "kb_status"] {
+    assert_eq!(names.len(), 14, "{names:?}");
+    for forbidden in ["staging_list", "staging_read"] {
         assert!(!names.iter().any(|name| name == forbidden));
     }
 
@@ -964,7 +972,7 @@ fn stdio_proxy_round_trips_ndjson_and_exits_zero_on_eof() {
     stdin.flush().ok();
     let value = next_frame(&rx);
     let tools = value["result"]["tools"].as_array().expect("tools");
-    assert_eq!(tools.len(), 8, "stdio 代理应镜像 8 个工具");
+    assert_eq!(tools.len(), 14, "stdio 代理应镜像 14 个 P1 工具");
 
     // tools/call is forwarded with content/structuredContent/isError intact.
     let request = mcp_body(

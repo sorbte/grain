@@ -1,0 +1,34 @@
+[19:02:10] repo: E:\M\Rust\grain
+[19:02:10] evidence: E:\M\Rust\grain\preflight\results\p0-closeout\ci\windows.json
+[19:02:10] only: <all>
+[19:02:10] === smoke ===
+[19:02:10] command: pwsh -NoProfile -File preflight/ci/windows-smoke.ps1
+[19:02:13] smoke: exit=0 ok=True elapsed=2784ms log=preflight/results/p0-closeout/ci/logs/smoke-windows.log
+[19:02:13] === fmt ===
+[19:02:13] command: cargo fmt --all --check
+[19:02:13] fmt: exit=0 ok=True elapsed=533ms log=preflight/results/p0-closeout/ci/logs/fmt-windows.log
+[19:02:13] === fmt-mcp-e2e ===
+[19:02:13] command: cargo fmt --manifest-path preflight/mcp-e2e/Cargo.toml -- --check
+[19:02:13] fmt-mcp-e2e: exit=0 ok=True elapsed=202ms log=preflight/results/p0-closeout/ci/logs/fmt-mcp-e2e-windows.log
+[19:02:13] === clippy ===
+[19:02:13] command: cargo clippy --workspace --all-targets -- -D warnings
+[19:02:17] clippy: exit=0 ok=True elapsed=3241ms log=preflight/results/p0-closeout/ci/logs/clippy-windows.log
+[19:02:17] === clippy-mcp-e2e ===
+[19:02:17] command: cargo clippy --manifest-path preflight/mcp-e2e/Cargo.toml --all-targets -- -D warnings
+[19:02:17] clippy-mcp-e2e: exit=0 ok=True elapsed=585ms log=preflight/results/p0-closeout/ci/logs/clippy-mcp-e2e-windows.log
+[19:02:17] === test ===
+[19:02:17] command: cargo test --workspace --all-targets
+[19:05:27] test: exit=0 ok=True elapsed=189674ms log=preflight/results/p0-closeout/ci/logs/test-windows.log
+[19:05:27] === e2e ===
+[19:05:27] command: cargo test -p grain --test e2e_acceptance -- --test-threads=1 --nocapture
+[19:12:44] e2e: exit=0 ok=True elapsed=437344ms log=preflight/results/p0-closeout/ci/logs/e2e-windows.log
+[19:12:44] === build-release ===
+[19:12:44] command: cargo build -p grain --release --locked
+[19:12:45] build-release: exit=0 ok=True elapsed=556ms log=preflight/results/p0-closeout/ci/logs/build-release-windows.log
+[19:12:45] === bench ===
+[19:12:45] command: target/release/grain.exe bench --docs 2000 --out preflight/results/p0-closeout/ci/bench-windows-2000.json --json
+[19:12:49] bench: exit=0 ok=True elapsed=3678ms log=preflight/results/p0-closeout/ci/logs/bench-windows.log
+[19:12:49] === mcp-product-e2e ===
+[19:12:49] command: pwsh -NoProfile -File preflight/mcp-e2e/run-product-e2e.ps1 -SkipBuild
+[19:13:01] mcp-product-e2e: exit=0 ok=True elapsed=12380ms log=preflight/results/p0-closeout/ci/logs/mcp-product-e2e-windows.log
+[19:13:01] wrote E:\M\Rust\grain\preflight\results\p0-closeout\ci\windows.json

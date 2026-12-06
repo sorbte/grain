@@ -1,0 +1,164 @@
+{
+  "v": 1,
+  "kind": "local-ci-matrix",
+  "platform": "linux",
+  "task": "p0-closeout tasks 5.2/5.3/5.5 - local CI matrix (Linux x64, ext4) with machine-readable evidence",
+  "status": "pass",
+  "statusSemantics": "pass = every stage executed and passed; partial = some stages were skipped via ONLY/SKIP_* (honest partial evidence); failed = at least one executed stage failed; blocked = environment is not a valid ext4/native-Linux environment for the full matrix. No failed stage is reported as pass.",
+  "generatedAt": "2026-12-06T15:50:03Z",
+  "totalWallMs": 1026000,
+  "repoRoot": "/root/grain-current",
+  "gitHead": "unknown",
+  "gitDirtyFiles": 0,
+  "environment": {
+    "kernel": "Linux 5.15.167.4-microsoft-standard-WSL2 x86_64",
+    "isWsl2": true,
+    "isNativeLinux": false,
+    "fsType": "ext2/ext3",
+    "tmpFsType": "ext2/ext3",
+    "muslTargetInstalled": true,
+    "environmentBlocked": false,
+    "environmentBlockReason": null
+  },
+  "toolchain": {
+    "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+    "cargo": "cargo 1.100.1 (3acc79c0c 2026-11-05)",
+    "host": "host: x86_64-unknown-linux-gnu"
+  },
+  "settings": {
+    "only": [],
+    "skipBench": false,
+    "skipE2E": false,
+    "skipSmoke": false,
+    "benchDocs": 2000,
+    "runsAllStages": true
+  },
+  "stages": [
+    {
+      "name": "smoke",
+      "command": "bash preflight/ci/linux-smoke.sh",
+      "ok": true,
+      "skipped": false,
+      "exitCode": 0,
+      "elapsedMs": 514,
+      "log": "preflight/results/p0-closeout/ci/logs/smoke-linux.log"
+    },
+    {
+      "name": "fmt",
+      "command": "cargo fmt --all --check",
+      "ok": true,
+      "skipped": false,
+      "exitCode": 0,
+      "elapsedMs": 605,
+      "log": "preflight/results/p0-closeout/ci/logs/fmt-linux.log"
+    },
+    {
+      "name": "fmt-mcp-e2e",
+      "command": "cargo fmt --manifest-path preflight/mcp-e2e/Cargo.toml -- --check",
+      "ok": true,
+      "skipped": false,
+      "exitCode": 0,
+      "elapsedMs": 93,
+      "log": "preflight/results/p0-closeout/ci/logs/fmt-mcp-e2e-linux.log"
+    },
+    {
+      "name": "clippy",
+      "command": "cargo clippy --workspace --all-targets -- -D warnings",
+      "ok": true,
+      "skipped": false,
+      "exitCode": 0,
+      "elapsedMs": 56634,
+      "log": "preflight/results/p0-closeout/ci/logs/clippy-linux.log"
+    },
+    {
+      "name": "clippy-mcp-e2e",
+      "command": "cargo clippy --manifest-path preflight/mcp-e2e/Cargo.toml --all-targets -- -D warnings",
+      "ok": true,
+      "skipped": false,
+      "exitCode": 0,
+      "elapsedMs": 965,
+      "log": "preflight/results/p0-closeout/ci/logs/clippy-mcp-e2e-linux.log"
+    },
+    {
+      "name": "test",
+      "command": "cargo test --workspace --all-targets",
+      "ok": true,
+      "skipped": false,
+      "exitCode": 0,
+      "elapsedMs": 328565,
+      "log": "preflight/results/p0-closeout/ci/logs/test-linux.log"
+    },
+    {
+      "name": "e2e",
+      "command": "cargo test -p grain --test e2e_acceptance -- --test-threads=1 --nocapture",
+      "ok": true,
+      "skipped": false,
+      "exitCode": 0,
+      "elapsedMs": 186603,
+      "log": "preflight/results/p0-closeout/ci/logs/e2e-linux.log"
+    },
+    {
+      "name": "build-release",
+      "command": "cargo build -p grain --release --locked",
+      "ok": true,
+      "skipped": false,
+      "exitCode": 0,
+      "elapsedMs": 230587,
+      "log": "preflight/results/p0-closeout/ci/logs/build-release-linux.log"
+    },
+    {
+      "name": "build-musl",
+      "command": "cargo build --release --locked --target x86_64-unknown-linux-musl",
+      "ok": true,
+      "skipped": false,
+      "exitCode": 0,
+      "elapsedMs": 218621,
+      "log": "preflight/results/p0-closeout/ci/logs/build-musl-linux.log"
+    },
+    {
+      "name": "musl-smoke",
+      "command": "target/x86_64-unknown-linux-musl/release/grain --version",
+      "ok": true,
+      "skipped": false,
+      "exitCode": 0,
+      "elapsedMs": 7,
+      "log": "preflight/results/p0-closeout/ci/logs/musl-smoke-linux.log"
+    },
+    {
+      "name": "bench",
+      "command": "./target/release/grain bench --docs 2000 --out /root/grain-current/preflight/results/p0-closeout/ci/bench-linux-2000.json --json",
+      "ok": true,
+      "skipped": false,
+      "exitCode": 0,
+      "elapsedMs": 1369,
+      "log": "preflight/results/p0-closeout/ci/logs/bench-linux.log"
+    }
+  ],
+  "summary": {
+    "pass": true,
+    "total": 11,
+    "executed": 11,
+    "passed": 11,
+    "failed": 0,
+    "skipped": 0,
+    "exitCode": 0
+  },
+  "evidence": {
+    "runLog": "preflight/results/p0-closeout/ci/logs/matrix-linux-run.log",
+    "logDir": "preflight/results/p0-closeout/ci/logs",
+    "benchJson": "preflight/results/p0-closeout/ci/bench-linux-2000.json"
+  },
+  "ciCommands": {
+    "note": "The stage `command` fields above are the closeout gate commands; `.github/workflows/ci.yml` runs the same scripts (preflight/ci/run-local-matrix.ps1 on windows-2025, preflight/ci/run-local-matrix.sh on ubuntu-22.04) so local and CI evidence have the same stage names.",
+    "localEntry": "bash preflight/ci/run-local-matrix.sh",
+    "linuxSmoke": "bash preflight/ci/linux-smoke.sh",
+    "nativeLinuxEntry": "bash preflight/platform/native-linux-verify.sh"
+  },
+  "limitations": [
+    "This file is the Linux/ext4 gate evidence. A WSL2/ext4 run is valid gate evidence but is NOT the 'native Linux (non-WSL2)' verification of task 5.3; that distinction is recorded in environment.isWsl2/isNativeLinux and in preflight/platform/native-linux-verify.sh output.",
+    "musl target may be absent locally: the skipped stage is recorded honestly instead of being reported as pass.",
+    "bench is run at docs=2000 (local matrix scale); the 50k closeout bench/RSS numbers are recorded separately by preflight/p0-bench.",
+    "Repository may be dirty while other closeout agents are editing: gitHead/gitDirtyFiles record the exact tree state of this run. Re-run when the tree is final for the acceptance gate.",
+    "Tests use temporary data directories (ext4) and idle ports only; no user vault/notes data is touched."
+  ]
+}

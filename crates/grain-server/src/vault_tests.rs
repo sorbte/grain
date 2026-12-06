@@ -193,14 +193,6 @@ fn vault_cache_entry(data: &DataDir) -> Option<Vec<u8>> {
     vault::keyring::test_memory_entry(&vault::keyring::cache_username(&data_dir_key(data)))
 }
 
-fn write_entry_file(data: &DataDir, relative: &str, title: &str) {
-    let path = data.absolute(relative);
-    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-    let content =
-        format!("---\ntitle: {title}\ncreated: 2026-12-06\nupdated: 2026-12-06\n---\n\nbody\n");
-    std::fs::write(path, content).unwrap();
-}
-
 // ---------------------------------------------------------------------------
 // Task 4.1: daemon startup / readiness / shutdown
 // ---------------------------------------------------------------------------
@@ -442,8 +434,15 @@ fn ipc_vault_lifecycle_shapes_and_error_codes() {
     assert!(session["expiresAt"].is_string());
     assert_eq!(session["keyring"]["state"], "available");
 
-    // list is flat and reads plaintext metadata without unlocking.
-    write_entry_file(&daemon.data, "secrets/github.md", "GitHub");
+    // list is flat and reads plaintext metadata without unlocking. p1-secrets-agent:
+    // metadata now comes from the authoritative objects (§5.5), so the entry is
+    // created through the same single-writer IPC path the CLI uses.
+    let created_entry = call(
+        &mut client,
+        "vault.set",
+        Some(json!({"title": "GitHub", "fields": [{"key": "username", "value": "alice"}]})),
+    );
+    assert_eq!(created_entry["action"], "created");
     let list = call(
         &mut client,
         "vault.list",
@@ -451,10 +450,10 @@ fn ipc_vault_lifecycle_shapes_and_error_codes() {
     );
     assert_eq!(list["total"], 1);
     assert_eq!(list["limit"], 10);
-    assert_eq!(list["entries"][0]["path"], "secrets/github.md");
+    assert_eq!(list["entries"][0]["path"], "secrets/GitHub.md");
     assert_eq!(list["entries"][0]["title"], "GitHub");
-    assert_eq!(list["entries"][0]["created"], "2026-12-06");
-    assert_eq!(list["entries"][0]["updated"], "2026-12-06");
+    assert!(list["entries"][0]["created"].is_string());
+    assert!(list["entries"][0]["updated"].is_string());
     assert!(list["entries"][0].get("fields").is_none());
 
     // passwd: weak rejected, strong succeeds; old password stops working.
@@ -555,10 +554,11 @@ fn ipc_vault_lifecycle_shapes_and_error_codes() {
         grain_core::ErrorCode::NotFound
     );
 
-    // vault.get stays deferred to p1-secrets-agent.
+    // vault.get is implemented by p1-secrets-agent: an unknown title is
+    // E_NOT_FOUND (still unlocked here), never a deferred P0 method.
     assert_eq!(
-        call_err(&mut client, "vault.get", None).code,
-        grain_core::ErrorCode::Unsupported
+        call_err(&mut client, "vault.get", Some(json!({"title": "Missing"}))).code,
+        grain_core::ErrorCode::NotFound
     );
     // Agent create requires an unlocked session.
     call(&mut client, "vault.lock", None);
@@ -583,8 +583,23 @@ fn ipc_vault_list_is_readonly_paginated_and_unlock_free() {
     let manager = vault::VaultManager::open_readonly(&data, &settings).unwrap();
     manager.init(PASSWORD, None).unwrap();
     drop(manager);
-    for name in ["aws", "github", "gitlab"] {
-        write_entry_file(&data, &format!("secrets/{name}.md"), name);
+    // p1-secrets-agent: entries are created through the same engine/writer path
+    // the daemon uses, and listing reads the authoritative objects (§5.5).
+    {
+        let engine = grain_core::engine::Engine::open(data.clone()).unwrap();
+        engine
+            .vault()
+            .unlock(&vault::UnlockCredential::password(PASSWORD))
+            .unwrap();
+        for name in ["aws", "github", "gitlab"] {
+            engine
+                .secret_set(
+                    &vault::Credential::HumanSession,
+                    name,
+                    vec![grain_core::vault::crypto::SecretField::new("token", "x")],
+                )
+                .unwrap();
+        }
     }
     let files_before = std::fs::read_dir(data.secrets_dir()).unwrap().count();
 
@@ -612,9 +627,11 @@ fn ipc_vault_list_is_readonly_paginated_and_unlock_free() {
         daemon.data.secrets_dir().read_dir().unwrap().count(),
         files_before
     );
-    assert_eq!(
-        std::fs::read_to_string(daemon.data.secrets_dir().join("github.md")).unwrap(),
-        "---\ntitle: github\ncreated: 2026-12-06\nupdated: 2026-12-06\n---\n\nbody\n"
+    let github_file = std::fs::read_to_string(daemon.data.secrets_dir().join("github.md")).unwrap();
+    assert!(github_file.contains("title: github"), "{github_file}");
+    assert!(
+        !github_file.contains("token") && !github_file.contains("value"),
+        "list must not expose encrypted fields: {github_file}"
     );
 }
 

@@ -25,6 +25,7 @@ pub mod index;
 pub mod objects;
 pub mod recovery;
 pub mod search;
+pub mod secrets;
 pub mod watch;
 
 pub use config::Settings;

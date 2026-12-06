@@ -1,0 +1,10 @@
+rustc: rustc 1.100.1 (20ddd0171 2026-11-25)
+cargo: cargo 1.100.1 (3acc79c0c 2026-11-05)
+host: x86_64-unknown-linux-gnu
+targets:
+x86_64-unknown-linux-gnu
+x86_64-unknown-linux-musl
+grain linux smoke ok
+grain linux smoke ok
+/tmp/grain-linux-smoke-E0W5/hello-musl: ELF 64-bit LSB pie executable, x86-64, version 1 (SYSV), static-pie linked, BuildID[sha1]=a4bbc7805f73242a9cf4ca3fb95308af25975388, with debug_info, not stripped
+linux-smoke: OK

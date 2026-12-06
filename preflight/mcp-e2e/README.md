@@ -8,7 +8,7 @@ HTTP 断言（不再只是探针服务）。
 - 探针模式证据：`../results/mcp-e2e.json`、`../results/MCP_SUMMARY.md`
 - 产品 daemon 模式结果（closeout）：**18/18 PASS**，证据 `../results/p0-closeout/e2e/mcp-product.json`
   + `MCP_PRODUCT_SUMMARY.md` + harness 记录 `mcp-product-harness.json`
-- 覆盖（产品模式）：`/health` 字段与不泄露 token/pid/path、`server/discover`、`tools/list`（恰好 8 个
+- 覆盖（产品模式）：`/health` 字段与不泄露 token/pid/path、`server/discover`、`tools/list`（恰好 14 个
   `kb_*`、无 session 头、ttlMs/cacheScope）、`tools/call` 真写入/读回（`kb_store`→`kb_get`→`kb_list`）、
   401（缺/错 Bearer + `WWW-Authenticate`）、缺 `MCP-Protocol-Version`/`Mcp-Method`/`Mcp-Name` 与
   `Mcp-Name` 不匹配 → 400 `-32020`、旧版本头 → 400 `-32022`、`initialize` 老生命周期被拒、GET/DELETE 405。

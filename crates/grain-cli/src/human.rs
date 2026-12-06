@@ -12,8 +12,9 @@ use serde_json::Value;
 
 use crate::{
     AuditCmd, AuditSub, Command, DaemonCmd, DaemonSub, DiskCmd, DiskSub, DoctorCmd, DoctorSub,
-    DriftCmd, DriftSub, IndexCmd, IndexSub, McpCmd, McpSub, NotesCmd, NotesSub, SettingsCmd,
-    SettingsSub, TrashCmd, TrashSub, VaultAgentCmd, VaultAgentSub, VaultCmd, VaultSub,
+    DriftCmd, DriftSub, IndexCmd, IndexSub, McpCmd, McpSub, NotesCmd, NotesSub, SecretCmd,
+    SecretSub, SettingsCmd, SettingsSub, TrashCmd, TrashSub, VaultAgentCmd, VaultAgentSub,
+    VaultCmd, VaultSub,
 };
 
 /// `true` when the command was invoked with `--json` (only registered on
@@ -64,7 +65,9 @@ pub(crate) fn json_mode(command: &Command) -> bool {
             AuditSub::Tail { json, .. } | AuditSub::Summary { json } => *json,
         },
         Command::Vault(VaultCmd { command }) => match command {
-            VaultSub::Status { json } | VaultSub::List { json, .. } => *json,
+            VaultSub::Status { json }
+            | VaultSub::List { json, .. }
+            | VaultSub::Get { json, .. } => *json,
             VaultSub::Init { .. }
             | VaultSub::Unlock { .. }
             | VaultSub::Lock
@@ -73,6 +76,10 @@ pub(crate) fn json_mode(command: &Command) -> bool {
                 VaultAgentSub::List { json } => *json,
                 VaultAgentSub::Create { .. } | VaultAgentSub::Revoke { .. } => false,
             },
+        },
+        Command::Secret(SecretCmd { command }) => match command {
+            SecretSub::List { json, .. } | SecretSub::Get { json, .. } => *json,
+            SecretSub::Set { .. } | SecretSub::Delete { .. } => false,
         },
         Command::Skill | Command::Bench(_) => false,
     }

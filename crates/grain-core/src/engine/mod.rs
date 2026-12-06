@@ -14,6 +14,7 @@ mod audit;
 mod maintenance;
 mod read;
 mod rebuild;
+mod secrets;
 mod write;
 
 use std::sync::Arc;

@@ -1,0 +1,80 @@
+   Compiling grain-core v0.1.0 (E:\M\Rust\grain\crates\grain-core)
+   Compiling grain-server v0.1.0 (E:\M\Rust\grain\crates\grain-server)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 19.90s
+     Running unittests src\lib.rs (target\debug\build\grain-server/29b27a87b8e57478\out\grain_server-29b27a87b8e57478.exe)
+
+running 71 tests
+test daemon::tests::daemon_json_records_pid_null_on_exit_state ... ok
+test daemon::tests::daemon_json_uses_camel_case_fields ... ok
+test daemon::tests::shutdown_waits_bounded_for_an_abandoned_worker ... ok
+test daemon::tests::startup_error_exit_codes_are_stable ... ok
+test daemon::tests::startup_reconcile_failure_does_not_report_ready ... ok
+test daemon::tests::startup_reconcile_test_delay_is_debug_only_and_parses_env ... ok
+test daemon::tests::startup_reconcile_timeout_degrades_health_and_abandons_worker ... ok
+test daemon::tests::startup_reconcile_within_budget_completes_and_keeps_ready ... ok
+test daemon::tests::startup_timing_event_is_structured_ordered_and_monotonic ... ok
+test daemon::tests::startup_timing_is_not_emitted_for_degraded_startup ... ok
+test e2e_tests::crashed_daemon_lock_is_released_for_next_start ... ok
+test e2e_tests::daemon_child ... ignored, spawned by the parent e2e test as a separate process
+test e2e_tests::daemon_lifecycle_health_ipc_and_clean_exit ... ok
+test e2e_tests::http_mcp_auth_version_gate_and_tool_errors ... ok
+test e2e_tests::ipc_rejects_unknown_methods_and_malformed_lines_without_crashing ... ok
+test e2e_tests::mcp_body_limit_is_enforced_before_data_access ... ok
+test e2e_tests::second_instance_is_locked_with_pid ... ok
+test e2e_tests::startup_fails_actionably_when_port_is_occupied ... ok
+test e2e_tests::stdio_child ... ignored, spawned by the parent e2e test as a separate process
+test e2e_tests::stdio_proxy_round_trips_ndjson_and_exits_zero_on_eof ... ok
+test e2e_tests::token_rotation_immediately_invalidates_old_token ... ok
+test http::tests::bearer_authorized_accepts_case_insensitive_scheme_and_rejects_others ... ok
+test http::tests::health_type_is_serializable_without_secret_fields ... ok
+test http::tests::stopping_mcp_rejects_missing_and_invalid_tokens_with_401 ... ok
+test http::tests::stopping_mcp_returns_503_for_authenticated_request ... ok
+test http::tests::unauthorized_response_is_401_with_www_authenticate ... ok
+test http::tests::version_gate_returns_400_and_unsupported_payload ... ok
+test http::tests::version_gate_runs_after_auth_when_not_stopping ... ok
+test ipc::tests::auth_requires_the_handshake_method ... ok
+test ipc::tests::error_response_preserves_stable_code_for_invalid_params ... ok
+test ipc::tests::line_reader_enforces_limit_and_handles_eof ... ok
+test ipc::tests::page_params_are_normalized ... ok
+test ipc::tests::unknown_method_response_is_unsupported ... ok
+test logging::tests::appends_and_rotates ... ok
+test logging::tests::timestamp_is_well_formed ... ok
+test logging::tests::tokens_and_bodies_are_redacted ... ok
+test mcp::tests::agent_key_header_normalization_follows_the_documented_forms ... ok
+test mcp::tests::argument_validation_rejects_malformed_inputs ... ok
+test mcp::tests::body_validation_rejects_control_characters_and_oversize ... ok
+test mcp::tests::completion_helper_marks_tool_errors_as_is_error ... ok
+test mcp::tests::kb_search_reports_real_fallback_truncation ... ok
+test mcp::tests::path_validation_rejects_traversal_and_absolute_paths ... ok
+test mcp::tests::secret_mutation_arguments_are_validated_before_any_data_access ... ok
+test mcp::tests::secret_tools_fail_closed_without_a_valid_agent_key_but_kb_tools_do_not ... ok
+test mcp::tests::success_result_carries_text_and_structured_content ... ok
+test mcp::tests::surface_is_exactly_the_fourteen_p1_tools ... ok
+test mcp::tests::tool_schemas_are_objects_without_extra_properties ... ok
+test mcp::tests::zero_hit_structured_content_comes_from_real_search_state ... ok
+test stdio_proxy::tests::daemon_start_command_matches_documented_cli_path ... ok
+test stdio_proxy::tests::generic_startup_failure_is_actionable_io_with_exit_code_3 ... ok
+test stdio_proxy::tests::locked_startup_failure_maps_to_e_locked_with_exit_code_3 ... ok
+test stdio_proxy::tests::missing_data_dir_fails_fast_with_exit_code_3 ... ok
+test stdio_proxy::tests::proxy_advertises_only_the_stateless_revision ... ok
+test stdio_proxy::tests::startup_timeout_uses_daemon_start_budget ... ok
+test stdio_proxy::tests::stdout_is_not_used_for_diagnostics ... ok
+test token::tests::constant_time_eq_handles_lengths ... ok
+test token::tests::corrupt_token_file_is_actionable_io_error ... ok
+test token::tests::generated_tokens_are_unique ... ok
+test token::tests::generates_64_hex_and_reloads ... ok
+test token::tests::rotation_immediately_invalidates_old_token ... ok
+test vault_tests::ipc_vault_lifecycle_shapes_and_error_codes ... ok
+test vault_tests::ipc_vault_list_is_readonly_paginated_and_unlock_free ... ok
+test vault_tests::vault_shutdown_keeps_the_keyring_cache_entry ... ok
+test vault_tests::vault_startup_with_corrupt_metadata_is_ready_and_status_is_io ... ok
+test vault_tests::vault_startup_with_lock_pending_skips_keyring_restore ... ok
+test vault_tests::vault_startup_with_locked_vault_reports_locked_and_does_not_probe_keyring ... ok
+test vault_tests::vault_startup_without_vault_is_ready_readonly_and_creates_no_skeleton ... ok
+test vault_tests::vault_write_lock_rejects_mutations_during_maintenance_but_keeps_reads_and_state_clean ... ok
+test writer::tests::maintenance_gate_rejects_business_writes ... ok
+test writer::tests::shutdown_drains_queued_probe_jobs ... ok
+test writer::tests::writer_serializes_probe_jobs_without_overlap ... ok
+
+test result: ok. 69 passed; 0 failed; 2 ignored; 0 measured; 0 filtered out; finished in 51.92s
+

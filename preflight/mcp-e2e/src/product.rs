@@ -9,7 +9,7 @@
 //!
 //! - `/health` is unauthenticated and exposes no token/pid/path;
 //! - `server/discover` and `tools/list` answer 2026-07-28 results with cache
-//!   hints and exactly the eight P0 `kb_*` tools;
+//!   hints and exactly the fourteen P1 tools;
 //! - `tools/call` really executes product tools (`kb_store` -> `kb_get` ->
 //!   `kb_list` round trip in the daemon's data directory);
 //! - missing/wrong Bearer token => `401` + `WWW-Authenticate: Bearer`;
@@ -35,8 +35,9 @@ use serde_json::{json, Value};
 use crate::report::{CaseResult, STATUS_FAIL, STATUS_PASS, STATUS_SKIP};
 use crate::server::PROTOCOL_VERSION;
 
-/// The P0 MCP tool surface, exactly these eight tools (architecture §7.2).
-pub const P0_TOOLS: [&str; 8] = [
+/// The P1 MCP tool surface: 8 `kb_*` + `kb_status` + 5 `secret_*` (14 tools,
+/// architecture §7.2; `staging_*` stays P3 and must not be exposed).
+pub const P1_TOOLS: [&str; 14] = [
     "kb_search",
     "kb_get",
     "kb_list",
@@ -45,11 +46,19 @@ pub const P0_TOOLS: [&str; 8] = [
     "kb_delete",
     "kb_rename",
     "kb_man",
+    "kb_status",
+    "secret_list",
+    "secret_get",
+    "secret_set",
+    "secret_delete",
+    "secret_resolve",
 ];
 
-/// Tools that must NOT be exposed in P0.
-pub const FORBIDDEN_P0_TOOLS: [&str; 4] =
-    ["secret_list", "secret_get", "staging_list", "kb_status"];
+/// Tools that must NOT be exposed in P1 (P3 share-staging capability).
+pub const FORBIDDEN_P1_TOOLS: [&str; 2] = ["staging_list", "staging_read"];
+
+/// HTTP header carrying the agent authorization key (`§6.6`/§8.4).
+pub const AGENT_KEY_HEADER: &str = "X-Grain-Agent-Key";
 
 /// How long a single product-mode HTTP request may take.
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
@@ -1062,14 +1071,14 @@ pub async fn run(options: ProductOptions) -> u8 {
                 .filter_map(|tool| tool.get("name").and_then(Value::as_str).map(str::to_owned))
                 .collect();
             names.sort();
-            let mut expected: Vec<String> = P0_TOOLS.iter().map(|name| name.to_string()).collect();
+            let mut expected: Vec<String> = P1_TOOLS.iter().map(|name| name.to_string()).collect();
             expected.sort();
             if names != expected {
                 problems.push(format!("tool names {names:?} != expected {expected:?}"));
             }
-            for forbidden in FORBIDDEN_P0_TOOLS {
+            for forbidden in FORBIDDEN_P1_TOOLS {
                 if names.iter().any(|name| name == forbidden) {
-                    problems.push(format!("forbidden P0 tool exposed: {forbidden}"));
+                    problems.push(format!("forbidden P1 tool exposed: {forbidden}"));
                 }
             }
             for tool in &tools {
@@ -1084,7 +1093,7 @@ pub async fn run(options: ProductOptions) -> u8 {
                 report.push(CaseResult::pass(
                     "product.tools_list",
                     "product-http",
-                    "tools/list returns exactly the eight P0 kb_* tools with 2026-07-28 shape",
+                    "tools/list returns exactly the fourteen P1 tools (8 kb_* + kb_status + 5 secret_*) with 2026-07-28 shape",
                     Some(response.status),
                     format!("tools={names:?}; no Mcp-Session-Id; ttlMs/cacheScope present"),
                     evidence(&request, &response, json!({})),
@@ -1093,7 +1102,7 @@ pub async fn run(options: ProductOptions) -> u8 {
                 report.push(CaseResult::fail(
                     "product.tools_list",
                     "product-http",
-                    "tools/list returns exactly the eight P0 kb_* tools with 2026-07-28 shape",
+                    "tools/list returns exactly the fourteen P1 tools (8 kb_* + kb_status + 5 secret_*) with 2026-07-28 shape",
                     Some(response.status),
                     problems.join("; "),
                     "tools/list contract mismatch",
@@ -1104,10 +1113,168 @@ pub async fn run(options: ProductOptions) -> u8 {
         Err(error) => report.push(fail_from_send(
             "product.tools_list",
             "product-http",
-            "tools/list returns exactly the eight P0 kb_* tools with 2026-07-28 shape",
+            "tools/list returns exactly the fourteen P1 tools (8 kb_* + kb_status + 5 secret_*) with 2026-07-28 shape",
             &request,
             error,
         )),
+    }
+
+    // ---- secret_* agent gate (p1-secrets-agent task 4.7) -----------------
+    //
+    // Real daemon without a vault: `secret_list` is metadata-only and works
+    // without any credential; every other secret tool fails closed with
+    // `E_AUTH` (HTTP 200 + isError) without an agent key. `kb_*` is covered by
+    // the CRUD round trip below and never reads the header.
+    let mcp_url = report
+        .target
+        .get("mcpUrl")
+        .and_then(Value::as_str)
+        .unwrap_or_default()
+        .to_string();
+    let secret_list_body = tools_call_body(4100, "secret_list", json!({}));
+    let secret_list_headers = base_headers(&token, "tools/call", Some("secret_list"));
+    let request = json!({
+        "method": "POST", "url": report.target.get("mcpUrl"),
+        "headers": redact_headers(&secret_list_headers), "body": secret_list_body
+    });
+    match send(
+        &client,
+        reqwest::Method::POST,
+        &mcp_url,
+        &secret_list_headers,
+        Some(&secret_list_body),
+    )
+    .await
+    {
+        Ok(response) => {
+            let mut problems: Vec<String> = Vec::new();
+            if response.status != 200 {
+                problems.push(format!("HTTP status {} != 200", response.status));
+            }
+            let value = response.json.clone().unwrap_or(Value::Null);
+            let result = value.get("result").cloned().unwrap_or(Value::Null);
+            if result.get("isError").and_then(Value::as_bool) == Some(true) {
+                problems.push(format!("secret_list failed without an agent key: {result}"));
+            }
+            let structured = result
+                .get("structuredContent")
+                .cloned()
+                .unwrap_or(Value::Null);
+            if structured
+                .get("entries")
+                .and_then(Value::as_array)
+                .is_none()
+                || structured.get("total").is_none()
+            {
+                problems.push(format!("secret_list structuredContent shape: {structured}"));
+            }
+            if problems.is_empty() {
+                report.push(CaseResult::pass(
+                    "product.secret_agent_gate.list",
+                    "product-http",
+                    "secret_list is metadata-only: no unlock/agent key required, {entries,total,limit,offset} shape",
+                    Some(response.status),
+                    format!("structuredContent={structured}"),
+                    evidence(&request, &response, json!({})),
+                ));
+            } else {
+                report.push(CaseResult::fail(
+                    "product.secret_agent_gate.list",
+                    "product-http",
+                    "secret_list is metadata-only: no unlock/agent key required, {entries,total,limit,offset} shape",
+                    Some(response.status),
+                    problems.join("; "),
+                    "secret_list contract mismatch",
+                    evidence(&request, &response, json!({})),
+                ));
+            }
+        }
+        Err(error) => report.push(fail_from_send(
+            "product.secret_agent_gate.list",
+            "product-http",
+            "secret_list is metadata-only: no unlock/agent key required",
+            &request,
+            error,
+        )),
+    }
+
+    for (case_id, agent_key) in [
+        ("product.secret_agent_gate.missing_key", None),
+        (
+            "product.secret_agent_gate.invalid_key",
+            Some("not-a-valid-agent-key"),
+        ),
+    ] {
+        let body = tools_call_body(4101, "secret_get", json!({"title": "GitHub"}));
+        let mut headers = base_headers(&token, "tools/call", Some("secret_get"));
+        if let Some(agent_key) = agent_key {
+            headers.push((AGENT_KEY_HEADER, agent_key.to_string()));
+        }
+        let request = json!({
+            "method": "POST", "url": report.target.get("mcpUrl"),
+            "headers": redact_headers(&headers), "body": body
+        });
+        match send(
+            &client,
+            reqwest::Method::POST,
+            &mcp_url,
+            &headers,
+            Some(&body),
+        )
+        .await
+        {
+            Ok(response) => {
+                let mut problems: Vec<String> = Vec::new();
+                if response.status != 200 {
+                    problems.push(format!("HTTP status {} != 200", response.status));
+                }
+                let value = response.json.clone().unwrap_or(Value::Null);
+                let result = value.get("result").cloned().unwrap_or(Value::Null);
+                let text = result
+                    .get("content")
+                    .and_then(Value::as_array)
+                    .and_then(|items| items.first())
+                    .and_then(|item| item.get("text"))
+                    .and_then(Value::as_str)
+                    .unwrap_or_default()
+                    .to_string();
+                if result.get("isError").and_then(Value::as_bool) != Some(true) {
+                    problems.push(format!(
+                        "secret_get without a valid agent key must be isError: {result}"
+                    ));
+                }
+                if !text.contains("E_AUTH") {
+                    problems.push(format!("expected E_AUTH text, got {text:?}"));
+                }
+                if problems.is_empty() {
+                    report.push(CaseResult::pass(
+                        case_id,
+                        "product-http",
+                        "HTTP secret_* requires X-Grain-Agent-Key: missing/invalid key is E_AUTH (200 + isError), no plaintext",
+                        Some(response.status),
+                        format!("text={text}"),
+                        evidence(&request, &response, json!({})),
+                    ));
+                } else {
+                    report.push(CaseResult::fail(
+                        case_id,
+                        "product-http",
+                        "HTTP secret_* requires X-Grain-Agent-Key: missing/invalid key is E_AUTH (200 + isError), no plaintext",
+                        Some(response.status),
+                        problems.join("; "),
+                        "agent gate contract mismatch",
+                        evidence(&request, &response, json!({})),
+                    ));
+                }
+            }
+            Err(error) => report.push(fail_from_send(
+                case_id,
+                "product-http",
+                "HTTP secret_* requires X-Grain-Agent-Key: missing/invalid key is E_AUTH",
+                &request,
+                error,
+            )),
+        }
     }
 
     // ---- tools/call: kb_store -> kb_get -> kb_list round trip ------------

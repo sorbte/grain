@@ -206,6 +206,43 @@ pub trait AuditSink {
 | 列表元数据来源 | §5.3/§5.5 | 从权威对象外壳读 title/created/updated（不解锁、不读磁盘文件） | 否（§5.5 已定义读取源） |
 | 删除/回收站 | §5.3/§5.8/§6.13 | 复用 trash/intent；delete 不写读取审计 | 否 |
 | 限额/错误码/退出码 | §7.5/§7.6/附录 A | 不新增；复用现有常量与 reason | 否 |
+| 读取通道元数据 | §7.4 | `vault.get`/`vault.resolve` 增 `channel:"cli"\|"mcp"`（默认 cli）；`vault.set`/`vault.delete`/`vault.resolve` 新增；`vault.list` 复用 | **是**（已写回 §7.4） |
+| agent 门禁/stdio | §7.2/§8.4 | 已按 D7 写回：HTTP 双凭据、stdio 人工会话与 `mcp` 通道 | **是**（已写回 §7.2/§8.4） |
+
+### 与已归档 sibling 实现（`p1-vault-core` / `p1-audit-core`）的逐符号对表（task 1.3）
+
+| 本设计/本 change 使用的符号 | sibling 实际符号（已归档代码） | 结论 |
+|---|---|---|
+| `SecretsCrypto::vault_id` | `VaultManager::status()?.vault_id` + `secrets::contracts::vault_id_of` | ✅ 适配器实现，缺失 vault 归一为 `E_AUTH` |
+| `SecretsCrypto::seal(cred, path, payload)` | `VaultManager::seal_entry(cred, rel_path, &SecretPayload)` | ✅ 直接适配；fresh nonce/AAD 由 vault 负责 |
+| `SecretsCrypto::open(cred, path, block)` | `VaultManager::open_entry_block(cred, rel_path, &SecretBlock)` | ✅ 适配器接收已读对象块，不读磁盘（§5.5） |
+| `Credential::{HumanSession,AgentKey}` | `vault::Credential`（同一枚举，`AgentKey(String)`、Debug 脱敏） | ✅ 直接 re-export |
+| `VaultAccessError` 分类 + `map_vault_error` | vault 抛 `GrainError`（`E_NOT_FOUND`/`vault_missing`、`E_AUTH`/`vault_locked`/`agent_credential`、`E_IO`/`secret_integrity`、`E_UNSUPPORTED`） | ✅ 消费端映射表按 `GrainError` 实现；**偏差**：vault-core 把按 label 限速折叠为 `E_AUTH/agent_credential`（与无效 key 不可区分），因此 `RateLimited` 只存在于消费端契约与 fake |
+| `OpenedEntry { plaintext, agent_label }` | `open_entry_block` 只返回 `SecretPayload`（不含 label） | ⚠️ **偏差**：消费端不依赖 `OpenedEntry`；HTTP MCP 先用 `VaultManager::agent_verify(key)` 得到 `AgentIdentity.label`（含按 label 限速），再用 `Credential::AgentKey` 调 `open_entry_block`（内部再验证一次，不缓存）。审计通道由 server 用 label 构造 `mcp-agent-<label>` |
+| `AuditChannel`（设计草图带生命周期） | `audit::AuditChannel`（自有 `Agent(String)`，`agent(label)->Result`，`to_wire()`） | ⚠️ 形状偏差、语义一致；本 change 直接使用 sibling 类型，不新增审计枚举 |
+| `AuditOp::{Read,Resolve}` / `AuditResult` | `audit::AuditOp`（read/resolve/merge_read/snapshot_read）/ `AuditResult` | ✅ 直接用 |
+| `AuditSink::append` | `audit::AuditSink::append_read(channel, entry, op, result)`；engine 暴露 `append_read_audit` | ✅ secrets 读取只用 `append_read`；既有 `append(AuditEvent)` 保留给 audit-core 内部 |
+| `Engine::append_read_audit(...)` fail-closed | 已归档（`engine/audit.rs`，审计不可用/损坏返回 `E_IO`） | ✅ 直接调用 |
+| `vault.list`（本 change 计划复用） | `VaultManager::list` 直接扫描磁盘 `secrets/*.md` 的明文 frontmatter | ⚠️ **偏差**：§5.5/设计 D4 要求列表元数据来自**权威对象**外壳。实现为 `Engine::secret_list`（authority `domain=secrets` 行 → 对象 → 校验 sha256 → 解析外壳），IPC `vault.list`、MCP `secret_list`、CLI `secret list` 统一走它；vault-core 的 `VaultManager::list` 保留给 vault-core 自己的测试/API，不在归档代码上改动。该偏差回写本表，`docs/architecture.md` §7.4 已按权威对象读取描述 |
+| `vault.get/set/delete/resolve` | 不存在（vault-core 只到 status/list/create/unlock/lock/passwd/agent *） | ✅ 由本 change 实现（engine + IPC + CLI + MCP） |
+| `vault.agent.create/list/revoke`、`vault.agentMaxFailures/agentLockSeconds` | `VaultManager::agent_create/agent_list/agent_revoke`、`VaultConfig::{agent_max_failures,agent_lock_seconds}`（默认 5/60） | ✅ 不重复实现，server 只消费 |
+
+- 1.4 依赖门禁：`p1-vault-core` 与 `p1-audit-core` 均已归档且可编译依赖；`Engine` 已持有 `VaultManager` 与 `Option<AuditLog>`，`cargo check -p grain-core -p grain-server` 在真实模块接入后通过（见任务/证据）。因此 4.8/5.7/6.1/6.2 可按真实实现推进，不需要 fake 替代。
+
+### 实现期补充（apply 阶段实际落地，供归档前核对）
+
+| 主题 | 实现事实 | 与设计/任务的差异与处理 |
+|---|---|---|
+| `vault.list` 读取源 | 实现为 `Engine::secret_list`（authority `domain=secrets` 行 → 对象 → 校验 sha256 → 解析外壳），IPC `vault.list`/MCP `secret_list`/CLI `secret list` 统一走它；vault-core 的 `VaultManager::list`（磁盘扫描）保留为库 API/其自身测试对象，不再被 daemon 暴露 | 与任务 5.5「消费 p1-vault-core 的 `vault.list`」字面不同，但这是 §5.5 权威读取 + 本设计 D4 的硬要求（列表页对象损坏要 `E_IO`、不回退磁盘）。**修改了 p1-vault-core 的两处 daemon 集成测试**（`vault_tests.rs`：生命周期测试改用 `vault.set` 造条目；分页测试改用 engine `secret_set` 造条目），属必要的向后兼容小适配；未改 `crates/grain-core/src/vault/**` 归档实现 |
+| 凭据前置检查 | `secret_get/delete/resolve` 在标题扫描前先解析凭据：agent key 走 `VaultManager::agent_verify`（含按 label 限速）；人工会话做一次极小 `seal_entry` 探测（触发文档化的钥匙串惰性恢复），锁定/无 vault 即 `E_AUTH` | 让 D11「凭据先于数据访问」与「锁定时不泄露 title 是否存在」同时成立；无新增 API、无密码学重复实现 |
+| resolve 损坏条目的 `not_found` 判定 | 未命中的 ref 只有在「其确定性路径与某个损坏条目路径 NFC+casefold 相同」时才返回 `secret_integrity`，否则 `not_found` | 兼顾 §5.5 诚实性与 §7.2 部分成功语义（同一调用里既有 corrupt entry 又有真正缺失的 title） |
+| HTTP MCP 审计 label | `GrainMcp::call_tool` 从 rmcp 注入的 `http::request::Parts` 读取 `X-Grain-Agent-Key`；先 `agent_verify` 取 label 构造 `mcp-agent-<label>` 审计通道，再由 engine 用 `Credential::AgentKey` 解密（engine 内再验证一次，不缓存） | 与 D1 `OpenedEntry.agent_label` 的偏差已记录；多一次验证换取「不缓存、吊销即时」 |
+| stdio secret 工具 | `grain mcp stdio` 对 5 个 `secret_*` 工具不转发 HTTP，而是本地经 IPC `vault.list/get/set/delete/resolve` 执行，读取显式带 `channel:"mcp"`；其余工具照旧转发 HTTP | D7/D8 的落地方式；避免在协议流上伪造可绕过的 agent 头，也避免 stdio 客户端必须持有 agent key |
+| 恢复状态机 | `recovery` 的 `repair_index_path/delete/rename` 对 `secrets/` 前缀直接 no-op；`restore_trash` 支持 `domain=secrets`（不补索引，路径按 secrets 规则规范化） | 实现 D2「secrets 不进索引」；`restore_trash` 是 P0 engine 代码的向后兼容扩展，未改归档 sibling 代码 |
+| 崩溃注入 | secrets 写/删使用 debug-only `GRAIN_TEST_VAULT_CRASH` 钩子（`secrets.set.*`/`secrets.delete.*`）；单测用「直接构造 prepared/file_written/authority_committed intent → `recovery::run`」验证收敛与幂等，e2e 用真实进程 | 复用已有 fault-injection hook，未新增运行时开关 |
+| CLI `vault get` | 注册为 `secret get` 的同源别名（同一 `commands::secret::get`） | 任务 5.1 未强制 CLI `vault set/delete/resolve`；本 change 只暴露 `vault get`（读取面），写/解析面经 IPC/MCP |
+
+验收结论与证据：docs/p1-secrets-acceptance.md、preflight/results/p1-secrets-agent/（Windows 门禁/真实 daemon e2e 全绿，Linux 仅 WSL2 定向验证）。
 
 ## Risks / Trade-offs
 

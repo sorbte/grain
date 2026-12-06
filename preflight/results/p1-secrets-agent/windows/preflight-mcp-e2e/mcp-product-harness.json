@@ -1,0 +1,107 @@
+{
+  "v": 1,
+  "kind": "mcp-product-e2e-harness",
+  "task": "p0-closeout task 4.7: preflight/mcp-e2e product-daemon mode against a real daemon /mcp",
+  "status": "pass",
+  "statusSemantics": "pass = build + temporary real daemon start (/health.ready and indexReady) + grain-mcp-e2e --target-url exit 0 with failed=0 + clean daemon stop. Product cases themselves are in mcp-product.json (written by the tool, not edited here).",
+  "failureReason": "",
+  "generatedAt": "2026-12-06T22:10:14.4108689+08:00",
+  "totalWallMs": 6418,
+  "host": {
+    "os": "Microsoft Windows NT 10.0.26100.0",
+    "psVersion": "7.7.0",
+    "arch": "x64",
+    "logicalCpus": 16,
+    "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+    "cargo": "cargo 1.100.1 (3acc79c0c 2026-11-05)",
+    "repoRoot": "E:\\M\\Rust\\grain",
+    "gitHead": "4ffa489a97d894c8556a1068ab1a630d2360b727",
+    "gitDirtyFiles": 26
+  },
+  "buildMode": "skipped (-SkipBuild): existing binaries reused",
+  "binaries": {
+    "grain": {
+      "path": "E:\\M\\Rust\\grain\\target\\release\\grain.exe",
+      "bytes": 19502080,
+      "mtime": "2026-12-06T22:06:02.0123684+08:00",
+      "sha256": "c175f7b6d8b5c70dbe15d247e232a6a40ba09c0932fff1bedd3e5016da940338"
+    },
+    "mcpE2e": {
+      "path": "E:\\M\\Rust\\grain\\target\\mcp-e2e\\release\\grain-mcp-e2e.exe",
+      "bytes": 22184388,
+      "mtime": "2026-12-06T22:07:49.9803976+08:00",
+      "sha256": "ff19e193c803dcb25f25cd52b7278961bc7891d720337f362a3f46b089f5b246"
+    }
+  },
+  "dataDir": {
+    "path": "E:\\M\\Rust\\grain\\.buildtmp\\mcp-product-e2e-775f7964",
+    "retained": false,
+    "settings": "E:\\M\\Rust\\grain\\.buildtmp\\mcp-product-e2e-775f7964\\.grain\\settings.json"
+  },
+  "daemon": {
+    "port": 65496,
+    "started": true,
+    "tokenFile": {
+      "path": "E:\\M\\Rust\\grain\\.buildtmp\\mcp-product-e2e-775f7964\\.grain\\token",
+      "exists": false
+    }
+  },
+  "e2e": {
+    "exe": "E:\\M\\Rust\\grain\\target\\mcp-e2e\\release\\grain-mcp-e2e.exe",
+    "exitCode": 0,
+    "evidence": {
+      "json": "E:\\M\\Rust\\grain\\preflight\\results\\p1-secrets-agent\\windows\\preflight-mcp-e2e\\mcp-product.json",
+      "summary": "E:\\M\\Rust\\grain\\preflight\\results\\p1-secrets-agent\\windows\\preflight-mcp-e2e\\MCP_PRODUCT_SUMMARY.md",
+      "log": "E:\\M\\Rust\\grain\\preflight\\results\\p1-secrets-agent\\windows\\preflight-mcp-e2e\\mcp-product-harness.log"
+    },
+    "productSummary": {
+      "exitCode": 0,
+      "failed": 0,
+      "pass": true,
+      "passed": 21,
+      "skipped": 0,
+      "total": 21
+    }
+  },
+  "steps": [
+    {
+      "name": "grain --data-dir <tmp> daemon start",
+      "ok": true,
+      "exitCode": 0,
+      "elapsedMs": 1151,
+      "output": "正在启动 daemon…\r\ndaemon 已就绪（http://127.0.0.1:65496/mcp）\r\npid: 38420\r\nport: 65496"
+    },
+    {
+      "name": "wait /health.ready and /health.indexReady",
+      "ok": true,
+      "elapsedMs": 0,
+      "health": {
+        "version": "0.1.0",
+        "protocolVersion": "2026-07-28",
+        "ready": true,
+        "indexReady": true,
+        "state": "ready",
+        "host": "ROOT"
+      }
+    },
+    {
+      "name": "token file shape",
+      "ok": true,
+      "length": 64,
+      "is64hex": true
+    },
+    {
+      "name": "grain-mcp-e2e --target-url <daemon /mcp> --token-file <tmp> --out-dir <out>",
+      "ok": true,
+      "exitCode": 0,
+      "elapsedMs": 667,
+      "targetUrl": "http://127.0.0.1:65496/mcp"
+    }
+  ],
+  "limitations": [
+    "Runs on the local Windows host only (mcp-product-harness.json is platform-specific; Linux evidence is \run-local-matrix.sh + the native-Linux entry).",
+    "The daemon is started with a throwaway data directory and an idle loopback port: no user vault/notes data is touched.",
+    "This harness asserts the HTTP transport of the product daemon; the product stdio proxy is covered separately by crates/grain/tests/e2e_acceptance.rs::stdio_proxy_mirrors_http_and_exits_zero.",
+    "The token value is never written to evidence: only the token file path and shape are recorded by the e2e tool."
+  ]
+}

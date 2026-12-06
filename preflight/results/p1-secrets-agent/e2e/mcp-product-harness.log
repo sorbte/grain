@@ -1,0 +1,43 @@
+[23:15:56] repo: E:\M\Rust\grain
+[23:15:56] out:  E:\M\Rust\grain\preflight\results\p1-secrets-agent\e2e
+[23:15:56] === cargo build -p grain --release --locked ===
+[23:15:57] cargo build -p grain --release --locked: exit=0 ok=True elapsed=606ms
+[23:15:57] === cargo build --release --manifest-path preflight/mcp-e2e/Cargo.toml ===
+[23:15:57] cargo build --release --manifest-path preflight/mcp-e2e/Cargo.toml: exit=0 ok=True elapsed=497ms
+[23:15:57] grain: E:\M\Rust\grain\target\release\grain.exe
+[23:15:57] e2e:   E:\M\Rust\grain\target\mcp-e2e\release\grain-mcp-e2e.exe
+[23:15:57] temporary data dir: E:\M\Rust\grain\.buildtmp\mcp-product-e2e-c71772d5 (daemon.port=51752)
+[23:15:59] daemon start exit=0 elapsed=1309ms
+[23:15:59] daemon pid=58456
+[23:15:59] daemon ready: protocolVersion=2026-07-28 state=ready
+[PASS] env.token_file daemon token file is readable and has the documented 64-hex shape
+[PASS] env.health_reachable product daemon /health answers (unauthenticated) (HTTP 200)
+[PASS] product.health /health has the documented fields and no secrets (HTTP 200)
+[PASS] product.discover server/discover advertises only 2026-07-28, tools capability and serverInfo=grain (HTTP 200)
+[PASS] product.tools_list tools/list returns exactly the fourteen P1 tools (8 kb_* + kb_status + 5 secret_*) with 2026-07-28 shape (HTTP 200)
+[PASS] product.secret_agent_gate.list secret_list is metadata-only: no unlock/agent key required, {entries,total,limit,offset} shape (HTTP 200)
+[PASS] product.secret_agent_gate.missing_key HTTP secret_* requires X-Grain-Agent-Key: missing/invalid key is E_AUTH (200 + isError), no plaintext (HTTP 200)
+[PASS] product.secret_agent_gate.invalid_key HTTP secret_* requires X-Grain-Agent-Key: missing/invalid key is E_AUTH (200 + isError), no plaintext (HTTP 200)
+[PASS] product.tools_call_kb_store tools/call kb_store really creates a note through the product daemon (HTTP 200)
+[PASS] product.tools_call_kb_get tools/call kb_get reads back the stored note unchanged (HTTP 200)
+[PASS] product.tools_call_kb_list tools/call kb_list includes the newly stored note (HTTP 200)
+[PASS] product.auth_401_missing_bearer missing Bearer token is rejected with 401 and WWW-Authenticate (HTTP 401)
+[PASS] product.auth_401_wrong_bearer wrong Bearer token is rejected with 401 (HTTP 401)
+[PASS] product.header_missing_protocol_version missing MCP-Protocol-Version is rejected with 400 (-32020) (HTTP 400)
+[PASS] product.header_missing_mcp_method missing Mcp-Method is rejected with 400 (-32020) (HTTP 400)
+[PASS] product.header_missing_mcp_name missing Mcp-Name on tools/call is rejected with 400 (-32020) (HTTP 400)
+[PASS] product.header_mismatched_mcp_name Mcp-Name that does not match the tools/call body is rejected with 400 (-32020) (HTTP 400)
+[PASS] product.old_version_rejected pre-2026-07-28 MCP-Protocol-Version is rejected with 400 (-32022), never a legacy session (HTTP 400)
+[PASS] product.old_client_initialize_rejected old-client `initialize` lifecycle is rejected (no session is created) (HTTP 200)
+[PASS] product.stateless_get_405 stateless GET /mcp is rejected with 405 (not served) (HTTP 405)
+[PASS] product.stateless_delete_405 stateless DELETE /mcp is rejected with 405 (no session to terminate) (HTTP 405)
+wrote E:\M\Rust\grain\preflight\results\p1-secrets-agent\e2e\mcp-product.json and E:\M\Rust\grain\preflight\results\p1-secrets-agent\e2e\MCP_PRODUCT_SUMMARY.md
+
+MCP product e2e summary: total=21 pass=21 fail=0 skip=0 -> PASS
+
+[23:16:04] product e2e exit=0 elapsed=4741ms
+[23:16:04] product e2e summary: total=21 pass=21 fail=0 skip=0
+[23:16:08] daemon stop: 正在停止 daemon…
+daemon 已停止
+[23:16:08] removed temporary data dir E:\M\Rust\grain\.buildtmp\mcp-product-e2e-c71772d5
+[23:16:08] wrote E:\M\Rust\grain\preflight\results\p1-secrets-agent\e2e\mcp-product-harness.json

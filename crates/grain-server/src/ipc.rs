@@ -20,7 +20,7 @@ use std::sync::Arc;
 
 use grain_core::config::Settings;
 use grain_core::constants::{
-    IPC_LINE_MAX_BYTES, KB_TOOLS, LIST_LIMIT_DEFAULT, LIST_LIMIT_MAX, PROTOCOL_VERSION,
+    IPC_LINE_MAX_BYTES, LIST_LIMIT_DEFAULT, LIST_LIMIT_MAX, P1_TOOLS, PROTOCOL_VERSION,
 };
 use grain_core::error::{ErrorCode, GrainError};
 use grain_core::ipc_client::{ipc_record_path, IpcRecord};
@@ -681,7 +681,81 @@ async fn dispatch(
         "vault.list" => {
             let params: PageParams = request.params_as().unwrap_or_default();
             let (limit, offset) = page(params);
-            read(state, move |engine| engine.vault().list(Some(limit), Some(offset))).await
+            // P1 secrets: metadata comes from the authoritative objects, not a
+            // `secrets/*.md` disk scan (§5.5, design D4). No unlock/audit.
+            read(state, move |engine| engine.secret_list(Some(limit), Some(offset))).await
+        }
+        "vault.get" => {
+            let params: grain_core::secrets::service::SecretGetParams =
+                match request.params_as() {
+                    Ok(params) => params,
+                    Err(error) => return (error_response(id, &error), false),
+                };
+            let channel = match grain_core::secrets::service::parse_read_channel(
+                params.channel.as_deref(),
+            ) {
+                Ok(channel) => channel,
+                Err(error) => return (error_response(id, &error), false),
+            };
+            read(state, move |engine| {
+                engine.secret_get(
+                    &grain_core::vault::Credential::HumanSession,
+                    channel,
+                    &params.title,
+                    params.field.as_deref(),
+                )
+            })
+            .await
+        }
+        "vault.set" => {
+            let params: grain_core::secrets::service::SecretSetParams =
+                match request.params_as() {
+                    Ok(params) => params,
+                    Err(error) => return (error_response(id, &error), false),
+                };
+            state
+                .writer
+                .submit(WriteOp::SecretSet {
+                    title: params.title,
+                    fields: params.fields,
+                    credential: grain_core::vault::Credential::HumanSession,
+                })
+                .await
+        }
+        "vault.delete" => {
+            let params: grain_core::secrets::service::SecretDeleteParams =
+                match request.params_as() {
+                    Ok(params) => params,
+                    Err(error) => return (error_response(id, &error), false),
+                };
+            state
+                .writer
+                .submit(WriteOp::SecretDelete {
+                    title: params.title,
+                    credential: grain_core::vault::Credential::HumanSession,
+                })
+                .await
+        }
+        "vault.resolve" => {
+            let params: grain_core::secrets::service::SecretResolveParams =
+                match request.params_as() {
+                    Ok(params) => params,
+                    Err(error) => return (error_response(id, &error), false),
+                };
+            let channel = match grain_core::secrets::service::parse_read_channel(
+                params.channel.as_deref(),
+            ) {
+                Ok(channel) => channel,
+                Err(error) => return (error_response(id, &error), false),
+            };
+            read(state, move |engine| {
+                engine.secret_resolve(
+                    &grain_core::vault::Credential::HumanSession,
+                    channel,
+                    &params.refs,
+                )
+            })
+            .await
         }
         "vault.create" => {
             let params: VaultCreateParams = match request.params_as() {
@@ -789,7 +863,7 @@ fn mcp_info(state: &DaemonState) -> Value {
         pid: state.pid,
         host: "127.0.0.1".to_string(),
         protocol_version: PROTOCOL_VERSION.to_string(),
-        tools: KB_TOOLS.iter().map(|name| (*name).to_string()).collect(),
+        tools: P1_TOOLS.iter().map(|name| (*name).to_string()).collect(),
     };
     serde_json::to_value(info).unwrap_or_else(|_| json!({}))
 }

@@ -446,15 +446,19 @@ impl Engine {
     }
 
     /// Restore one trash entry by id; occupied target returns `E_CONFLICT`.
+    ///
+    /// Notes restore rebuilds the index; `domain=secrets` entries are
+    /// authoritative files that never enter the index, so their restore reuses
+    /// the same intent/trash path with no index step (design D2).
     pub fn restore_trash(&self, id: &str) -> Result<()> {
         let Some(entry) = self.authority.trash(id)? else {
             return Err(GrainError::not_found(format!("回收站条目不存在：{id}"))
                 .with_reason("trash_not_found"));
         };
-        if entry.domain != Domain::Notes {
-            return Err(GrainError::unsupported("P0 只支持恢复 notes/ 笔记"));
-        }
-        let path = self.validate_note_path(&entry.path)?;
+        let path = match entry.domain {
+            Domain::Notes => self.validate_note_path(&entry.path)?,
+            Domain::Secrets => crate::secrets::aad::normalize_entry_path(&entry.path)?,
+        };
         // Conflict check precedes every side effect (no overwrite, no auto-suffix).
         if self.target_occupied(&path)? {
             return Err(
@@ -490,7 +494,14 @@ impl Engine {
             let rollback = self.remove_file(&path);
             return Err(self.abort_after_file_change(&intent.id, rollback, "intent_state", error));
         }
-        let record = self.new_file_record(&path, &sha256, bytes.len() as u64, written_by::RESTORE);
+        let record = FileRecord {
+            path: path.clone(),
+            domain: entry.domain,
+            sha256: sha256.clone(),
+            size: bytes.len() as u64,
+            written_by: written_by::RESTORE.to_string(),
+            written_at: now_rfc3339(),
+        };
         if let Err(error) = self.authority.commit_write(
             std::slice::from_ref(&record),
             &[],
@@ -506,8 +517,13 @@ impl Engine {
             ));
         }
 
-        // Index before the trash row disappears; on failure both stay for recovery.
-        let index_ok = self.sync_index_after_commit(&[path.as_str()], &[]);
+        // Notes restore rebuilds the index before the trash row disappears; a
+        // secrets restore has no index step at all (`§5.6`).
+        let index_ok = if entry.domain == Domain::Notes {
+            self.sync_index_after_commit(&[path.as_str()], &[])
+        } else {
+            true
+        };
         if index_ok {
             self.authority.delete_trash(&entry.id)?;
             self.clear_intent(&intent.id);
@@ -586,7 +602,7 @@ impl Engine {
     }
 
     /// Filesystem-level occupancy check that also catches case/NFC variants.
-    fn disk_target_taken(&self, path: &str) -> bool {
+    pub(crate) fn disk_target_taken(&self, path: &str) -> bool {
         let absolute = self.data_dir.absolute(path);
         if absolute.exists() {
             return true;
@@ -604,7 +620,7 @@ impl Engine {
     }
 
     /// Insert one intent row in the `prepared` state.
-    fn insert_write_intent(
+    pub(crate) fn insert_write_intent(
         &self,
         kind: &str,
         path: &str,
@@ -632,7 +648,13 @@ impl Engine {
     }
 
     /// Build a `files` row stamped now by the current writer.
-    fn new_file_record(&self, path: &str, sha256: &str, size: u64, writer: &str) -> FileRecord {
+    pub(crate) fn new_file_record(
+        &self,
+        path: &str,
+        sha256: &str,
+        size: u64,
+        writer: &str,
+    ) -> FileRecord {
         FileRecord {
             path: path.to_string(),
             domain: Domain::Notes,
@@ -644,24 +666,40 @@ impl Engine {
     }
 
     /// Create the user skeleton on the first write, then atomically write bytes.
-    fn write_note_file(&self, path: &str, bytes: &[u8]) -> Result<()> {
+    pub(crate) fn write_note_file(&self, path: &str, bytes: &[u8]) -> Result<()> {
         if !self.data_dir.has_user_skeleton() {
             self.data_dir.ensure_user_skeleton()?;
         }
-        platform::atomic_write(&self.data_dir.absolute(path), bytes)
+        let absolute = self.data_dir.absolute(path);
+        platform::atomic_write(&absolute, bytes)?;
+        // Plaintext password entries live under `secrets/` and must never be
+        // group/world-readable (§8.3/§11.1). Generic note files keep their
+        // existing mode; only the secret domain is re-hardened after the atomic
+        // rename (new files would otherwise inherit 0644 on Linux).
+        if path.starts_with("secrets/") {
+            platform::set_private_perms(&absolute, false)?;
+            platform::verify_private(&absolute, false)?;
+        }
+        Ok(())
     }
 
-    fn remove_file(&self, path: &str) -> Result<()> {
+    pub(crate) fn remove_file(&self, path: &str) -> Result<()> {
         platform::remove_file_retry(&self.data_dir.absolute(path))
     }
 
     /// Restore `old_sha256` bytes (or delete the file when there is no old
     /// version) after a failed step. Used before the authority commit only.
-    fn rollback_file(&self, path: &str, old_sha256: Option<&str>) -> Result<()> {
+    pub(crate) fn rollback_file(&self, path: &str, old_sha256: Option<&str>) -> Result<()> {
         match old_sha256 {
             Some(sha256) => {
                 let bytes = self.read_object(sha256)?;
-                platform::atomic_write(&self.data_dir.absolute(path), &bytes)
+                let absolute = self.data_dir.absolute(path);
+                platform::atomic_write(&absolute, &bytes)?;
+                if path.starts_with("secrets/") {
+                    platform::set_private_perms(&absolute, false)?;
+                    platform::verify_private(&absolute, false)?;
+                }
+                Ok(())
             }
             None => self.remove_file(path),
         }
@@ -671,7 +709,7 @@ impl Engine {
     ///
     /// When the rollback itself fails the intent is deliberately kept in
     /// `file_written` so startup recovery finishes forward/backward (`§6.13`).
-    fn abort_after_file_change(
+    pub(crate) fn abort_after_file_change(
         &self,
         intent_id: &str,
         rollback: Result<()>,
@@ -698,7 +736,7 @@ impl Engine {
     /// row it registered before the write: `true` when no bytes were published
     /// or the rollback succeeded; `false` when the failed rollback left the
     /// intent (and therefore the trash reference) for recovery.
-    fn abort_file_write(
+    pub(crate) fn abort_file_write(
         &self,
         intent_id: &str,
         rollback: impl FnOnce() -> Result<()>,
@@ -721,21 +759,24 @@ impl Engine {
 
     /// Record a failure then drop the intent (failed intents are not retained;
     /// the daemon logs an `intent.failed` event from the returned error).
-    fn fail_intent(&self, intent_id: &str, reason: &str) {
+    pub(crate) fn fail_intent(&self, intent_id: &str, reason: &str) {
         let _ = self
             .authority
             .update_intent_state(intent_id, intent_state::FAILED, Some(reason));
         let _ = self.authority.delete_intent(intent_id);
     }
 
-    fn clear_intent(&self, intent_id: &str) {
+    pub(crate) fn clear_intent(&self, intent_id: &str) {
         let _ = self.authority.delete_intent(intent_id);
     }
 
     /// Register the previous version in the trash before an overwrite (§6.2).
     /// Returns `(trash id, was newly inserted)`; an existing idempotent row is
     /// reused so retries never duplicate trash entries.
-    fn register_overwrite_trash(&self, old: &FileRecord) -> Result<(Option<String>, bool)> {
+    pub(crate) fn register_overwrite_trash(
+        &self,
+        old: &FileRecord,
+    ) -> Result<(Option<String>, bool)> {
         let record = TrashRecord {
             id: new_id(),
             path: old.path.clone(),
@@ -758,7 +799,7 @@ impl Engine {
         }
     }
 
-    fn cleanup_trash(&self, was_inserted: bool, id: Option<&str>) {
+    pub(crate) fn cleanup_trash(&self, was_inserted: bool, id: Option<&str>) {
         if was_inserted {
             if let Some(id) = id {
                 let _ = self.authority.delete_trash(id);
@@ -780,7 +821,7 @@ impl Engine {
     }
 
     /// Object read that marks the engine degraded on integrity failures (§5.5).
-    fn read_object(&self, sha256: &str) -> Result<Vec<u8>> {
+    pub(crate) fn read_object(&self, sha256: &str) -> Result<Vec<u8>> {
         match self.objects.get(sha256) {
             Ok(bytes) => Ok(bytes),
             Err(error) => {

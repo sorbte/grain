@@ -908,6 +908,11 @@ fn is_transient_index_error(error: &GrainError) -> bool {
 }
 
 fn repair_index_path(engine: &Engine, relative: &str) -> Result<()> {
+    // Secrets are authoritative files that never enter Tantivy or `notes_scan`
+    // (`§5.6`/design D2): their intent convergence does no index work at all.
+    if domain_of(relative) == Domain::Secrets {
+        return Ok(());
+    }
     with_index_retry(|| repair_index_path_once(engine, relative))
 }
 
@@ -927,6 +932,10 @@ fn repair_index_path_once(engine: &Engine, relative: &str) -> Result<()> {
 }
 
 fn repair_index_delete(engine: &Engine, relative: &str) -> Result<()> {
+    // No index doc/scan row can exist for a secrets path (`§5.6`).
+    if domain_of(relative) == Domain::Secrets {
+        return Ok(());
+    }
     with_index_retry(|| repair_index_delete_once(engine, relative))
 }
 
@@ -941,6 +950,11 @@ fn repair_index_rename(
     new_path: &str,
     new_sha: &str,
 ) -> Result<()> {
+    // A secrets rename never reaches the engine in P1; if a future path change
+    // does, it re-encrypts and still stays out of the index (`§5.3`/§5.6).
+    if domain_of(old_path) == Domain::Secrets && domain_of(new_path) == Domain::Secrets {
+        return Ok(());
+    }
     with_index_retry(|| repair_index_rename_once(engine, old_path, new_path, new_sha))
 }
 

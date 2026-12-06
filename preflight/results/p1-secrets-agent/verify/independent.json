@@ -1,0 +1,42 @@
+{
+  "spec": "p1-secrets-agent (secrets, mcp-interface, cli-contract)",
+  "change": "p1-secrets-agent",
+  "iteration": 1,
+  "independent": true,
+  "verifier": "lead (root agent)",
+  "generatedAt": "2026-12-06T23:55:00+08:00",
+  "verdict": "PASS",
+  "critical": [],
+  "warnings": [
+    "WSL2 is not native Linux; Linux evidence uses a WSL2 ext4 source copy, not a native Linux runner.",
+    "The daemon-level per-label failure-limit e2e is not separately run; vault-core owns the limiter and this change consumes E_AUTH.",
+    "Secrets set/delete crash convergence uses intent-state injection plus recovery, not a real process-kill e2e at every boundary.",
+    "Windows held-handle replacement and long-path ACL probes are covered by general/P0 e2e, not a secrets-specific probe.",
+    "P2/P3 secrets re-encryption in backup/share and rotate-key are out of scope.",
+    "vault.list is served by authority-object reading (the archived vault-core VaultManager::list disk scan is kept as a library API, not daemon IPC); 3 vault integration test assertions were updated accordingly and the deviation is recorded in design.md."
+  ],
+  "suggestions": [
+    "Run the same gates on a native Linux x64 runner before final closure.",
+    "Add a daemon-level agent throttle e2e when the vault-core limiter is exercised end-to-end."
+  ],
+  "checks": {
+    "taskCompletion": "38/38",
+    "requirementsScenarios": "22 requirements / 46 scenarios mapped",
+    "windowsWorkspaceAllTargets": "PASS (core 517+1 ignored, server 69+2 ignored, CLI 52+16+4 ignored, e2e 31/31, vault e2e 2/2)",
+    "linuxWorkspaceAllTargets": "PASS on ext4 source copy (core 513+1 ignored, server 69+2 ignored, e2e 31/31)",
+    "windowsCiMatrix": "PASS 10/10 (full, no -SkipSmoke)",
+    "linuxCiMatrix": "PASS 11/11 (WSL2/ext4 source copy)",
+    "secretsE2E": "5/5",
+    "mcpProductE2E": "21/21",
+    "openspecValidateStrict": "PASS",
+    "linuxPermissionFix": "fixed secrets/*.md 0600 regression found by independent run; re-verified"
+  },
+  "evidence": [
+    "preflight/results/p1-secrets-agent/verify/independent-review.md",
+    "preflight/results/p1-secrets-agent/README.md",
+    "preflight/results/p1-secrets-agent/ci/windows-full.json",
+    "preflight/results/p1-secrets-agent/ci/linux-full/linux.json",
+    "preflight/results/p1-secrets-agent/linux/workspace-all-targets-full.log",
+    "docs/p1-secrets-acceptance.md"
+  ]
+}

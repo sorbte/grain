@@ -25,8 +25,9 @@ use grain_core::ipc_client;
 use grain_core::layout::DataDir;
 use grain_core::types::Health;
 use rmcp::model::{
-    CallToolRequestParams, CallToolResponse, CallToolResult, Implementation, ListToolsResult,
-    PaginatedRequestParams, ProtocolVersion, ServerCapabilities, ServerConfig, Tool,
+    CallToolRequestParams, CallToolResponse, CallToolResult, ContentBlock, Implementation,
+    JsonObject, ListToolsResult, PaginatedRequestParams, ProtocolVersion, ServerCapabilities,
+    ServerConfig, Tool,
 };
 use rmcp::service::RequestContext;
 use rmcp::transport::streamable_http_client::{
@@ -36,6 +37,7 @@ use rmcp::{
     ClientLifecycleMode, ClientServiceExt, ErrorData as McpError, Peer, RoleClient, RoleServer,
     ServerHandler,
 };
+use serde_json::{json, Value};
 
 /// Timeout for establishing the daemon MCP connection at proxy startup.
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(30);
@@ -90,7 +92,7 @@ fn run_inner(data_dir: Option<PathBuf>) -> GrainResult<()> {
         .map_err(|error| {
             GrainError::io_reason("runtime", format!("创建 tokio runtime 失败: {error}"))
         })?;
-    runtime.block_on(run_async(url, token))
+    runtime.block_on(run_async(url, token, data.clone()))
 }
 
 // ---------------------------------------------------------------------------
@@ -390,7 +392,7 @@ mod windows_handle {
     }
 }
 
-async fn run_async(url: String, token: String) -> GrainResult<()> {
+async fn run_async(url: String, token: String, data: DataDir) -> GrainResult<()> {
     let transport = StreamableHttpClientTransport::from_config(
         StreamableHttpClientTransportConfig::with_uri(url).auth_header(token),
     );
@@ -427,9 +429,16 @@ async fn run_async(url: String, token: String) -> GrainResult<()> {
             .collect::<Vec<_>>()
             .join(", ")
     );
+    let secret_tools: Vec<String> = tools
+        .iter()
+        .map(|tool| tool.name.to_string())
+        .filter(|name| grain_core::constants::SECRET_TOOLS.contains(&name.as_str()))
+        .collect();
     let handler = StdioProxy {
         peer: connected.peer().clone(),
         tools,
+        data,
+        secret_tools,
     };
 
     let running = rmcp::serve_server(handler, rmcp::transport::stdio())
@@ -450,6 +459,11 @@ async fn run_async(url: String, token: String) -> GrainResult<()> {
 struct StdioProxy {
     peer: Peer<RoleClient>,
     tools: Vec<Tool>,
+    data: DataDir,
+    /// Secret tools are executed locally over IPC (channel `mcp`): the stdio
+    /// transport has no request headers, so the HTTP agent-key gate does not
+    /// apply and only the human unlock session authorizes them (`§8.4`).
+    secret_tools: Vec<String>,
 }
 
 impl ServerHandler for StdioProxy {
@@ -486,12 +500,290 @@ impl ServerHandler for StdioProxy {
         request: CallToolRequestParams,
         _context: RequestContext<RoleServer>,
     ) -> Result<CallToolResponse, McpError> {
+        if self.secret_tools.iter().any(|name| name == &request.name) {
+            return self.call_secret_tool(request).await;
+        }
         // Forward content/structuredContent/isError unchanged.
         let result: CallToolResult = self.peer.call_tool(request).await.map_err(|error| {
             McpError::internal_error(format!("转发 tools/call 到 daemon 失败: {error}"), None)
         })?;
         Ok(result.into())
     }
+}
+
+/// One successful local tool outcome (text + optional structured content).
+struct ToolSuccess {
+    text: String,
+    structured: Option<Value>,
+}
+
+impl StdioProxy {
+    /// Execute a `secret_*` tool over the local IPC surface.
+    ///
+    /// The daemon-side single writer, audit fail-closed ordering and AAD
+    /// decryption are reused as-is; reads pass `channel="mcp"` so the audit
+    /// record is attributed to the stdio MCP client (`§8.4`, design D7/D8).
+    async fn call_secret_tool(
+        &self,
+        request: CallToolRequestParams,
+    ) -> Result<CallToolResponse, McpError> {
+        let name = request.name.to_string();
+        let arguments = request.arguments.unwrap_or_default();
+        let data = self.data.clone();
+        let outcome =
+            tokio::task::spawn_blocking(move || secret_tool_via_ipc(&data, &name, arguments))
+                .await
+                .map_err(|error| {
+                    McpError::internal_error(format!("secret 工具执行失败: {error}"), None)
+                })?;
+        let result = match outcome {
+            Ok(success) => {
+                let mut result = CallToolResult::success(vec![ContentBlock::text(success.text)]);
+                result.structured_content = success.structured;
+                result
+            }
+            Err(error) => CallToolResult::error(vec![ContentBlock::text(format!(
+                "错误 [{}]: {}",
+                error.code.as_str(),
+                error.message
+            ))]),
+        };
+        Ok(result.into())
+    }
+}
+
+/// IPC method used by each stdio secret tool.
+fn secret_ipc_method(name: &str) -> Option<&'static str> {
+    match name {
+        "secret_list" => Some("vault.list"),
+        "secret_get" => Some("vault.get"),
+        "secret_set" => Some("vault.set"),
+        "secret_delete" => Some("vault.delete"),
+        "secret_resolve" => Some("vault.resolve"),
+        _ => None,
+    }
+}
+
+fn invalid_field(field: &str, message: impl Into<String>) -> GrainError {
+    GrainError::invalid_field(field, message)
+}
+
+fn require_string(arguments: &JsonObject, field: &str) -> Result<String, GrainError> {
+    match arguments.get(field) {
+        Some(Value::String(value)) => Ok(value.clone()),
+        Some(Value::Null) | None => Err(invalid_field(field, format!("缺少必填字段 {field}"))),
+        Some(_) => Err(invalid_field(field, format!("{field} 必须是字符串"))),
+    }
+}
+
+fn optional_string(arguments: &JsonObject, field: &str) -> Result<Option<String>, GrainError> {
+    match arguments.get(field) {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::String(value)) => Ok(Some(value.clone())),
+        Some(_) => Err(invalid_field(field, format!("{field} 必须是字符串"))),
+    }
+}
+
+fn optional_usize(arguments: &JsonObject, field: &str) -> Result<Option<usize>, GrainError> {
+    match arguments.get(field) {
+        None | Some(Value::Null) => Ok(None),
+        Some(value) => value
+            .as_u64()
+            .map(|number| Some(number as usize))
+            .ok_or_else(|| invalid_field(field, format!("{field} 必须是整数"))),
+    }
+}
+
+fn string_array(arguments: &JsonObject, field: &str) -> Result<Vec<String>, GrainError> {
+    let Some(Value::Array(items)) = arguments.get(field) else {
+        return Err(invalid_field(field, format!("{field} 必须是字符串数组")));
+    };
+    let mut out = Vec::with_capacity(items.len());
+    for item in items {
+        out.push(
+            item.as_str()
+                .ok_or_else(|| invalid_field(field, format!("{field} 的元素必须是字符串")))?
+                .to_string(),
+        );
+    }
+    Ok(out)
+}
+
+/// Run one secret tool synchronously over IPC (called on the blocking pool).
+fn secret_tool_via_ipc(
+    data: &DataDir,
+    name: &str,
+    arguments: JsonObject,
+) -> Result<ToolSuccess, GrainError> {
+    let Some(method) = secret_ipc_method(name) else {
+        return Err(GrainError::unsupported(format!("未知 secret 工具：{name}")));
+    };
+    let params = build_secret_params(name, &arguments)?;
+    let mut client = grain_core::ipc_client::IpcClient::connect(data)?;
+    let value = client.call_raw(method, Some(params))?;
+    shape_secret_result(name, value)
+}
+
+fn build_secret_params(name: &str, arguments: &JsonObject) -> Result<Value, GrainError> {
+    match name {
+        "secret_list" => {
+            for key in arguments.keys() {
+                if key != "limit" && key != "offset" {
+                    return Err(invalid_field(key, format!("未知参数：{key}")));
+                }
+            }
+            Ok(json!({
+                "limit": optional_usize(arguments, "limit")?,
+                "offset": optional_usize(arguments, "offset")?,
+            }))
+        }
+        "secret_get" => {
+            for key in arguments.keys() {
+                if key != "title" && key != "field" {
+                    return Err(invalid_field(key, format!("未知参数：{key}")));
+                }
+            }
+            Ok(json!({
+                "title": require_string(arguments, "title")?,
+                "field": optional_string(arguments, "field")?,
+                "channel": "mcp",
+            }))
+        }
+        "secret_set" => {
+            for key in arguments.keys() {
+                if key != "title" && key != "fields" {
+                    return Err(invalid_field(key, format!("未知参数：{key}")));
+                }
+            }
+            let title = require_string(arguments, "title")?;
+            let Some(Value::Array(items)) = arguments.get("fields") else {
+                return Err(invalid_field("fields", "fields 必须是有序数组"));
+            };
+            let mut fields = Vec::with_capacity(items.len());
+            for item in items {
+                let Some(object) = item.as_object() else {
+                    return Err(invalid_field(
+                        "fields",
+                        "fields 的元素必须是 {key,value} 对象",
+                    ));
+                };
+                let key = object
+                    .get("key")
+                    .and_then(Value::as_str)
+                    .ok_or_else(|| invalid_field("fields", "fields[].key 必须是字符串"))?;
+                let value = object
+                    .get("value")
+                    .and_then(Value::as_str)
+                    .ok_or_else(|| invalid_field("fields", "fields[].value 必须是字符串"))?;
+                fields.push(json!({"key": key, "value": value}));
+            }
+            Ok(json!({"title": title, "fields": fields}))
+        }
+        "secret_delete" => {
+            for key in arguments.keys() {
+                if key != "title" {
+                    return Err(invalid_field(key, format!("未知参数：{key}")));
+                }
+            }
+            Ok(json!({"title": require_string(arguments, "title")?}))
+        }
+        "secret_resolve" => {
+            for key in arguments.keys() {
+                if key != "refs" {
+                    return Err(invalid_field(key, format!("未知参数：{key}")));
+                }
+            }
+            Ok(json!({
+                "refs": string_array(arguments, "refs")?,
+                "channel": "mcp",
+            }))
+        }
+        other => Err(GrainError::unsupported(format!(
+            "未知 secret 工具：{other}"
+        ))),
+    }
+}
+
+fn shape_secret_result(name: &str, value: Value) -> Result<ToolSuccess, GrainError> {
+    let decode_error = |error: serde_json::Error| {
+        GrainError::io_reason("mcp_decode", format!("secret 工具结果格式非法: {error}"))
+    };
+    Ok(match name {
+        "secret_list" => {
+            let result: grain_core::vault::VaultList =
+                serde_json::from_value(value).map_err(decode_error)?;
+            let mut text = format!(
+                "共 {} 个密码条目（本页 {} 个，仅明文元数据，无需解锁）：\n",
+                result.total,
+                result.entries.len()
+            );
+            for entry in &result.entries {
+                text.push_str(&format!("{}  {}\n", entry.path, entry.title));
+            }
+            ToolSuccess {
+                text,
+                structured: Some(serde_json::to_value(&result).map_err(decode_error)?),
+            }
+        }
+        "secret_get" => {
+            let result: grain_core::secrets::service::SecretGetResult =
+                serde_json::from_value(value).map_err(decode_error)?;
+            let mut text = String::new();
+            for field in &result.entry.fields {
+                text.push_str(&format!("{}\t{}\n", field.key, field.value));
+            }
+            ToolSuccess {
+                text,
+                structured: Some(serde_json::to_value(&result).map_err(decode_error)?),
+            }
+        }
+        "secret_set" => {
+            let result: grain_core::secrets::service::SecretSetOutcome =
+                serde_json::from_value(value).map_err(decode_error)?;
+            ToolSuccess {
+                text: format!("{}: {}", result.action, result.path),
+                structured: Some(serde_json::to_value(&result).map_err(decode_error)?),
+            }
+        }
+        "secret_delete" => {
+            let result: grain_core::secrets::service::SecretDeleteOutcome =
+                serde_json::from_value(value).map_err(decode_error)?;
+            ToolSuccess {
+                text: format!("已删除 {}（回收站 {}）", result.path, result.trash_id),
+                structured: Some(serde_json::to_value(&result).map_err(decode_error)?),
+            }
+        }
+        "secret_resolve" => {
+            let result: grain_core::secrets::service::SecretResolveOutcome =
+                serde_json::from_value(value).map_err(decode_error)?;
+            let mut text = format!(
+                "解析完成：成功 {} 条，未解析 {} 条\n",
+                result.resolved.len(),
+                result.unresolved.len()
+            );
+            for resolved in &result.resolved {
+                text.push_str(&format!("+ {}\n", resolved.reference));
+                for field in &resolved.fields {
+                    text.push_str(&format!("  {}\t{}\n", field.key, field.value));
+                }
+            }
+            for unresolved in &result.unresolved {
+                text.push_str(&format!(
+                    "- {}（{}）\n",
+                    unresolved.reference, unresolved.reason
+                ));
+            }
+            ToolSuccess {
+                text,
+                structured: Some(serde_json::to_value(&result).map_err(decode_error)?),
+            }
+        }
+        other => {
+            return Err(GrainError::unsupported(format!(
+                "未知 secret 工具：{other}"
+            )));
+        }
+    })
 }
 
 /// The only protocol revision the proxy advertises (used by tests).
