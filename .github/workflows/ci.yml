@@ -203,11 +203,11 @@ jobs:
       - name: Validate Windows closeout evidence (same checker as local)
         if: always()
         continue-on-error: true
-        run: python3 preflight/ci/check-closeout-evidence.py --root artifacts/closeout-evidence-windows/preflight/results/p0-closeout --require windows
+        run: python3 preflight/ci/check-closeout-evidence.py --root artifacts/closeout-evidence-windows --require windows
       - name: Validate Linux closeout evidence (same checker as local)
         if: always()
         continue-on-error: true
-        run: python3 preflight/ci/check-closeout-evidence.py --root artifacts/closeout-evidence-linux-gnu/preflight/results/p0-closeout --require linux
+        run: python3 preflight/ci/check-closeout-evidence.py --root artifacts/closeout-evidence-linux-gnu --require linux
       - name: Upload merged closeout evidence
         if: always()
         uses: actions/upload-artifact@v4
@@ -226,9 +226,9 @@ jobs:
           fi
           base=preflight/results/p0-final-closure/ci/github-actions
           mkdir -p "$base/windows" "$base/linux-gnu" "$base/linux-musl"
-          cp -a artifacts/closeout-evidence-windows/preflight/results/p0-closeout/. "$base/windows/" 2>/dev/null || true
-          cp -a artifacts/closeout-evidence-linux-gnu/preflight/results/p0-closeout/. "$base/linux-gnu/" 2>/dev/null || true
-          cp -a artifacts/closeout-evidence-linux-musl/preflight/results/p0-closeout/ci/. "$base/linux-musl/" 2>/dev/null || true
+          cp -a artifacts/closeout-evidence-windows/. "$base/windows/" 2>/dev/null || true
+          cp -a artifacts/closeout-evidence-linux-gnu/. "$base/linux-gnu/" 2>/dev/null || true
+          cp -a artifacts/closeout-evidence-linux-musl/. "$base/linux-musl/" 2>/dev/null || true
           git config user.name "grain-ci"
           git config user.email "grain-ci@users.noreply.github.com"
           git checkout -B ci-evidence
