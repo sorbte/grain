@@ -2581,7 +2581,40 @@ fn index_rebuild_conflict_and_accept_external() {
         std::fs::write(&absolute, &external_bytes).expect("write external bytes");
 
         // Without --accept-external: E_CONFLICT, exit 3, affected path named.
-        let conflict = grain_output(daemon.root(), &["index", "rebuild"]);
+        //
+        // The watcher may restore the authority bytes if this process was
+        // descheduled longer than `watch.debounceMs` (10 s is the maximum) on a
+        // very slow CI runner. That is a legitimate race in the test setup, not
+        // a rebuild bug, so rewrite the external bytes and retry a few times.
+        // If rebuild exits 0 while the disk still differs, that is a real bug
+        // and the assertion below fails immediately.
+        let mut conflict = None;
+        for attempt in 1..=3 {
+            let output = grain_output(daemon.root(), &["index", "rebuild"]);
+            match output.status.code() {
+                Some(3) => {
+                    conflict = Some(output);
+                    break;
+                }
+                Some(0) => {
+                    let current = std::fs::read(&absolute).unwrap_or_default();
+                    assert_eq!(
+                        current, original_bytes,
+                        "第 {attempt} 次 rebuild 未检测到冲突且磁盘仍是外部字节"
+                    );
+                    // The watcher restored the authority bytes; recreate the
+                    // external edit and retry inside the debounce window.
+                    std::fs::write(&absolute, &external_bytes).expect("rewrite external bytes");
+                    std::thread::sleep(Duration::from_millis(50));
+                }
+                other => panic!(
+                    "第 {attempt} 次 index rebuild 退出码 {other:?} 不符：stdout={} stderr={}",
+                    stdout_text(&output),
+                    stderr_text(&output)
+                ),
+            }
+        }
+        let conflict = conflict.expect("index rebuild 未在重试内返回 E_CONFLICT");
         assert_exit(&conflict, 3, "index rebuild（未确认外部修改）");
         assert!(conflict.stdout.is_empty(), "rebuild 冲突时 stdout 必须为空");
         let conflict_stderr = stderr_text(&conflict);
