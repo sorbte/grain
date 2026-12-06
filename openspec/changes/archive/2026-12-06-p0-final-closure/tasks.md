@@ -50,7 +50,7 @@
 - [x] 8.1 双平台最终门禁：Windows 原生 fmt/clippy/test 与 e2e 19/19、Linux/WSL2 ext4 fmt/clippy/test 与 e2e 19/19 均通过；release 构建与 bench 证据已产出；CI 证据见 5.2/5.3。验证：Windows `cargo test --workspace --all-targets` 全绿、Linux 同命令全绿、双平台 e2e 19/19；失败项如实记录（Windows 50k 冷重建超时另列）。
 - [x] 8.2 对 `note-store`、`search-index` 两个 delta 做独立 verify（每 spec 修复循环 ≤3 轮），verdict 写 `preflight/results/p0-final-closure/verify/`。验证：0 CRITICAL；任一 3 轮不达归档标准则停止并报告。
 - [x] 8.3 `openspec validate p0-final-closure --strict`、`openspec archive p0-final-closure`、`git commit`；确认工作树干净、归档目录存在、提交含代码+文档+证据。验证：`git log`/`git status`/`openspec list` 与提交摘要一致。
-- [ ] 8.4 通过 SSH 推送 `main` 到 `origin`，确认远端 HEAD 与提交一致；不推送 `ci-evidence` 之外的临时分支。验证：`git ls-remote origin main` 与本地 HEAD 相同。
+- [x] 8.4 通过 SSH 推送 `main` 到 `origin`，确认远端 HEAD 与提交一致；不推送 `ci-evidence` 之外的临时分支。验证：`git ls-remote origin main` 与本地 HEAD 相同。
 
 ## Workflow follow-up
 
