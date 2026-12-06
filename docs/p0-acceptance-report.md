@@ -267,6 +267,7 @@ cd /root/closeout-wsl2 && bash preflight/ci/run-local-matrix.sh
 | Windows (`win11-dev-01`) | 0/1，300 s 内未完成 | 50k startup reconciliation 扫描未在 CLI 等待内完成；记录为**运维风险**，不据此改 §9.1 bench 判定 |
 
 - 证据：`rebuild/linux-cold-rebuild.json`、`rebuild/windows-cold-rebuild-smoke2.json`（partial）。
+- **Windows 50k 根因诊断（2026-12-06）**：`/health.ready` **1721.78 ms**（daemon 内部 `startup.timing`，§9.1 ready 预算不受影响），但 ready→startup_reconcile 完成耗时 **293,012 ms**（约 293 s；`checked=50525`、`restored=0`、`unregistered=0`，约 5.8 ms/文件）。根因是 `startup_reconcile` 对每个已登记文件做 `fs::read` + SHA-256 全量校验；在当前 Windows REP（Defender 实时开启）上 50k 文件约 5 分钟。这是**既有 P0 启动对账的扩展性/运维风险**，不是 §9.1 startup-budget 回归，也不是 vault/audit 引入的 per-note 成本（vault 只读打开 metadata 为 O(1)，audit 只在读取明文时追加）。**P1 不以此为阻塞**；若需修复（并行哈希预扫/启动后异步对账等）应单开 `p0.1-startup-reconcile` change，不在 P1 功能 change 中静默改。证据 `startup-reconcile/windows-50k.json`。
 
 ### 10.5 CI、原生 Linux 与跨会话
 
@@ -283,7 +284,7 @@ cd /root/closeout-wsl2 && bash preflight/ci/run-local-matrix.sh
 - **24 h soak**：`deferred to P4` / **not measured**；按 §13 不属 P0 退出标准，不宣称已测（见 `docs/architecture.md` §11.1 备注）。
 - **Linux gnu release 二进制**：17.75 MiB > 14 MB expected（Windows 16.87 MiB ≤36 MB ✅）——信息性偏差，本 change 不做尺寸专项优化。
 - **operator 私有真实语料**：未测；继续以公开语料替代（`sourceKind=public`），不宣称代表用户私有语料/所有用户。
-- **Windows 50k 冷重建**：300 s 内未完成（见 10.4），列为运维风险，后续单独评估（不改变本轮 §9.1 bench 判定）。
+- **Windows 50k 冷重建/启动对账**：已定位根因（`startup_reconcile` 全量读+SHA-256 50,525 文件，ready 1.72 s、对账 293,012 ms），记录为**运维风险**，不影响 §9.1 ready 预算与 bench 判定；修复建议单开 `p0.1-startup-reconcile`，不阻塞 P1（vault 只读打开 metadata 为 O(1)，audit 只在读明文时追加）。证据 `startup-reconcile/windows-50k.json`。
 
 ### 10.7 里程碑 0 最终判定
 
