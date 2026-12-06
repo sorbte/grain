@@ -779,6 +779,22 @@ fn process_alive(pid: u32) -> bool {
         .unwrap_or(false)
 }
 
+/// Poll `process_alive` until the process exits or the bounded timeout elapses.
+/// A hard kill is asynchronous at the OS level; slow CI runners can observe the
+/// old pid for a short window even though SIGKILL was delivered.
+fn wait_process_exit(pid: u32, timeout: Duration) -> bool {
+    let deadline = Instant::now() + timeout;
+    loop {
+        if !process_alive(pid) {
+            return true;
+        }
+        if Instant::now() >= deadline {
+            return false;
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+}
+
 fn wait_child_exit(child: &mut Child, timeout: Duration) -> Option<i32> {
     let deadline = Instant::now() + timeout;
     loop {
@@ -1759,7 +1775,7 @@ fn crash_recovery_restart_and_second_instance_lock() {
         // exclusive lock; daemon.json/ipc.json/lock file remain as residue.
         daemon.kill();
         assert!(
-            !process_alive(old_pid),
+            wait_process_exit(old_pid, Duration::from_secs(10)),
             "kill 后旧 daemon 进程 {old_pid} 应已退出"
         );
         assert!(

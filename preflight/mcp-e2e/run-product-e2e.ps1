@@ -55,8 +55,16 @@ if (-not $cargo) { throw "cargo not found (install Rust 1.100.1 or add %USERPROF
 # Get-Command returns an ApplicationInfo (Source = path); Get-Item returns a
 # FileInfo (FullName = path). Normalize to the executable path in both cases.
 $cargoExe = if ($cargo -is [System.Management.Automation.ApplicationInfo]) { $cargo.Source } else { $cargo.FullName }
-$env:PATH = "$(Split-Path $cargoExe -Parent);E:\msys64\ucrt64\bin;$env:PATH"
-if (-not $env:RUSTUP_TOOLCHAIN) { $env:RUSTUP_TOOLCHAIN = "1.100.1-x86_64-pc-windows-gnu" }
+$env:PATH = "$(Split-Path $cargoExe -Parent);$env:PATH"
+$mingw = "E:\msys64\ucrt64\bin"
+$mingwPresent = $false
+if (Test-Path -LiteralPath "E:\") {
+    $mingwPresent = Test-Path -LiteralPath (Join-Path $mingw "x86_64-w64-mingw32-gcc.exe")
+}
+if ($mingwPresent) {
+    $env:PATH = "$mingw;$env:PATH"
+    if (-not $env:RUSTUP_TOOLCHAIN) { $env:RUSTUP_TOOLCHAIN = "1.100.1-x86_64-pc-windows-gnu" }
+}
 if (-not $env:RUSTUP_AUTO_INSTALL) { $env:RUSTUP_AUTO_INSTALL = "0" }
 $env:TEMP = $BuildTmp
 $env:TMP = $BuildTmp
