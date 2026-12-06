@@ -1,0 +1,5 @@
+{
+  "exitCode": 0,
+  "stdout": "{\"agents\":[{\"createdAt\":\"2026-12-06T10:22:44.769Z\",\"fingerprint\":\"11bbc0cb4f5424c2be0363d50d23863e03c134b163ca9b0e28692f444d2cb4e7\",\"label\":\"ci\"}]}\n",
+  "stderr": "daemon 未运行，正在启动（首次启动/恢复可能需要一些时间）…\n"
+}

@@ -13,6 +13,7 @@ use crate::index::BuiltWith;
 use crate::layout::now_rfc3339;
 use crate::platform;
 use crate::types::{DoctorIssue, DoctorReport, IndexHealthState};
+use crate::vault::{format as vault_format, VaultAgentInspection};
 use crate::watch;
 
 /// `doctor` reports intent failures seen in `daemon.log` during this window.
@@ -288,7 +289,15 @@ pub fn check(engine: &Engine, deep: bool, perf: bool, fix_acl: bool) -> Result<D
     }
 
     // --- Permissions / ACL ---------------------------------------------------
-    let directories = private_directories(engine);
+    let agent_inspection = engine.vault().inspect_agents();
+    let mut directories = private_directories(engine);
+    if let Some(dir) = &agent_inspection.dir {
+        let path = std::path::PathBuf::from(dir);
+        if path.is_dir() && !directories.contains(&path) {
+            directories.push(path);
+        }
+    }
+    let vault_files = vault_file_paths(engine);
     if fix_acl {
         for directory in &directories {
             if !directory.exists() {
@@ -301,11 +310,12 @@ pub fn check(engine: &Engine, deep: bool, perf: bool, fix_acl: bool) -> Result<D
         }
         // Sensitive files shared with the daemon: `daemon.lock` is excluded from
         // private-dir scanning, so handle the three documented ones explicitly.
-        let sensitive_files = [
+        let mut sensitive_files = vec![
             engine.data_dir().token_path(),
             engine.data_dir().daemon_lock_path(),
             engine.data_dir().settings_path(),
         ];
+        sensitive_files.extend(vault_files.iter().cloned());
         for path in &sensitive_files {
             if !path.is_file() {
                 continue;
@@ -331,6 +341,26 @@ pub fn check(engine: &Engine, deep: bool, perf: bool, fix_acl: bool) -> Result<D
             ));
         }
     }
+    // Vault control files are sensitive (`§8.3`): report wider-than-private
+    // permissions read-only; `--fix-acl` repairs them above.
+    for path in &vault_files {
+        if let Err(error) = platform::verify_private(path, false) {
+            issues.push(issue(
+                "acl_not_private",
+                format!(
+                    "文件权限不是仅当前用户可访问：{}（可用 doctor --fix-acl）",
+                    path.display()
+                ),
+                json!({
+                    "path": path.display().to_string(),
+                    "reason": watch::short_reason(&error),
+                }),
+            ));
+        }
+    }
+
+    // --- Password vault (read-only; never probes the keyring) ----------------
+    check_vault(engine, &agent_inspection, &mut issues);
 
     // --- Deep object sampling ------------------------------------------------
     if deep {
@@ -429,7 +459,7 @@ fn repair_private_path(
 
 fn private_directories(engine: &Engine) -> Vec<std::path::PathBuf> {
     let data_dir = engine.data_dir();
-    vec![
+    let mut directories = vec![
         data_dir.grain_dir(),
         data_dir.authority_dir(),
         data_dir.objects_dir(),
@@ -437,7 +467,159 @@ fn private_directories(engine: &Engine) -> Vec<std::path::PathBuf> {
         data_dir.drift_dir(),
         data_dir.shares_dir(),
         data_dir.backup_dir(),
-    ]
+    ];
+    // Vault sensitive paths (`§8.3`/D11): `secrets/`, `secrets/.vault/` and
+    // `secrets/.vault/wraps/`; only report/repair the ones that exist.
+    for directory in [
+        data_dir.secrets_dir(),
+        vault_format::vault_dir(data_dir),
+        vault_format::wraps_dir(data_dir),
+    ] {
+        if directory.is_dir() {
+            directories.push(directory);
+        }
+    }
+    directories
+}
+
+/// Existing vault control files (`meta.json`, `vault-state.json`, every wrap)
+/// for permission checks and `doctor --fix-acl` (`§8.3`).
+fn vault_file_paths(engine: &Engine) -> Vec<std::path::PathBuf> {
+    let data_dir = engine.data_dir();
+    let mut files = vec![
+        vault_format::meta_path(data_dir),
+        vault_format::vault_state_path(data_dir),
+    ];
+    if let Ok(entries) = std::fs::read_dir(vault_format::wraps_dir(data_dir)) {
+        let mut wraps: Vec<std::path::PathBuf> = entries
+            .flatten()
+            .map(|entry| entry.path())
+            .filter(|path| {
+                path.is_file()
+                    && path
+                        .extension()
+                        .map(|extension| extension == "json")
+                        .unwrap_or(false)
+            })
+            .collect();
+        wraps.sort();
+        files.extend(wraps);
+    }
+    files.into_iter().filter(|path| path.is_file()).collect()
+}
+
+/// Read-only vault findings (`§10.3`, tasks 4.4): metadata/wrap readability and
+/// version, residual wraps, credential wrap presence, KDF limits, `lockPending`
+/// and agent material health. Must never unlock, probe the keyring or write.
+fn check_vault(engine: &Engine, agent: &VaultAgentInspection, issues: &mut Vec<DoctorIssue>) {
+    let inspection = engine.vault().inspect();
+    if let Some(problem) = &inspection.metadata_issue {
+        let hint = if problem.code == "E_UNSUPPORTED" {
+            "密码库元数据版本高于当前 Grain：请升级 Grain，不得覆盖原文件"
+        } else {
+            "密码库元数据损坏或不可读：vault 操作会返回错误。不得覆盖原文件，请从 secrets/.vault 的备份恢复"
+        };
+        issues.push(issue(
+            "vault_metadata_invalid",
+            format!("{hint}（{}）", problem.code),
+            json!({ "code": problem.code, "reason": problem.reason }),
+        ));
+    }
+    if let Some(problem) = &inspection.state_issue {
+        issues.push(issue(
+            "vault_state_unreadable",
+            format!(
+                "vault 运行时状态损坏（{}）：按 fail-closed 视为 lockPending=true，重启后不会从钥匙串恢复会话；确认后运行 grain vault unlock 或修正 vault-state.json",
+                problem.code
+            ),
+            json!({ "code": problem.code, "reason": problem.reason }),
+        ));
+    }
+    if let Some(problem) = &inspection.wraps_issue {
+        issues.push(issue(
+            "vault_wraps_unreadable",
+            format!(
+                "密码库 wrap 文件损坏或不可读（{}）：vault 将无法解锁；不得手工改写，请从 secrets/.vault 备份恢复",
+                problem.code
+            ),
+            json!({ "code": problem.code, "reason": problem.reason }),
+        ));
+    }
+    if !inspection.exists {
+        let residual = inspection.wraps.password
+            + inspection.wraps.recovery
+            + inspection.wraps.keyfile
+            + inspection.wraps.agent;
+        if residual > 0 {
+            issues.push(issue(
+                "vault_incomplete",
+                "存在 wrap 残留但缺少 meta.json（视为未创建）：可重新 grain vault init（会覆盖残留 wrap）或手工清理 secrets/.vault/wraps",
+                json!({
+                    "wraps": {
+                        "password": inspection.wraps.password,
+                        "recovery": inspection.wraps.recovery,
+                        "keyfile": inspection.wraps.keyfile,
+                        "agent": inspection.wraps.agent,
+                    }
+                }),
+            ));
+        }
+    } else {
+        if inspection.wraps.password == 0 {
+            issues.push(issue(
+                "vault_password_wrap_missing",
+                "密码库缺少 password wrap，主密码将无法解锁；请用恢复码/keyfile 解锁后重建或从备份恢复",
+                json!({}),
+            ));
+        }
+        if inspection.wraps.recovery == 0 {
+            issues.push(issue(
+                "vault_recovery_wrap_missing",
+                "密码库缺少 recovery wrap，恢复码将不可用（主密码解锁不受影响）",
+                json!({}),
+            ));
+        }
+        if !inspection.wraps.invalid_kdf.is_empty() {
+            issues.push(issue(
+                "vault_wrap_invalid_kdf",
+                format!(
+                    "{} 个 wrap 的 KDF 参数超出安全上限（读取端拒绝派生，防内存/CPU DoS）；对应凭据不可用",
+                    inspection.wraps.invalid_kdf.len()
+                ),
+                json!({
+                    "count": inspection.wraps.invalid_kdf.len(),
+                    "sample": inspection.wraps.invalid_kdf.iter().take(DETAIL_SAMPLE_MAX).cloned().collect::<Vec<_>>(),
+                }),
+            ));
+        }
+        if inspection.lock_pending {
+            issues.push(issue(
+                "vault_lock_pending",
+                "vault-state.json 记录 lockPending=true（可能上次 lock 失败）：不会从钥匙串隐式恢复会话；运行 grain vault unlock 或重试 grain vault lock",
+                json!({}),
+            ));
+        }
+    }
+    if let Some(problem) = &agent.issue {
+        issues.push(issue(
+            "vault_agent_dir_unresolved",
+            format!(
+                "agent 材料目录不可用（{}）：vault agent 操作会失败；检查环境变量/机器级状态目录",
+                problem.code
+            ),
+            json!({ "code": problem.code, "reason": problem.reason }),
+        ));
+    }
+    if agent.corrupt_count > 0 {
+        issues.push(issue(
+            "vault_agent_material_corrupt",
+            format!(
+                "{} 个 agent 材料文件损坏或版本不支持（该 agent 按无效处理，不影响主 vault）；可 grain vault agent revoke 后重建",
+                agent.corrupt_count
+            ),
+            json!({ "corruptCount": agent.corrupt_count }),
+        ));
+    }
 }
 
 fn trash_stats(engine: &Engine) -> Result<(usize, u64)> {
@@ -515,18 +697,86 @@ mod tests {
     use crate::authority::{intent_kind, intent_source, intent_state, FileRecord, IntentRecord};
     use crate::layout::DataDir;
     use crate::types::Domain;
+    use crate::vault;
+    use crate::vault::format as vault_format;
+    use std::sync::{Mutex, OnceLock};
     use tempfile::tempdir;
 
     const NOTE_A: &str = "---\ntitle: A\nproject: grain\nkeywords:\n  - demo\ncreated: 2026-12-05\nupdated: 2026-12-05\n---\n\nbody a\n";
+    const VAULT_PASSWORD: &str = "Correct-Horse-Battery-Staple-9!";
+
+    /// Test hooks: machine-level agent materials stay inside a process-lifetime
+    /// temporary directory and keyring cache writes use the debug-only in-memory
+    /// backend, so tests never touch real credentials or user machine state.
+    fn install_vault_test_hooks() {
+        static AGENT_DIR: OnceLock<tempfile::TempDir> = OnceLock::new();
+        let agent_dir = AGENT_DIR.get_or_init(|| tempdir().unwrap());
+        std::env::set_var(vault::agent::AGENT_DIR_ENV, agent_dir.path());
+        std::env::set_var(vault::keyring::KEYRING_TEST_ENV, "memory");
+    }
+
+    /// Serializes the vault doctor cases: the in-memory test keyring's probe
+    /// counter is process-global, so probe-count assertions need exclusivity.
+    fn vault_case_guard() -> std::sync::MutexGuard<'static, ()> {
+        static LOCK: Mutex<()> = Mutex::new(());
+        LOCK.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
 
     fn harness() -> (tempfile::TempDir, Engine) {
+        // Hold the env-hook lock across hook installation and Engine::open so a
+        // concurrent test restoring the hooks cannot make this engine resolve
+        // the real machine-level agent directory.
+        let env_guard = crate::vault::TEST_ENV_LOCK
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        install_vault_test_hooks();
         let dir = tempdir().unwrap();
         let data = DataDir::resolve_with(Some(dir.path()), None, None).unwrap();
         data.ensure_runtime().unwrap();
         data.ensure_user_skeleton().unwrap();
         let engine = Engine::open(data).unwrap();
+        drop(env_guard);
         crate::recovery::repair_index(&engine).expect("build empty index generation");
         (dir, engine)
+    }
+
+    /// An Engine with a freshly initialized password vault.
+    fn vault_harness() -> (tempfile::TempDir, Engine) {
+        let (dir, engine) = harness();
+        engine
+            .vault()
+            .init(VAULT_PASSWORD, None)
+            .expect("init vault");
+        (dir, engine)
+    }
+
+    /// Snapshot only the vault control files and `secrets/` (SQLite/authority
+    /// files are held open by the engine and are irrelevant to this check).
+    fn vault_tree_snapshot(root: &std::path::Path) -> std::collections::BTreeMap<String, Vec<u8>> {
+        let mut out = std::collections::BTreeMap::new();
+        let mut stack = vec![root.to_path_buf()];
+        while let Some(dir) = stack.pop() {
+            let Ok(entries) = std::fs::read_dir(&dir) else {
+                continue;
+            };
+            for entry in entries.flatten() {
+                let path = entry.path();
+                if path.is_dir() {
+                    stack.push(path);
+                    continue;
+                }
+                let relative = path
+                    .strip_prefix(root)
+                    .unwrap()
+                    .to_string_lossy()
+                    .replace('\\', "/");
+                if !(relative.starts_with("secrets/") || relative == ".grain/vault-state.json") {
+                    continue;
+                }
+                out.insert(relative, std::fs::read(&path).unwrap());
+            }
+        }
+        out
     }
 
     fn register_note(engine: &Engine, relative: &str, bytes: &[u8]) -> String {
@@ -792,5 +1042,148 @@ mod tests {
                 issue.message
             );
         }
+    }
+
+    // -----------------------------------------------------------------------
+    // Password-vault checks (task 4.4): read-only, no keyring probe, --fix-acl.
+    // -----------------------------------------------------------------------
+
+    #[test]
+    fn vault_doctor_healthy_vault_is_ok_and_read_only() {
+        let _guard = vault_case_guard();
+        let (dir, engine) = vault_harness();
+        let before = vault_tree_snapshot(dir.path());
+        let report = engine.doctor_check(false, false, false).unwrap();
+        assert!(report.ok, "unexpected vault findings: {:?}", report.issues);
+        assert!(report.fixed.is_none(), "read-only doctor must not repair");
+        assert_eq!(
+            vault_tree_snapshot(dir.path()),
+            before,
+            "doctor modified vault files"
+        );
+    }
+
+    #[test]
+    fn vault_doctor_reports_corrupt_metadata_without_overwriting() {
+        let _guard = vault_case_guard();
+        let (_dir, engine) = vault_harness();
+        let meta = vault_format::meta_path(engine.data_dir());
+        std::fs::write(&meta, b"{broken").unwrap();
+        let bytes = std::fs::read(&meta).unwrap();
+        let report = engine.doctor_check(false, false, false).unwrap();
+        assert!(!report.ok);
+        assert!(
+            codes(&report).contains(&"vault_metadata_invalid"),
+            "codes: {:?}",
+            codes(&report)
+        );
+        assert_eq!(std::fs::read(&meta).unwrap(), bytes, "meta was overwritten");
+    }
+
+    #[test]
+    fn vault_doctor_reports_lock_pending_and_missing_wraps() {
+        let _guard = vault_case_guard();
+        let (_dir, engine) = vault_harness();
+        vault_format::write_vault_state(
+            engine.data_dir(),
+            &vault::format::VaultStateV1::new(true, crate::layout::now_rfc3339()),
+        )
+        .unwrap();
+        let recovery = vault_format::read_wraps(engine.data_dir())
+            .unwrap()
+            .into_iter()
+            .find(|wrap| wrap.wrap_type == vault::format::WrapType::Recovery)
+            .expect("recovery wrap");
+        vault_format::delete_wrap(engine.data_dir(), &recovery.id).unwrap();
+        let report = engine.doctor_check(false, false, false).unwrap();
+        let codes = codes(&report);
+        assert!(codes.contains(&"vault_lock_pending"), "codes: {codes:?}");
+        assert!(
+            codes.contains(&"vault_recovery_wrap_missing"),
+            "codes: {codes:?}"
+        );
+    }
+
+    #[test]
+    fn vault_doctor_reports_residual_wraps_without_meta() {
+        let _guard = vault_case_guard();
+        let (_dir, engine) = vault_harness();
+        std::fs::remove_file(vault_format::meta_path(engine.data_dir())).unwrap();
+        let report = engine.doctor_check(false, false, false).unwrap();
+        assert!(
+            codes(&report).contains(&"vault_incomplete"),
+            "codes: {:?}",
+            codes(&report)
+        );
+    }
+
+    #[test]
+    fn vault_doctor_reports_corrupt_agent_material_without_touching_it() {
+        let _guard = vault_case_guard();
+        let (_dir, engine) = vault_harness();
+        engine
+            .vault()
+            .unlock(&vault::UnlockCredential::password(VAULT_PASSWORD))
+            .unwrap();
+        engine.vault().agent_create("ci").unwrap();
+        let agent = engine.vault().inspect_agents();
+        assert!(agent.dir_exists && agent.material_count == 1);
+        let dir = std::path::PathBuf::from(agent.dir.expect("agent dir"));
+        std::fs::write(dir.join("broken.json"), b"{").unwrap();
+        let report = engine.doctor_check(false, false, false).unwrap();
+        assert!(
+            codes(&report).contains(&"vault_agent_material_corrupt"),
+            "codes: {:?}",
+            codes(&report)
+        );
+        // The corrupt material file itself is left untouched.
+        assert_eq!(std::fs::read(dir.join("broken.json")).unwrap(), b"{");
+    }
+
+    #[test]
+    fn vault_doctor_does_not_probe_the_keyring() {
+        let _guard = vault_case_guard();
+        let (_dir, engine) = vault_harness();
+        let before = vault::keyring::test_memory_probe_calls();
+        engine.doctor_check(false, false, false).unwrap();
+        let after = vault::keyring::test_memory_probe_calls();
+        assert_eq!(before, after, "doctor must not probe the keyring");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn vault_doctor_fix_acl_repairs_vault_paths() {
+        use std::os::unix::fs::PermissionsExt;
+        let _guard = vault_case_guard();
+        let (_dir, engine) = vault_harness();
+        let vault_dir = vault_format::vault_dir(engine.data_dir());
+        let meta = vault_format::meta_path(engine.data_dir());
+        std::fs::set_permissions(&vault_dir, std::fs::Permissions::from_mode(0o755)).unwrap();
+        std::fs::set_permissions(&meta, std::fs::Permissions::from_mode(0o644)).unwrap();
+
+        let report = engine.doctor_check(false, false, false).unwrap();
+        assert!(
+            codes(&report).contains(&"acl_not_private"),
+            "read-only doctor must report wide vault permissions: {:?}",
+            codes(&report)
+        );
+
+        let fixed = engine.doctor_check(false, false, true).unwrap();
+        assert!(
+            fixed.ok,
+            "unexpected issues after --fix-acl: {:?}",
+            fixed.issues
+        );
+        let repaired = fixed.fixed.expect("fixed list");
+        assert!(
+            repaired.iter().any(|path| path.ends_with(".vault")),
+            "vault dir not in fixed list: {repaired:?}"
+        );
+        assert!(
+            repaired.iter().any(|path| path.ends_with("meta.json")),
+            "meta.json not in fixed list: {repaired:?}"
+        );
+        assert!(platform::verify_private(&vault_dir, true).is_ok());
+        assert!(platform::verify_private(&meta, false).is_ok());
     }
 }

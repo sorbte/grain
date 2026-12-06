@@ -1,0 +1,13 @@
+{
+  "exitCode": 0,
+  "stdout": "已解锁（会话过期时间：2026-12-06T10:50:44.858Z；访问不续期）\n",
+  "stderr": "",
+  "argv": [
+    "grain",
+    "--data-dir",
+    "<data>",
+    "vault",
+    "unlock",
+    "--password-stdin"
+  ]
+}

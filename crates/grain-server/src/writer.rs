@@ -51,6 +51,23 @@ pub(crate) enum WriteOp {
         perf: bool,
         fix_acl: bool,
     },
+    VaultInit {
+        password: String,
+        keyfile: Option<std::path::PathBuf>,
+    },
+    VaultUnlock {
+        credential: grain_core::vault::UnlockCredential,
+    },
+    VaultLock,
+    VaultPasswd {
+        new_password: String,
+    },
+    VaultAgentCreate {
+        label: String,
+    },
+    VaultAgentRevoke {
+        label: String,
+    },
 }
 
 impl WriteOp {
@@ -67,6 +84,12 @@ impl WriteOp {
             WriteOp::TrashPurge(_) => "trash.purge",
             WriteOp::Rebuild { .. } => "index.rebuild",
             WriteOp::DoctorFix { .. } => "doctor.check",
+            WriteOp::VaultInit { .. } => "vault.create",
+            WriteOp::VaultUnlock { .. } => "vault.unlock",
+            WriteOp::VaultLock => "vault.lock",
+            WriteOp::VaultPasswd { .. } => "vault.passwd",
+            WriteOp::VaultAgentCreate { .. } => "vault.agent.create",
+            WriteOp::VaultAgentRevoke { .. } => "vault.agent.revoke",
         }
     }
 
@@ -413,6 +436,17 @@ fn execute_inner(engine: &Engine, op: WriteOp) -> Result<Value> {
             perf,
             fix_acl,
         } => to_value(engine.doctor_check(deep, perf, fix_acl)?),
+        WriteOp::VaultInit { password, keyfile } => {
+            to_value(engine.vault().init(&password, keyfile.as_deref())?)
+        }
+        WriteOp::VaultUnlock { credential } => to_value(engine.vault().unlock(&credential)?),
+        WriteOp::VaultLock => to_value(engine.vault().lock()?),
+        WriteOp::VaultPasswd { new_password } => {
+            engine.vault().passwd(&new_password)?;
+            Ok(serde_json::json!({ "ok": true }))
+        }
+        WriteOp::VaultAgentCreate { label } => to_value(engine.vault().agent_create(&label)?),
+        WriteOp::VaultAgentRevoke { label } => to_value(engine.vault().agent_revoke(&label)?),
     }
 }
 

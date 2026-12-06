@@ -1,0 +1,6 @@
+
+running 1 test
+KEYRING_PROBE_JSON {"available":false,"cleanupOk":false,"deleteOk":false,"os":"linux","outcome":"unavailable: No default store has been set, so cannot search or create entries","readOk":false,"writeOk":false}
+.
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 431 filtered out; finished in 0.00s
+

@@ -1,0 +1,113 @@
+{
+  "v": 1,
+  "change": "p1-vault-core",
+  "spec": "cli-contract",
+  "generatedAt": "2026-12-06T10:55:08.369Z",
+  "commit": "6ffd61f",
+  "method": "implementer scenario→test/evidence mapping; mapped commands were executed on Windows 11 native + WSL2 Ubuntu 22.04/ext4 (see docs/p1-vault-acceptance.md)",
+  "independent": false,
+  "independenceNote": "not an independent verify: an independent spec-verify pass must re-run the mapped commands before archiving",
+  "criteria": {
+    "PASS": "scenario covered by executed automated test or generated evidence",
+    "PARTIAL": "partially covered",
+    "NOT_MEASURED": "no automated evidence in this change",
+    "FAIL": "executed evidence contradicts the scenario"
+  },
+  "counts": {
+    "total": 9,
+    "PASS": 9,
+    "PARTIAL": 0,
+    "NOT_MEASURED": 0,
+    "FAIL": 0
+  },
+  "verdict": "PASS",
+  "critical": 0,
+  "scenarios": [
+    {
+      "requirement": "Vault command surface and read/write split",
+      "scenario": "Read-only commands have JSON shapes",
+      "status": "PASS",
+      "evidence": [
+        "cargo test -p grain-cli --lib tests::vault_read_only_commands_accept_json",
+        "cargo test -p grain --test vault_cli_e2e"
+      ],
+      "note": "status {vault:{...}}, list {entries,total,limit,offset}, agent list {agents:[...]}"
+    },
+    {
+      "requirement": "Vault command surface and read/write split",
+      "scenario": "Write commands reject JSON mode",
+      "status": "PASS",
+      "evidence": [
+        "cargo test -p grain-cli --lib tests::vault_write_commands_do_not_accept_json",
+        "cargo test -p grain --test vault_cli_e2e::vault_cli_keyfile_and_usage_errors"
+      ],
+      "note": "unknown option/exit 2 before connecting"
+    },
+    {
+      "requirement": "Vault command surface and read/write split",
+      "scenario": "Secrets are not accepted in argv",
+      "status": "PASS",
+      "evidence": [
+        "cargo test -p grain-cli --lib tests::vault_write_commands_require_stdin_flags_and_valid_credentials_for_parse",
+        "cargo test -p grain --test vault_cli_e2e"
+      ],
+      "note": "only --*-stdin flags; passwords/recovery codes/new passwords read from stdin"
+    },
+    {
+      "requirement": "Vault one-time secrets and safe outputs",
+      "scenario": "Recovery code printed once",
+      "status": "PASS",
+      "evidence": [
+        "cargo test -p grain --test vault_cli_e2e"
+      ],
+      "note": "printed once with terminal-history warning; never repeated"
+    },
+    {
+      "requirement": "Vault one-time secrets and safe outputs",
+      "scenario": "Conflicting unlock credentials",
+      "status": "PASS",
+      "evidence": [
+        "cargo test -p grain --test vault_cli_e2e",
+        "cargo test -p grain-cli --lib tests::vault_write_commands_require_stdin_flags_and_valid_credentials_for_parse"
+      ],
+      "note": "arg-group conflict => exit 2 before daemon"
+    },
+    {
+      "requirement": "Vault one-time secrets and safe outputs",
+      "scenario": "Errors never echo secrets",
+      "status": "PASS",
+      "evidence": [
+        "cargo test -p grain --test vault_cli_e2e"
+      ],
+      "note": "asserted against stdout+stderr"
+    },
+    {
+      "requirement": "Vault CLI exit codes and idempotent lock",
+      "scenario": "Lock is idempotent",
+      "status": "PASS",
+      "evidence": [
+        "cargo test -p grain-server --lib vault_tests::ipc_vault_lifecycle_shapes_and_error_codes",
+        "cargo test -p grain-core --lib vault::tests::lock_writes_pending_then_clears_and_deletes_the_cache"
+      ],
+      "note": "second lock succeeds"
+    },
+    {
+      "requirement": "Vault CLI exit codes and idempotent lock",
+      "scenario": "Documented exit codes",
+      "status": "PASS",
+      "evidence": [
+        "cargo test -p grain --test vault_cli_e2e"
+      ],
+      "note": "0 success / 2 E_INVALID+usage / 3 runtime errors"
+    },
+    {
+      "requirement": "Vault CLI exit codes and idempotent lock",
+      "scenario": "Unlock reports session expiry",
+      "status": "PASS",
+      "evidence": [
+        "cargo test -p grain --test vault_cli_e2e"
+      ],
+      "note": "human output names expiresAt/persistent; JSON carries them"
+    }
+  ]
+}

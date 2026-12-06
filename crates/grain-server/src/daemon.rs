@@ -772,6 +772,10 @@ fn run_body(
         logger.info("writer 队列已排空");
     }
 
+    // §4.3 step 8 / §6.6: clear the in-memory DEK on shutdown. Keyring entries
+    // are deliberately NOT deleted here (the next process may restore them).
+    engine.vault().shutdown();
+
     let _ = write_daemon_record(&state, None, HealthState::Stopping);
     if let Some(path) = lifecycle.socket_path.take() {
         let _ = std::fs::remove_file(path);

@@ -1,0 +1,5 @@
+{
+  "exitCode": 2,
+  "stdout": "",
+  "stderr": "{\"code\":\"E_INVALID\",\"data\":{\"context\":{\"reason\":\"unsupported_filesystem\"}},\"message\":\"数据目录不能位于 /mnt/*（drvfs）：/mnt/e/grain-vault-probe-should-be-rejected；请使用 ext4 路径\"}\n"
+}

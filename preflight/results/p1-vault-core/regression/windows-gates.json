@@ -1,0 +1,74 @@
+{
+  "v": 1,
+  "task": "7.2",
+  "kind": "vault-regression-gates",
+  "generatedAt": "2026-12-06T10:51:47.611Z",
+  "change": "p1-vault-core",
+  "platforms": {
+    "windows": "Windows 11 native (REP win11-dev-01)",
+    "linux-wsl2": "WSL2 Ubuntu 22.04 ext4 (REP wsl2-ubuntu2204-dev-01; not native Linux)"
+  },
+  "note": "WSL2 is not native Linux; the Linux row is the vault integration suite on ext4. A native-Linux full-workspace gate remains not measured in this change.",
+  "gates": [
+    {
+      "command": "cargo test --workspace --lib",
+      "platform": "windows",
+      "log": "preflight/results/p1-vault-core/regression/raw/workspace-lib-final.log",
+      "pass": true,
+      "detail": "test result: ok. 66 passed; 0 failed; 2 ignored; 0 measured; 0 filtered out; finished in 29.53s",
+      "resultLines": [
+        "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 45 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.39s",
+        "test result: ok. 435 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 35.85s",
+        "test result: ok. 66 passed; 0 failed; 2 ignored; 0 measured; 0 filtered out; finished in 29.53s"
+      ]
+    },
+    {
+      "command": "cargo test -p grain --test vault_cli_e2e -- --test-threads=1",
+      "platform": "windows",
+      "log": "preflight/results/p1-vault-core/regression/raw/vault-cli-e2e-final.log",
+      "pass": true,
+      "detail": "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 16.28s",
+      "resultLines": [
+        "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 16.28s"
+      ]
+    },
+    {
+      "command": "cargo test -p grain --test e2e_acceptance -- --test-threads=1",
+      "platform": "windows",
+      "log": "preflight/results/p1-vault-core/regression/raw/p0-e2e-regression.log",
+      "pass": true,
+      "detail": "test result: ok. 19 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 280.14s",
+      "resultLines": [
+        "test result: ok. 19 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 280.14s"
+      ]
+    },
+    {
+      "command": "cargo clippy --workspace --all-targets -- -D warnings (GNU toolchain workaround)",
+      "platform": "windows",
+      "log": "preflight/results/p1-vault-core/regression/raw/clippy-workspace-final.log",
+      "pass": true,
+      "detail": "clippy/fmt gate",
+      "resultLines": []
+    },
+    {
+      "command": "cargo fmt --all --check",
+      "platform": "windows",
+      "log": "preflight/results/p1-vault-core/regression/raw/fmt-check-final.log",
+      "pass": true,
+      "detail": "clippy/fmt gate",
+      "resultLines": []
+    },
+    {
+      "command": "cargo test -p grain-core --lib vault:: (WSL2 ext4)",
+      "platform": "linux-wsl2",
+      "log": null,
+      "pass": true,
+      "detail": "covered by linux/linux-permissions-keyring.json (vaultSuite: 92 passed)",
+      "resultLines": [
+        "test result: ok. 92 passed; 0 failed; 1 ignored; (WSL2 ext4)"
+      ]
+    }
+  ],
+  "pass": true
+}

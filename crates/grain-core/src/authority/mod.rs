@@ -552,12 +552,13 @@ impl Authority {
 // --- connection setup ------------------------------------------------------
 
 fn open_write_connection(path: &Path) -> Result<Connection> {
-    let connection = Connection::open(path).map_err(|error| {
-        GrainError::io_reason(
-            "sqlite",
-            format!("打开权威库失败 {}: {error}", path.display()),
-        )
-    })?;
+    let connection =
+        Connection::open(crate::platform::path_for_external_library(path)).map_err(|error| {
+            GrainError::io_reason(
+                "sqlite",
+                format!("打开权威库失败 {}: {error}", path.display()),
+            )
+        })?;
     connection.busy_timeout(Duration::from_millis(BUSY_TIMEOUT_MS))?;
     // page_size only takes effect on a fresh database; harmless otherwise.
     connection.execute_batch(
@@ -576,12 +577,13 @@ fn open_write_connection(path: &Path) -> Result<Connection> {
 }
 
 fn open_read_connection(path: &Path) -> Result<Connection> {
-    let connection = Connection::open(path).map_err(|error| {
-        GrainError::io_reason(
-            "sqlite",
-            format!("打开权威库只读连接失败 {}: {error}", path.display()),
-        )
-    })?;
+    let connection =
+        Connection::open(crate::platform::path_for_external_library(path)).map_err(|error| {
+            GrainError::io_reason(
+                "sqlite",
+                format!("打开权威库只读连接失败 {}: {error}", path.display()),
+            )
+        })?;
     connection.busy_timeout(Duration::from_millis(BUSY_TIMEOUT_MS))?;
     // Same-process read pool: keep the connection read-only at the SQL layer so
     // WAL shared-memory handling stays simple on Windows.

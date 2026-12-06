@@ -22,6 +22,9 @@ pub(crate) mod writer;
 #[cfg(test)]
 mod e2e_tests;
 
+#[cfg(test)]
+mod vault_tests;
+
 /// Run the daemon in the foreground (used by `grain daemon start --foreground`
 /// and indirectly by the detached background process).
 pub fn run_foreground(data_dir: Option<std::path::PathBuf>) -> i32 {

@@ -1,0 +1,15 @@
+{
+  "exitCode": 0,
+  "stdout": "密码库已创建（vaultId=3a52614610e23fb9c21121a3b208f0ad）\n恢复码（只显示这一次，请立即抄写到安全位置）：\n719a4748-ddf8692a-14f956ad-a6fbda91-f678511b-e6a8886e-6dcdb95c-bd34fa13\n注意：恢复码不会再次显示；终端历史/截图可能泄漏它，请勿粘贴到不受信任的地方。\n",
+  "stderr": "daemon 未运行，正在启动（首次启动/恢复可能需要一些时间）…\n",
+  "argv": [
+    "grain",
+    "--data-dir",
+    "<data>",
+    "vault",
+    "init",
+    "--password-stdin",
+    "--keyfile",
+    "/root/grain-p1-evidence/grain.key"
+  ]
+}

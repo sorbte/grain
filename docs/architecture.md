@@ -1171,7 +1171,7 @@ CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT NOT NULL);
 - 仅绑定 `127.0.0.1`；端口默认 47821，占用即启动失败（给出可操作错误，不自动递增）。
 - `rmcp` 需要启用 features：`server`、`macros`、`transport-io`、`transport-streamable-http-server`（后者已传递启用 `transport-streamable-http-server-session`）；`StreamableHttpServerConfig` 显式设置 `with_legacy_session_mode(false)`（**rmcp 默认是 true**，旧版本请求会建 session）、`with_json_response(true)`（若工具发出通知，rmcp 会回退 SSE；Grain 的 stateless 工具不得发通知）、`with_max_request_body_bytes`、`with_allowed_hosts`、`with_stateless_protocol_metadata_required(true)`。协议版本通过实现 `ServerHandler::supported_protocol_versions` 只返回 `[V_2026_07_28]`（默认返回全部已知版本；2026-07-28 起无 `initialize`、无 session，版本/能力在每请求 `_meta` 中声明）。
 - 请求体上限 `mcp.bodyMaxBytes`（默认 20 MiB，范围 16–64 MiB），由 `StreamableHttpServerConfig::with_max_request_body_bytes` 流式限制，超限 413；正文在写入前已拒绝控制字符（§5.2/§8.6），因此 JSON 转义最坏约 2×（8 MiB 正文最坏 ≈16 MiB 转义串 + 字段/信封），20 MiB 留出余量。
-- `/health` 的 `ready` = HTTP + 权威库 + vault 元数据可用；`indexReady` = 启动对账完成且 `health.state=ok`；`state` ∈ `starting|ready|degraded|stopping`。启动对账超过 `daemon.startTimeoutSeconds` 未完成时，`state=degraded`、`ready=false`、`indexReady=false`，业务写 `E_BUSY`、读沿用旧代际，doctor/status 给出修复动作（§4.3 step 11）。
+- `/health` 的 `ready` = HTTP + 权威库 + vault 元数据可读；`indexReady` = 启动对账完成且 `health.state=ok`；`state` ∈ `starting|ready|degraded|stopping`。**vault 元数据缺失、锁定或损坏不阻止 `/health.ready`**（vault 操作与 `doctor` 报 `E_IO`/`E_AUTH`；见 §10.3）。启动对账超过 `daemon.startTimeoutSeconds` 未完成时，`state=degraded`、`ready=false`、`indexReady=false`，业务写 `E_BUSY`、读沿用旧代际，doctor/status 给出修复动作（§4.3 step 11）。
 - 协议与传输：只声明 2026-07-28；旧客户端在 discover/首请求收到不支持错误并提示升级。HTTP 客户端 MUST 发送：`Accept: application/json, text/event-stream`、`Content-Type: application/json`；**每个 POST 必须带 `MCP-Protocol-Version` 头**；`tools/call` 还必须带 `Mcp-Method: tools/call` 与 `Mcp-Name: <工具名>`，缺失/不匹配按规范返回 400（HeaderMismatch）。stateless 下 GET/DELETE `/mcp` 返回 405（不要给 session manager 配 event store，否则 GET 会变成可用）；不发送 server-initiated 通知。日志记录每请求声明的协议版本。
 - `allowed_hosts` 只允许 `127.0.0.1`/`localhost`（默认 loopback Host 校验，防 DNS rebinding）；不调用 `disable_allowed_hosts`。Origin 校验默认关闭（本机非浏览器客户端无 Origin）；将来支持浏览器时用 `allowed_origins` 白名单。
 
@@ -1229,7 +1229,7 @@ CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT NOT NULL);
 - 长任务（重建、备份、分享、合并）不设全局请求超时；客户端按需设置。
 - `ipc.mode` 控制本机通道：`auto`（默认）= Linux 用 AF_UNIX、Windows 用 `127.0.0.1` + Bearer；`socket` 在 Linux 强制 AF_UNIX（失败即启动失败）、在 Windows 不支持（启动失败并给出可操作原因）；`http` 强制回环 HTTP + Bearer。启动日志与 `daemon.json.ipcMode` 记录实际通道。
 - `share.*` 参数：`share.create{selection:{projects?,tags?,since?,withSecrets?},out?,remote?}`、`share.update{snapshotId,message?}`、`share.list{}`、`share.status{snapshotId}`、`share.delete{snapshotId,remote?,confirm?}`、`share.export{snapshotId,out,format?:zip\|dir,embedKey?,confirm?}`、`share.rotate{snapshotId}`、`share.key.show{snapshotId?\|keyId?}`、`share.key.export{snapshotId?\|keyId?,out,confirm?}`、`share.key.import{stagingId,file}`、`share.pull{source,kind?}`、`share.importFile{files,group?}`、`share.verify{stagingId}`、`share.staging.list{}`、`share.staging.inspect{stagingId}`、`share.clean{stagingId}`、`share.review{stagingId}`、`share.merge{stagingId,mode:"decisions"\|"curated"\|"force",decisions?,force?,dryRun?,keepStaging?,confirm?}`。
-- 列表方法（`notes.list`/`vault.list`/`drift.list`/`trash.list`）统一分页：`limit` 默认 100、上限 1000，`offset` 默认 0；越界返回空数组。
+- 列表方法（`notes.list`/`vault.list`/`drift.list`/`trash.list`）统一分页：`limit` 默认 100、上限 1000，`offset` 默认 0；越界返回空数组。`vault.list` 在无 vault 时返回空页（`entries:[]`、`total:0`，退出 0），结果按 `path` 升序；不创建 `secrets/` 骨架、不解锁、不取写锁。`vault.get` 与 `secret_*` 由 P1 secrets 工具面实现（返回明文前需审计 fail-closed），vault-core 只提供 `vault.status/list/create/unlock/lock/passwd` 与 `vault.agent.create/list/revoke`。
 - `mcp.rotateToken` 由 daemon 生成新 token、原子写 `token` 文件、替换内存值；旧 token 立即 401。CLI 的 `mcp rotate-token` 只经此方法，不直接改文件。
 - 控制类命令不全部经 IPC：`daemon status` 读 `daemon.json`+`/health`，`daemon logs` 读日志文件，`daemon set-port` 直接改 `settings.json`（未运行时），`daemon stop` 经 IPC；`bench` 在 CLI 进程内用临时目录运行，不连 daemon；`doctor check --fix-acl` 由 daemon 执行（需要其文件权限上下文）。
 
@@ -1279,7 +1279,7 @@ CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT NOT NULL);
 | `doctor check` | `{ok,issues:[{code,message,details?}],checkedAt,durationMs,summary,fixed?:[path]}` |
 | `settings get` | `{values:{<key>:<value>}}`（指定 key 时为该值） |
 | `mcp info` | `{url,tokenPath,pid,host,protocolVersion,tools:[name]}` |
-| `vault status` | `{vault:{exists,locked,vaultId,session}}`（`session` 为 null 或 `{expiresAt,persistent,keyring}`） |
+| `vault status` | `{vault:{exists,locked,vaultId,session}}`（`session` 为 null 或 `{expiresAt,persistent,keyring}`；`keyring` 为 null 或 `{state:"available"\|"unavailable"\|"unprobed",lastProbeAt?}`） |
 | `vault list` | `{entries:[{path,title,created,updated}],total,limit,offset}` |
 | `vault get` | `{entry:{path,title,created,updated,fields:[{key,value}]}}` |
 | `vault agent list` | `{agents:[{label,fingerprint,createdAt}]}` |
@@ -1521,7 +1521,7 @@ wrap = AES-256-GCM(KEK, 12 B nonce, DEK) + KDF 参数 + salt → secrets/.vault/
 | Tantivy 索引损坏 | 检索 `E_IO` + `health.state=degraded`；`index rebuild` 从权威重建 |
 | 权威库损坏 | daemon 启动失败并给出恢复指引；有备份则用 `backup import --offline` 恢复；无备份但 `notes/`/`secrets/` 完整时按下方"从文件重建"流程恢复（回收站/审计/分享历史不可恢复） |
 | 对象缺失/哈希不符 | 拒绝还原；标记 corrupt；健康降级；`doctor` 报告；可用备份/回收站恢复 |
-| vault 元数据损坏 | 解锁失败；不得覆盖原文件；提示从 `secrets/.vault` 备份恢复 |
+| vault 元数据损坏 | 不阻止 daemon `ready`；vault 操作/解锁与 `doctor` 报 `E_IO`；不得覆盖原文件；提示从 `secrets/.vault` 备份恢复 |
 | 审计损坏 | 密码读取 fail-closed；`audit tail` 报错；提示归档损坏段后继续 |
 | 设置非法 | 启动失败并指出字段；不覆盖原文件 |
 | `syncWindow` 卡住 | 写命令返回 `E_BUSY`；`doctor` 报 `sync.window_stuck`；人工修复后重启 |

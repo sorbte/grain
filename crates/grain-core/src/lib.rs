@@ -16,6 +16,7 @@ pub mod notes;
 pub mod platform;
 pub mod protocol;
 pub mod types;
+pub mod vault;
 
 pub mod authority;
 pub mod doctor;
@@ -24,6 +25,7 @@ pub mod objects;
 pub mod recovery;
 pub mod search;
 pub mod watch;
+
 
 pub use config::Settings;
 pub use engine::Engine;

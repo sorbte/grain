@@ -202,11 +202,15 @@ impl DataDir {
     }
 
     /// Create the user skeleton. Only called by the first write path.
+    ///
+    /// `secrets/` is a sensitive directory (`§8.3`): it is created with private
+    /// permissions (Linux `0700` / restricted Windows DACL) and verified, so a
+    /// vault created later cannot inherit a world-readable directory.
     pub fn ensure_user_skeleton(&self) -> Result<()> {
         std::fs::create_dir_all(self.notes_dir())
             .map_err(|error| GrainError::io_reason("", format!("创建 notes/ 失败: {error}")))?;
-        std::fs::create_dir_all(self.secrets_dir())
-            .map_err(|error| GrainError::io_reason("", format!("创建 secrets/ 失败: {error}")))?;
+        platform::ensure_private_dir(&self.secrets_dir())?;
+        platform::verify_private(&self.secrets_dir(), true)?;
         self.ensure_gitignore()
     }
 

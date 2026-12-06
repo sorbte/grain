@@ -1,0 +1,237 @@
+{
+  "v": 1,
+  "task": "6.3",
+  "kind": "vault-crash-matrix",
+  "generatedAt": "2026-12-06T10:22:52.332Z",
+  "os": "windows",
+  "repoRootName": "grain",
+  "binary": {
+    "path": "target/debug/grain.exe",
+    "sha256": "a482e663e83bb59d000b6cb7d4291ffd06005c9134717b110d2a9439b35d55b3",
+    "profile": "debug (crash hooks compiled in)"
+  },
+  "releaseBinary": "bdda818eb72d21da019c5176c6f68883d1be90e66b90cbb3090fe4348911e439",
+  "scenarioCount": 6,
+  "passedCount": 6,
+  "pass": true,
+  "scenarios": [
+    {
+      "name": "init.after_password_wrap",
+      "description": "kill after password wrap before meta.json: not created, retry overwrites residual wraps",
+      "pass": true,
+      "assertions": [
+        {
+          "name": "crash_exit_nonzero",
+          "pass": true,
+          "detail": "exit=3"
+        },
+        {
+          "name": "meta_absent_after_crash",
+          "pass": true,
+          "detail": ""
+        },
+        {
+          "name": "residual_wraps_present",
+          "pass": true,
+          "detail": "wraps=1"
+        },
+        {
+          "name": "retry_init_succeeds",
+          "pass": true,
+          "detail": "exit=0 stderr=daemon 未运行，正在启动（首次启动/恢复可能需要一些时间）…\n"
+        },
+        {
+          "name": "retry_reports_created",
+          "pass": true,
+          "detail": ""
+        },
+        {
+          "name": "retry_meta_present",
+          "pass": true,
+          "detail": ""
+        },
+        {
+          "name": "retry_exactly_one_password_wrap",
+          "pass": true,
+          "detail": "wraps=2 (password+recovery)"
+        }
+      ]
+    },
+    {
+      "name": "init.after_recovery_wrap",
+      "description": "kill after recovery wrap before keyfile/meta: retry with --keyfile creates a usable vault",
+      "pass": true,
+      "assertions": [
+        {
+          "name": "crash_exit_nonzero",
+          "pass": true,
+          "detail": "exit=3"
+        },
+        {
+          "name": "meta_absent_after_crash",
+          "pass": true,
+          "detail": ""
+        },
+        {
+          "name": "keyfile_generated_before_wrap",
+          "pass": true,
+          "detail": "keyfile exists (generated before wraps); only the wrap is missing"
+        },
+        {
+          "name": "retry_succeeds",
+          "pass": true,
+          "detail": "exit=0 stderr=daemon 未运行，正在启动（首次启动/恢复可能需要一些时间）…\n"
+        },
+        {
+          "name": "keyfile_created_48_bytes",
+          "pass": true,
+          "detail": ""
+        },
+        {
+          "name": "status_created",
+          "pass": true,
+          "detail": ""
+        },
+        {
+          "name": "keyfile_unlocks_after_retry",
+          "pass": true,
+          "detail": "exit=0 stderr="
+        }
+      ]
+    },
+    {
+      "name": "passwd.after_new_wrap",
+      "description": "kill after the new password wrap is committed: both old and new passwords unlock",
+      "pass": true,
+      "assertions": [
+        {
+          "name": "init_succeeds",
+          "pass": true,
+          "detail": "exit=0 stderr=daemon 未运行，正在启动（首次启动/恢复可能需要一些时间）…\n"
+        },
+        {
+          "name": "unlock_before_passwd",
+          "pass": true,
+          "detail": "stderr="
+        },
+        {
+          "name": "crash_exit_nonzero",
+          "pass": true,
+          "detail": "exit=3"
+        },
+        {
+          "name": "two_password_wraps_remain",
+          "pass": true,
+          "detail": "wraps=3 before=2"
+        },
+        {
+          "name": "restart_daemon_locked_state",
+          "pass": true,
+          "detail": ""
+        },
+        {
+          "name": "old_password_still_works",
+          "pass": true,
+          "detail": "stderr="
+        },
+        {
+          "name": "new_password_also_works",
+          "pass": true,
+          "detail": "stderr=daemon 未运行，正在启动（首次启动/恢复可能需要一些时间）…\n"
+        }
+      ]
+    },
+    {
+      "name": "lock.after_pending_write",
+      "description": "kill after lockPending=true is persisted: restart stays locked, explicit unlock clears it",
+      "pass": true,
+      "assertions": [
+        {
+          "name": "init_succeeds",
+          "pass": true,
+          "detail": "exit=0"
+        },
+        {
+          "name": "unlock_before_lock",
+          "pass": true,
+          "detail": "stderr="
+        },
+        {
+          "name": "crash_exit_nonzero",
+          "pass": true,
+          "detail": "exit=3"
+        },
+        {
+          "name": "lock_pending_persisted_true",
+          "pass": true,
+          "detail": "state={\"v\":1,\"lockPending\":true,\"updatedAt\":\"2026-12-06T10:22:37.428Z\"}"
+        },
+        {
+          "name": "restart_reports_locked",
+          "pass": true,
+          "detail": ""
+        },
+        {
+          "name": "explicit_unlock_recovers",
+          "pass": true,
+          "detail": "stderr="
+        },
+        {
+          "name": "lock_pending_cleared_after_unlock",
+          "pass": true,
+          "detail": ""
+        }
+      ]
+    },
+    {
+      "name": "agent.after_material",
+      "description": "kill after agent material is written: label is listed and revocable on restart",
+      "pass": true,
+      "assertions": [
+        {
+          "name": "init_succeeds",
+          "pass": true,
+          "detail": "exit=0"
+        },
+        {
+          "name": "unlock_before_agent",
+          "pass": true,
+          "detail": "stderr="
+        },
+        {
+          "name": "crash_exit_nonzero",
+          "pass": true,
+          "detail": "exit=3"
+        },
+        {
+          "name": "material_survives_crash",
+          "pass": true,
+          "detail": "agents={\"createdAt\":\"2026-12-06T10:22:44.769Z\",\"fingerprint\":\"11bbc0cb4f5424c2be0363d50d23863e03c134b163ca9b0e28692f444d2cb4e7\",\"label\":\"ci\"}"
+        },
+        {
+          "name": "revoke_after_crash_succeeds",
+          "pass": true,
+          "detail": "stderr="
+        }
+      ]
+    },
+    {
+      "name": "release_build_hook_absence",
+      "description": "the crash-injection env hook exists only in debug builds",
+      "pass": true,
+      "assertions": [
+        {
+          "name": "debug_binary_contains_hook",
+          "pass": true,
+          "detail": ""
+        },
+        {
+          "name": "release_binary_has_no_hook",
+          "pass": true,
+          "detail": ""
+        }
+      ]
+    }
+  ],
+  "rawDir": "preflight/results/p1-vault-core/crash/raw"
+}

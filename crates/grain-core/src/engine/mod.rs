@@ -28,6 +28,7 @@ use crate::layout::DataDir;
 use crate::objects::ObjectStore;
 use crate::platform;
 use crate::types::{Health, HealthState, RuntimeInfo};
+use crate::vault::VaultManager;
 
 /// Internal daemon-facing state that is not persisted.
 #[derive(Debug)]
@@ -55,6 +56,9 @@ pub struct Engine {
     pub(crate) authority: Authority,
     pub(crate) objects: ObjectStore,
     pub(crate) index: IndexManager,
+    /// Password-vault service; opened read-only at startup (no interactive
+    /// unlock, no keyring probe, no `secrets/` skeleton creation).
+    pub(crate) vault: VaultManager,
     pub(crate) state: Mutex<EngineState>,
     event_sink: parking_lot::RwLock<Option<EventSink>>,
 }
@@ -83,12 +87,14 @@ impl Engine {
         let authority = Authority::open(&data_dir)?;
         let objects = ObjectStore::new(data_dir.objects_dir(), settings.zstd_objects());
         let index = IndexManager::open(&data_dir, &settings)?;
+        let vault = VaultManager::open_readonly(&data_dir, &settings)?;
         Ok(Self {
             data_dir,
             settings,
             authority,
             objects,
             index,
+            vault,
             state: Mutex::new(EngineState {
                 lifecycle: HealthState::Starting,
                 index_ready: false,
@@ -103,6 +109,11 @@ impl Engine {
     /// Install the daemon's rotating log sink. Idempotent; the last sink wins.
     pub fn set_event_sink(&self, sink: EventSink) {
         *self.event_sink.write() = Some(sink);
+    }
+
+    /// Password-vault service owned by this engine/daemon.
+    pub fn vault(&self) -> &VaultManager {
+        &self.vault
     }
 
     /// Emit one already-serialized structured log line.

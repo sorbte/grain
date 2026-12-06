@@ -1,0 +1,1504 @@
+warning[duplicate]: found 2 duplicate entries for crate 'aes'
+  ┌─ E:\M\Rust\grain/Cargo.lock:2:1
+  │  
+2 │ ╭ aes 0.8.4 registry+https://github.com/rust-lang/crates.io-index
+3 │ │ aes 0.9.4 registry+https://github.com/rust-lang/crates.io-index
+  │ ╰───────────────────────────────────────────────────────────────┘ lock entries
+  │  
+  ├ aes v0.8.4
+    └── aes-gcm v0.10.3
+        └── grain-core v0.1.0
+            ├── grain v0.1.0
+            ├── grain-bench v0.1.0
+            │   └── grain v0.1.0 (*)
+            ├── grain-cli v0.1.0
+            │   └── grain v0.1.0 (*)
+            └── grain-server v0.1.0
+                └── grain v0.1.0 (*)
+  ├ aes v0.9.4
+    └── secret-service v5.2.0
+        └── zbus-secret-service-keyring-store v1.0.1
+            └── keyring v4.2.0
+                └── grain-core v0.1.0
+                    ├── grain v0.1.0
+                    ├── grain-bench v0.1.0
+                    │   └── grain v0.1.0 (*)
+                    ├── grain-cli v0.1.0
+                    │   └── grain v0.1.0 (*)
+                    └── grain-server v0.1.0
+                        └── grain v0.1.0 (*)
+
+warning[license-not-encountered]: license was not encountered
+    ┌─ E:\M\Rust\grain\deny.toml:103:6
+    │
+103 │     "0BSD",
+    │      ━━━━ unmatched license allowance
+
+warning[duplicate]: found 2 duplicate entries for crate 'base64'
+   ┌─ E:\M\Rust\grain/Cargo.lock:29:1
+   │  
+29 │ ╭ base64 0.22.1 registry+https://github.com/rust-lang/crates.io-index
+30 │ │ base64 0.23.1 registry+https://github.com/rust-lang/crates.io-index
+   │ ╰───────────────────────────────────────────────────────────────────┘ lock entries
+   │  
+   ├ base64 v0.22.1
+     └── grain-core v0.1.0
+         ├── grain v0.1.0
+         ├── grain-bench v0.1.0
+         │   └── grain v0.1.0 (*)
+         ├── grain-cli v0.1.0
+         │   └── grain v0.1.0 (*)
+         └── grain-server v0.1.0
+             └── grain v0.1.0 (*)
+   ├ base64 v0.23.1
+     ├── hyper-util v0.1.21
+     │   ├── axum v0.8.9
+     │   │   └── grain-server v0.1.0
+     │   │       └── grain v0.1.0
+     │   └── reqwest v0.13.5
+     │       └── rmcp v3.12.1
+     │           └── grain-server v0.1.0 (*)
+     ├── reqwest v0.13.5 (*)
+     ├── rmcp v3.12.1 (*)
+     └── tantivy v0.27.0
+         └── grain-core v0.1.0
+             ├── grain v0.1.0 (*)
+             ├── grain-bench v0.1.0
+             │   └── grain v0.1.0 (*)
+             ├── grain-cli v0.1.0
+             │   └── grain v0.1.0 (*)
+             └── grain-server v0.1.0 (*)
+
+warning[duplicate]: found 2 duplicate entries for crate 'block-buffer'
+   ┌─ E:\M\Rust\grain/Cargo.lock:35:1
+   │  
+35 │ ╭ block-buffer 0.10.4 registry+https://github.com/rust-lang/crates.io-index
+36 │ │ block-buffer 0.12.1 registry+https://github.com/rust-lang/crates.io-index
+   │ ╰─────────────────────────────────────────────────────────────────────────┘ lock entries
+   │  
+   ├ block-buffer v0.10.4
+     └── digest v0.10.7
+         ├── blake2 v0.10.6
+         │   └── argon2 v0.5.3
+         │       └── grain-core v0.1.0
+         │           ├── grain v0.1.0
+         │           ├── grain-bench v0.1.0
+         │           │   └── grain v0.1.0 (*)
+         │           ├── grain-cli v0.1.0
+         │           │   └── grain v0.1.0 (*)
+         │           └── grain-server v0.1.0
+         │               └── grain v0.1.0 (*)
+         ├── hmac v0.12.1
+         │   └── hkdf v0.12.4
+         │       └── grain-core v0.1.0 (*)
+         └── sha2 v0.10.9
+             └── grain-core v0.1.0 (*)
+   ├ block-buffer v0.12.1
+     └── digest v0.11.3
+         ├── hmac v0.13.0
+         │   └── hkdf v0.13.0
+         │       └── secret-service v5.2.0
+         │           └── zbus-secret-service-keyring-store v1.0.1
+         │               └── keyring v4.2.0
+         │                   └── grain-core v0.1.0
+         │                       ├── grain v0.1.0
+         │                       ├── grain-bench v0.1.0
+         │                       │   └── grain v0.1.0 (*)
+         │                       ├── grain-cli v0.1.0
+         │                       │   └── grain v0.1.0 (*)
+         │                       └── grain-server v0.1.0
+         │                           └── grain v0.1.0 (*)
+         └── sha2 v0.11.3
+             ├── rmcp v3.12.1
+             │   └── grain-server v0.1.0 (*)
+             └── secret-service v5.2.0 (*)
+
+warning[duplicate]: found 2 duplicate entries for crate 'cipher'
+   ┌─ E:\M\Rust\grain/Cargo.lock:51:1
+   │  
+51 │ ╭ cipher 0.4.4 registry+https://github.com/rust-lang/crates.io-index
+52 │ │ cipher 0.5.2 registry+https://github.com/rust-lang/crates.io-index
+   │ ╰──────────────────────────────────────────────────────────────────┘ lock entries
+   │  
+   ├ cipher v0.4.4
+     ├── aes v0.8.4
+     │   └── aes-gcm v0.10.3
+     │       └── grain-core v0.1.0
+     │           ├── grain v0.1.0
+     │           ├── grain-bench v0.1.0
+     │           │   └── grain v0.1.0 (*)
+     │           ├── grain-cli v0.1.0
+     │           │   └── grain v0.1.0 (*)
+     │           └── grain-server v0.1.0
+     │               └── grain v0.1.0 (*)
+     ├── aes-gcm v0.10.3 (*)
+     └── ctr v0.9.2
+         └── aes-gcm v0.10.3 (*)
+   ├ cipher v0.5.2
+     ├── aes v0.9.4
+     │   └── secret-service v5.2.0
+     │       └── zbus-secret-service-keyring-store v1.0.1
+     │           └── keyring v4.2.0
+     │               └── grain-core v0.1.0
+     │                   ├── grain v0.1.0
+     │                   ├── grain-bench v0.1.0
+     │                   │   └── grain v0.1.0 (*)
+     │                   ├── grain-cli v0.1.0
+     │                   │   └── grain v0.1.0 (*)
+     │                   └── grain-server v0.1.0
+     │                       └── grain v0.1.0 (*)
+     └── cbc v0.2.1
+         └── secret-service v5.2.0 (*)
+
+warning[duplicate]: found 2 duplicate entries for crate 'cpufeatures'
+   ┌─ E:\M\Rust\grain/Cargo.lock:64:1
+   │  
+64 │ ╭ cpufeatures 0.2.17 registry+https://github.com/rust-lang/crates.io-index
+65 │ │ cpufeatures 0.3.1 registry+https://github.com/rust-lang/crates.io-index
+   │ ╰───────────────────────────────────────────────────────────────────────┘ lock entries
+   │  
+   ├ cpufeatures v0.2.17
+     ├── aes v0.8.4
+     │   └── aes-gcm v0.10.3
+     │       └── grain-core v0.1.0
+     │           ├── grain v0.1.0
+     │           ├── grain-bench v0.1.0
+     │           │   └── grain v0.1.0 (*)
+     │           ├── grain-cli v0.1.0
+     │           │   └── grain v0.1.0 (*)
+     │           └── grain-server v0.1.0
+     │               └── grain v0.1.0 (*)
+     ├── argon2 v0.5.3
+     │   └── grain-core v0.1.0 (*)
+     ├── polyval v0.6.2
+     │   └── ghash v0.5.1
+     │       └── aes-gcm v0.10.3 (*)
+     └── sha2 v0.10.9
+         └── grain-core v0.1.0 (*)
+   ├ cpufeatures v0.3.1
+     ├── aes v0.9.4
+     │   └── secret-service v5.2.0
+     │       └── zbus-secret-service-keyring-store v1.0.1
+     │           └── keyring v4.2.0
+     │               └── grain-core v0.1.0
+     │                   ├── grain v0.1.0
+     │                   ├── grain-bench v0.1.0
+     │                   │   └── grain v0.1.0 (*)
+     │                   ├── grain-cli v0.1.0
+     │                   │   └── grain v0.1.0 (*)
+     │                   └── grain-server v0.1.0
+     │                       └── grain v0.1.0 (*)
+     ├── chacha20 v0.10.2
+     │   └── rand v0.10.4
+     │       └── rmcp v3.12.1
+     │           └── grain-server v0.1.0 (*)
+     └── sha2 v0.11.3
+         ├── rmcp v3.12.1 (*)
+         └── secret-service v5.2.0 (*)
+
+warning[duplicate]: found 2 duplicate entries for crate 'crypto-common'
+   ┌─ E:\M\Rust\grain/Cargo.lock:72:1
+   │  
+72 │ ╭ crypto-common 0.1.7 registry+https://github.com/rust-lang/crates.io-index
+73 │ │ crypto-common 0.2.2 registry+https://github.com/rust-lang/crates.io-index
+   │ ╰─────────────────────────────────────────────────────────────────────────┘ lock entries
+   │  
+   ├ crypto-common v0.1.7
+     ├── aead v0.5.2
+     │   └── aes-gcm v0.10.3
+     │       └── grain-core v0.1.0
+     │           ├── grain v0.1.0
+     │           ├── grain-bench v0.1.0
+     │           │   └── grain v0.1.0 (*)
+     │           ├── grain-cli v0.1.0
+     │           │   └── grain v0.1.0 (*)
+     │           └── grain-server v0.1.0
+     │               └── grain v0.1.0 (*)
+     ├── cipher v0.4.4
+     │   ├── aes v0.8.4
+     │   │   └── aes-gcm v0.10.3 (*)
+     │   ├── aes-gcm v0.10.3 (*)
+     │   └── ctr v0.9.2
+     │       └── aes-gcm v0.10.3 (*)
+     ├── digest v0.10.7
+     │   ├── blake2 v0.10.6
+     │   │   └── argon2 v0.5.3
+     │   │       └── grain-core v0.1.0 (*)
+     │   ├── hmac v0.12.1
+     │   │   └── hkdf v0.12.4
+     │   │       └── grain-core v0.1.0 (*)
+     │   └── sha2 v0.10.9
+     │       └── grain-core v0.1.0 (*)
+     └── universal-hash v0.5.1
+         └── polyval v0.6.2
+             └── ghash v0.5.1
+                 └── aes-gcm v0.10.3 (*)
+   ├ crypto-common v0.2.2
+     ├── cipher v0.5.2
+     │   ├── aes v0.9.4
+     │   │   └── secret-service v5.2.0
+     │   │       └── zbus-secret-service-keyring-store v1.0.1
+     │   │           └── keyring v4.2.0
+     │   │               └── grain-core v0.1.0
+     │   │                   ├── grain v0.1.0
+     │   │                   ├── grain-bench v0.1.0
+     │   │                   │   └── grain v0.1.0 (*)
+     │   │                   ├── grain-cli v0.1.0
+     │   │                   │   └── grain v0.1.0 (*)
+     │   │                   └── grain-server v0.1.0
+     │   │                       └── grain v0.1.0 (*)
+     │   └── cbc v0.2.1
+     │       └── secret-service v5.2.0 (*)
+     └── digest v0.11.3
+         ├── hmac v0.13.0
+         │   └── hkdf v0.13.0
+         │       └── secret-service v5.2.0 (*)
+         └── sha2 v0.11.3
+             ├── rmcp v3.12.1
+             │   └── grain-server v0.1.0 (*)
+             └── secret-service v5.2.0 (*)
+
+warning[duplicate]: found 2 duplicate entries for crate 'digest'
+   ┌─ E:\M\Rust\grain/Cargo.lock:81:1
+   │  
+81 │ ╭ digest 0.10.7 registry+https://github.com/rust-lang/crates.io-index
+82 │ │ digest 0.11.3 registry+https://github.com/rust-lang/crates.io-index
+   │ ╰───────────────────────────────────────────────────────────────────┘ lock entries
+   │  
+   ├ digest v0.10.7
+     ├── blake2 v0.10.6
+     │   └── argon2 v0.5.3
+     │       └── grain-core v0.1.0
+     │           ├── grain v0.1.0
+     │           ├── grain-bench v0.1.0
+     │           │   └── grain v0.1.0 (*)
+     │           ├── grain-cli v0.1.0
+     │           │   └── grain v0.1.0 (*)
+     │           └── grain-server v0.1.0
+     │               └── grain v0.1.0 (*)
+     ├── hmac v0.12.1
+     │   └── hkdf v0.12.4
+     │       └── grain-core v0.1.0 (*)
+     └── sha2 v0.10.9
+         └── grain-core v0.1.0 (*)
+   ├ digest v0.11.3
+     ├── hmac v0.13.0
+     │   └── hkdf v0.13.0
+     │       └── secret-service v5.2.0
+     │           └── zbus-secret-service-keyring-store v1.0.1
+     │               └── keyring v4.2.0
+     │                   └── grain-core v0.1.0
+     │                       ├── grain v0.1.0
+     │                       ├── grain-bench v0.1.0
+     │                       │   └── grain v0.1.0 (*)
+     │                       ├── grain-cli v0.1.0
+     │                       │   └── grain v0.1.0 (*)
+     │                       └── grain-server v0.1.0
+     │                           └── grain v0.1.0 (*)
+     └── sha2 v0.11.3
+         ├── rmcp v3.12.1
+         │   └── grain-server v0.1.0 (*)
+         └── secret-service v5.2.0 (*)
+
+warning[duplicate]: found 3 duplicate entries for crate 'getrandom'
+    ┌─ E:\M\Rust\grain/Cargo.lock:117:1
+    │  
+117 │ ╭ getrandom 0.2.17 registry+https://github.com/rust-lang/crates.io-index
+118 │ │ getrandom 0.3.4 registry+https://github.com/rust-lang/crates.io-index
+119 │ │ getrandom 0.4.3 registry+https://github.com/rust-lang/crates.io-index
+    │ ╰─────────────────────────────────────────────────────────────────────┘ lock entries
+    │  
+    ├ getrandom v0.2.17
+      └── rand_core v0.6.4
+          ├── crypto-common v0.1.7
+          │   ├── aead v0.5.2
+          │   │   └── aes-gcm v0.10.3
+          │   │       └── grain-core v0.1.0
+          │   │           ├── grain v0.1.0
+          │   │           ├── grain-bench v0.1.0
+          │   │           │   └── grain v0.1.0 (*)
+          │   │           ├── grain-cli v0.1.0
+          │   │           │   └── grain v0.1.0 (*)
+          │   │           └── grain-server v0.1.0
+          │   │               └── grain v0.1.0 (*)
+          │   ├── cipher v0.4.4
+          │   │   ├── aes v0.8.4
+          │   │   │   └── aes-gcm v0.10.3 (*)
+          │   │   ├── aes-gcm v0.10.3 (*)
+          │   │   └── ctr v0.9.2
+          │   │       └── aes-gcm v0.10.3 (*)
+          │   ├── digest v0.10.7
+          │   │   ├── blake2 v0.10.6
+          │   │   │   └── argon2 v0.5.3
+          │   │   │       └── grain-core v0.1.0 (*)
+          │   │   ├── hmac v0.12.1
+          │   │   │   └── hkdf v0.12.4
+          │   │   │       └── grain-core v0.1.0 (*)
+          │   │   └── sha2 v0.10.9
+          │   │       └── grain-core v0.1.0 (*)
+          │   └── universal-hash v0.5.1
+          │       └── polyval v0.6.2
+          │           └── ghash v0.5.1
+          │               └── aes-gcm v0.10.3 (*)
+          ├── password-hash v0.5.0
+          │   └── argon2 v0.5.3 (*)
+          ├── rand v0.8.8
+          │   ├── grain-cli v0.1.0 (*)
+          │   ├── grain-core v0.1.0 (*)
+          │   └── grain-server v0.1.0 (*)
+          └── rand_chacha v0.3.1
+              └── rand v0.8.8 (*)
+    ├ getrandom v0.3.4
+      └── rand_core v0.9.5
+          ├── rand v0.9.5
+          │   └── tantivy-columnar v0.27.0
+          │       └── tantivy v0.27.0
+          │           └── grain-core v0.1.0
+          │               ├── grain v0.1.0
+          │               ├── grain-bench v0.1.0
+          │               │   └── grain v0.1.0 (*)
+          │               ├── grain-cli v0.1.0
+          │               │   └── grain v0.1.0 (*)
+          │               └── grain-server v0.1.0
+          │                   └── grain v0.1.0 (*)
+          └── rand_chacha v0.9.0
+              └── rand v0.9.5 (*)
+    ├ getrandom v0.4.3
+      ├── jobserver v0.1.35
+      │   └── cc v1.13.0
+      │       ├── (build) iana-time-zone-haiku v0.1.2
+      │       │   └── iana-time-zone v0.1.65
+      │       │       └── chrono v0.4.45
+      │       │           ├── grain-cli v0.1.0
+      │       │           │   └── grain v0.1.0
+      │       │           ├── grain-core v0.1.0
+      │       │           │   ├── grain v0.1.0 (*)
+      │       │           │   ├── grain-bench v0.1.0
+      │       │           │   │   └── grain v0.1.0 (*)
+      │       │           │   ├── grain-cli v0.1.0 (*)
+      │       │           │   └── grain-server v0.1.0
+      │       │           │       └── grain v0.1.0 (*)
+      │       │           ├── grain-server v0.1.0 (*)
+      │       │           ├── rmcp v3.12.1
+      │       │           │   └── grain-server v0.1.0 (*)
+      │       │           └── schemars v1.2.3
+      │       │               └── rmcp v3.12.1 (*)
+      │       ├── (build) libsqlite3-sys v0.40.0
+      │       │   └── rusqlite v0.43.0
+      │       │       └── grain-core v0.1.0 (*)
+      │       ├── (build) sqlite-wasm-rs v0.6.3
+      │       │   └── rusqlite v0.43.0 (*)
+      │       └── (build) zstd-sys v2.2.0+zstd.1.6.0
+      │           ├── zstd-safe v7.4.2
+      │           │   └── zstd v0.13.6
+      │           │       └── grain-core v0.1.0 (*)
+      │           └── zstd-safe v8.4.0
+      │               └── zstd v0.14.5
+      │                   └── tantivy-sstable v0.27.0
+      │                       └── tantivy-columnar v0.27.0
+      │                           └── tantivy v0.27.0
+      │                               └── grain-core v0.1.0 (*)
+      ├── rand v0.10.4
+      │   └── rmcp v3.12.1 (*)
+      ├── secret-service v5.2.0
+      │   └── zbus-secret-service-keyring-store v1.0.1
+      │       └── keyring v4.2.0
+      │           └── grain-core v0.1.0 (*)
+      ├── tempfile v3.27.0
+      │   ├── (dev) grain v0.1.0 (*)
+      │   ├── grain-cli v0.1.0 (*)
+      │   ├── (dev) grain-core v0.1.0 (*)
+      │   ├── (dev) grain-server v0.1.0 (*)
+      │   ├── tantivy v0.27.0 (*)
+      │   └── uds_windows v1.2.1
+      │       └── zbus v5.19.0
+      │           ├── secret-service v5.2.0 (*)
+      │           └── zbus-secret-service-keyring-store v1.0.1 (*)
+      └── uuid v1.29.3
+          ├── rmcp v3.12.1 (*)
+          ├── tantivy v0.27.0 (*)
+          └── zbus v5.19.0 (*)
+
+warning[duplicate]: found 2 duplicate entries for crate 'hkdf'
+    ┌─ E:\M\Rust\grain/Cargo.lock:131:1
+    │  
+131 │ ╭ hkdf 0.12.4 registry+https://github.com/rust-lang/crates.io-index
+132 │ │ hkdf 0.13.0 registry+https://github.com/rust-lang/crates.io-index
+    │ ╰─────────────────────────────────────────────────────────────────┘ lock entries
+    │  
+    ├ hkdf v0.12.4
+      └── grain-core v0.1.0
+          ├── grain v0.1.0
+          ├── grain-bench v0.1.0
+          │   └── grain v0.1.0 (*)
+          ├── grain-cli v0.1.0
+          │   └── grain v0.1.0 (*)
+          └── grain-server v0.1.0
+              └── grain v0.1.0 (*)
+    ├ hkdf v0.13.0
+      └── secret-service v5.2.0
+          └── zbus-secret-service-keyring-store v1.0.1
+              └── keyring v4.2.0
+                  └── grain-core v0.1.0
+                      ├── grain v0.1.0
+                      ├── grain-bench v0.1.0
+                      │   └── grain v0.1.0 (*)
+                      ├── grain-cli v0.1.0
+                      │   └── grain v0.1.0 (*)
+                      └── grain-server v0.1.0
+                          └── grain v0.1.0 (*)
+
+warning[duplicate]: found 2 duplicate entries for crate 'hmac'
+    ┌─ E:\M\Rust\grain/Cargo.lock:133:1
+    │  
+133 │ ╭ hmac 0.12.1 registry+https://github.com/rust-lang/crates.io-index
+134 │ │ hmac 0.13.0 registry+https://github.com/rust-lang/crates.io-index
+    │ ╰─────────────────────────────────────────────────────────────────┘ lock entries
+    │  
+    ├ hmac v0.12.1
+      └── hkdf v0.12.4
+          └── grain-core v0.1.0
+              ├── grain v0.1.0
+              ├── grain-bench v0.1.0
+              │   └── grain v0.1.0 (*)
+              ├── grain-cli v0.1.0
+              │   └── grain v0.1.0 (*)
+              └── grain-server v0.1.0
+                  └── grain v0.1.0 (*)
+    ├ hmac v0.13.0
+      └── hkdf v0.13.0
+          └── secret-service v5.2.0
+              └── zbus-secret-service-keyring-store v1.0.1
+                  └── keyring v4.2.0
+                      └── grain-core v0.1.0
+                          ├── grain v0.1.0
+                          ├── grain-bench v0.1.0
+                          │   └── grain v0.1.0 (*)
+                          ├── grain-cli v0.1.0
+                          │   └── grain v0.1.0 (*)
+                          └── grain-server v0.1.0
+                              └── grain v0.1.0 (*)
+
+warning[duplicate]: found 2 duplicate entries for crate 'inout'
+    ┌─ E:\M\Rust\grain/Cargo.lock:159:1
+    │  
+159 │ ╭ inout 0.1.4 registry+https://github.com/rust-lang/crates.io-index
+160 │ │ inout 0.2.6 registry+https://github.com/rust-lang/crates.io-index
+    │ ╰─────────────────────────────────────────────────────────────────┘ lock entries
+    │  
+    ├ inout v0.1.4
+      └── cipher v0.4.4
+          ├── aes v0.8.4
+          │   └── aes-gcm v0.10.3
+          │       └── grain-core v0.1.0
+          │           ├── grain v0.1.0
+          │           ├── grain-bench v0.1.0
+          │           │   └── grain v0.1.0 (*)
+          │           ├── grain-cli v0.1.0
+          │           │   └── grain v0.1.0 (*)
+          │           └── grain-server v0.1.0
+          │               └── grain v0.1.0 (*)
+          ├── aes-gcm v0.10.3 (*)
+          └── ctr v0.9.2
+              └── aes-gcm v0.10.3 (*)
+    ├ inout v0.2.6
+      └── cipher v0.5.2
+          ├── aes v0.9.4
+          │   └── secret-service v5.2.0
+          │       └── zbus-secret-service-keyring-store v1.0.1
+          │           └── keyring v4.2.0
+          │               └── grain-core v0.1.0
+          │                   ├── grain v0.1.0
+          │                   ├── grain-bench v0.1.0
+          │                   │   └── grain v0.1.0 (*)
+          │                   ├── grain-cli v0.1.0
+          │                   │   └── grain v0.1.0 (*)
+          │                   └── grain-server v0.1.0
+          │                       └── grain v0.1.0 (*)
+          └── cbc v0.2.1
+              └── secret-service v5.2.0 (*)
+
+warning[duplicate]: found 2 duplicate entries for crate 'r-efi'
+    ┌─ E:\M\Rust\grain/Cargo.lock:234:1
+    │  
+234 │ ╭ r-efi 5.3.0 registry+https://github.com/rust-lang/crates.io-index
+235 │ │ r-efi 6.0.0 registry+https://github.com/rust-lang/crates.io-index
+    │ ╰─────────────────────────────────────────────────────────────────┘ lock entries
+    │  
+    ├ r-efi v5.3.0
+      └── getrandom v0.3.4
+          └── rand_core v0.9.5
+              ├── rand v0.9.5
+              │   └── tantivy-columnar v0.27.0
+              │       └── tantivy v0.27.0
+              │           └── grain-core v0.1.0
+              │               ├── grain v0.1.0
+              │               ├── grain-bench v0.1.0
+              │               │   └── grain v0.1.0 (*)
+              │               ├── grain-cli v0.1.0
+              │               │   └── grain v0.1.0 (*)
+              │               └── grain-server v0.1.0
+              │                   └── grain v0.1.0 (*)
+              └── rand_chacha v0.9.0
+                  └── rand v0.9.5 (*)
+    ├ r-efi v6.0.0
+      └── getrandom v0.4.3
+          ├── jobserver v0.1.35
+          │   └── cc v1.13.0
+          │       ├── (build) iana-time-zone-haiku v0.1.2
+          │       │   └── iana-time-zone v0.1.65
+          │       │       └── chrono v0.4.45
+          │       │           ├── grain-cli v0.1.0
+          │       │           │   └── grain v0.1.0
+          │       │           ├── grain-core v0.1.0
+          │       │           │   ├── grain v0.1.0 (*)
+          │       │           │   ├── grain-bench v0.1.0
+          │       │           │   │   └── grain v0.1.0 (*)
+          │       │           │   ├── grain-cli v0.1.0 (*)
+          │       │           │   └── grain-server v0.1.0
+          │       │           │       └── grain v0.1.0 (*)
+          │       │           ├── grain-server v0.1.0 (*)
+          │       │           ├── rmcp v3.12.1
+          │       │           │   └── grain-server v0.1.0 (*)
+          │       │           └── schemars v1.2.3
+          │       │               └── rmcp v3.12.1 (*)
+          │       ├── (build) libsqlite3-sys v0.40.0
+          │       │   └── rusqlite v0.43.0
+          │       │       └── grain-core v0.1.0 (*)
+          │       ├── (build) sqlite-wasm-rs v0.6.3
+          │       │   └── rusqlite v0.43.0 (*)
+          │       └── (build) zstd-sys v2.2.0+zstd.1.6.0
+          │           ├── zstd-safe v7.4.2
+          │           │   └── zstd v0.13.6
+          │           │       └── grain-core v0.1.0 (*)
+          │           └── zstd-safe v8.4.0
+          │               └── zstd v0.14.5
+          │                   └── tantivy-sstable v0.27.0
+          │                       └── tantivy-columnar v0.27.0
+          │                           └── tantivy v0.27.0
+          │                               └── grain-core v0.1.0 (*)
+          ├── rand v0.10.4
+          │   └── rmcp v3.12.1 (*)
+          ├── secret-service v5.2.0
+          │   └── zbus-secret-service-keyring-store v1.0.1
+          │       └── keyring v4.2.0
+          │           └── grain-core v0.1.0 (*)
+          ├── tempfile v3.27.0
+          │   ├── (dev) grain v0.1.0 (*)
+          │   ├── grain-cli v0.1.0 (*)
+          │   ├── (dev) grain-core v0.1.0 (*)
+          │   ├── (dev) grain-server v0.1.0 (*)
+          │   ├── tantivy v0.27.0 (*)
+          │   └── uds_windows v1.2.1
+          │       └── zbus v5.19.0
+          │           ├── secret-service v5.2.0 (*)
+          │           └── zbus-secret-service-keyring-store v1.0.1 (*)
+          └── uuid v1.29.3
+              ├── rmcp v3.12.1 (*)
+              ├── tantivy v0.27.0 (*)
+              └── zbus v5.19.0 (*)
+
+warning[duplicate]: found 3 duplicate entries for crate 'rand'
+    ┌─ E:\M\Rust\grain/Cargo.lock:236:1
+    │  
+236 │ ╭ rand 0.8.8 registry+https://github.com/rust-lang/crates.io-index
+237 │ │ rand 0.9.5 registry+https://github.com/rust-lang/crates.io-index
+238 │ │ rand 0.10.4 registry+https://github.com/rust-lang/crates.io-index
+    │ ╰─────────────────────────────────────────────────────────────────┘ lock entries
+    │  
+    ├ rand v0.8.8
+      ├── grain-cli v0.1.0
+      │   └── grain v0.1.0
+      ├── grain-core v0.1.0
+      │   ├── grain v0.1.0 (*)
+      │   ├── grain-bench v0.1.0
+      │   │   └── grain v0.1.0 (*)
+      │   ├── grain-cli v0.1.0 (*)
+      │   └── grain-server v0.1.0
+      │       └── grain v0.1.0 (*)
+      └── grain-server v0.1.0 (*)
+    ├ rand v0.9.5
+      └── tantivy-columnar v0.27.0
+          └── tantivy v0.27.0
+              └── grain-core v0.1.0
+                  ├── grain v0.1.0
+                  ├── grain-bench v0.1.0
+                  │   └── grain v0.1.0 (*)
+                  ├── grain-cli v0.1.0
+                  │   └── grain v0.1.0 (*)
+                  └── grain-server v0.1.0
+                      └── grain v0.1.0 (*)
+    ├ rand v0.10.4
+      └── rmcp v3.12.1
+          └── grain-server v0.1.0
+              └── grain v0.1.0
+
+warning[duplicate]: found 2 duplicate entries for crate 'rand_chacha'
+    ┌─ E:\M\Rust\grain/Cargo.lock:239:1
+    │  
+239 │ ╭ rand_chacha 0.3.1 registry+https://github.com/rust-lang/crates.io-index
+240 │ │ rand_chacha 0.9.0 registry+https://github.com/rust-lang/crates.io-index
+    │ ╰───────────────────────────────────────────────────────────────────────┘ lock entries
+    │  
+    ├ rand_chacha v0.3.1
+      └── rand v0.8.8
+          ├── grain-cli v0.1.0
+          │   └── grain v0.1.0
+          ├── grain-core v0.1.0
+          │   ├── grain v0.1.0 (*)
+          │   ├── grain-bench v0.1.0
+          │   │   └── grain v0.1.0 (*)
+          │   ├── grain-cli v0.1.0 (*)
+          │   └── grain-server v0.1.0
+          │       └── grain v0.1.0 (*)
+          └── grain-server v0.1.0 (*)
+    ├ rand_chacha v0.9.0
+      └── rand v0.9.5
+          └── tantivy-columnar v0.27.0
+              └── tantivy v0.27.0
+                  └── grain-core v0.1.0
+                      ├── grain v0.1.0
+                      ├── grain-bench v0.1.0
+                      │   └── grain v0.1.0 (*)
+                      ├── grain-cli v0.1.0
+                      │   └── grain v0.1.0 (*)
+                      └── grain-server v0.1.0
+                          └── grain v0.1.0 (*)
+
+warning[duplicate]: found 3 duplicate entries for crate 'rand_core'
+    ┌─ E:\M\Rust\grain/Cargo.lock:241:1
+    │  
+241 │ ╭ rand_core 0.6.4 registry+https://github.com/rust-lang/crates.io-index
+242 │ │ rand_core 0.9.5 registry+https://github.com/rust-lang/crates.io-index
+243 │ │ rand_core 0.10.1 registry+https://github.com/rust-lang/crates.io-index
+    │ ╰──────────────────────────────────────────────────────────────────────┘ lock entries
+    │  
+    ├ rand_core v0.6.4
+      ├── crypto-common v0.1.7
+      │   ├── aead v0.5.2
+      │   │   └── aes-gcm v0.10.3
+      │   │       └── grain-core v0.1.0
+      │   │           ├── grain v0.1.0
+      │   │           ├── grain-bench v0.1.0
+      │   │           │   └── grain v0.1.0 (*)
+      │   │           ├── grain-cli v0.1.0
+      │   │           │   └── grain v0.1.0 (*)
+      │   │           └── grain-server v0.1.0
+      │   │               └── grain v0.1.0 (*)
+      │   ├── cipher v0.4.4
+      │   │   ├── aes v0.8.4
+      │   │   │   └── aes-gcm v0.10.3 (*)
+      │   │   ├── aes-gcm v0.10.3 (*)
+      │   │   └── ctr v0.9.2
+      │   │       └── aes-gcm v0.10.3 (*)
+      │   ├── digest v0.10.7
+      │   │   ├── blake2 v0.10.6
+      │   │   │   └── argon2 v0.5.3
+      │   │   │       └── grain-core v0.1.0 (*)
+      │   │   ├── hmac v0.12.1
+      │   │   │   └── hkdf v0.12.4
+      │   │   │       └── grain-core v0.1.0 (*)
+      │   │   └── sha2 v0.10.9
+      │   │       └── grain-core v0.1.0 (*)
+      │   └── universal-hash v0.5.1
+      │       └── polyval v0.6.2
+      │           └── ghash v0.5.1
+      │               └── aes-gcm v0.10.3 (*)
+      ├── password-hash v0.5.0
+      │   └── argon2 v0.5.3 (*)
+      ├── rand v0.8.8
+      │   ├── grain-cli v0.1.0 (*)
+      │   ├── grain-core v0.1.0 (*)
+      │   └── grain-server v0.1.0 (*)
+      └── rand_chacha v0.3.1
+          └── rand v0.8.8 (*)
+    ├ rand_core v0.9.5
+      ├── rand v0.9.5
+      │   └── tantivy-columnar v0.27.0
+      │       └── tantivy v0.27.0
+      │           └── grain-core v0.1.0
+      │               ├── grain v0.1.0
+      │               ├── grain-bench v0.1.0
+      │               │   └── grain v0.1.0 (*)
+      │               ├── grain-cli v0.1.0
+      │               │   └── grain v0.1.0 (*)
+      │               └── grain-server v0.1.0
+      │                   └── grain v0.1.0 (*)
+      └── rand_chacha v0.9.0
+          └── rand v0.9.5 (*)
+    ├ rand_core v0.10.1
+      ├── chacha20 v0.10.2
+      │   └── rand v0.10.4
+      │       └── rmcp v3.12.1
+      │           └── grain-server v0.1.0
+      │               └── grain v0.1.0
+      ├── getrandom v0.4.3
+      │   ├── jobserver v0.1.35
+      │   │   └── cc v1.13.0
+      │   │       ├── (build) iana-time-zone-haiku v0.1.2
+      │   │       │   └── iana-time-zone v0.1.65
+      │   │       │       └── chrono v0.4.45
+      │   │       │           ├── grain-cli v0.1.0
+      │   │       │           │   └── grain v0.1.0 (*)
+      │   │       │           ├── grain-core v0.1.0
+      │   │       │           │   ├── grain v0.1.0 (*)
+      │   │       │           │   ├── grain-bench v0.1.0
+      │   │       │           │   │   └── grain v0.1.0 (*)
+      │   │       │           │   ├── grain-cli v0.1.0 (*)
+      │   │       │           │   └── grain-server v0.1.0 (*)
+      │   │       │           ├── grain-server v0.1.0 (*)
+      │   │       │           ├── rmcp v3.12.1 (*)
+      │   │       │           └── schemars v1.2.3
+      │   │       │               └── rmcp v3.12.1 (*)
+      │   │       ├── (build) libsqlite3-sys v0.40.0
+      │   │       │   └── rusqlite v0.43.0
+      │   │       │       └── grain-core v0.1.0 (*)
+      │   │       ├── (build) sqlite-wasm-rs v0.6.3
+      │   │       │   └── rusqlite v0.43.0 (*)
+      │   │       └── (build) zstd-sys v2.2.0+zstd.1.6.0
+      │   │           ├── zstd-safe v7.4.2
+      │   │           │   └── zstd v0.13.6
+      │   │           │       └── grain-core v0.1.0 (*)
+      │   │           └── zstd-safe v8.4.0
+      │   │               └── zstd v0.14.5
+      │   │                   └── tantivy-sstable v0.27.0
+      │   │                       └── tantivy-columnar v0.27.0
+      │   │                           └── tantivy v0.27.0
+      │   │                               └── grain-core v0.1.0 (*)
+      │   ├── rand v0.10.4 (*)
+      │   ├── secret-service v5.2.0
+      │   │   └── zbus-secret-service-keyring-store v1.0.1
+      │   │       └── keyring v4.2.0
+      │   │           └── grain-core v0.1.0 (*)
+      │   ├── tempfile v3.27.0
+      │   │   ├── (dev) grain v0.1.0 (*)
+      │   │   ├── grain-cli v0.1.0 (*)
+      │   │   ├── (dev) grain-core v0.1.0 (*)
+      │   │   ├── (dev) grain-server v0.1.0 (*)
+      │   │   ├── tantivy v0.27.0 (*)
+      │   │   └── uds_windows v1.2.1
+      │   │       └── zbus v5.19.0
+      │   │           ├── secret-service v5.2.0 (*)
+      │   │           └── zbus-secret-service-keyring-store v1.0.1 (*)
+      │   └── uuid v1.29.3
+      │       ├── rmcp v3.12.1 (*)
+      │       ├── tantivy v0.27.0 (*)
+      │       └── zbus v5.19.0 (*)
+      └── rand v0.10.4 (*)
+
+warning[duplicate]: found 2 duplicate entries for crate 'sha2'
+    ┌─ E:\M\Rust\grain/Cargo.lock:278:1
+    │  
+278 │ ╭ sha2 0.10.9 registry+https://github.com/rust-lang/crates.io-index
+279 │ │ sha2 0.11.3 registry+https://github.com/rust-lang/crates.io-index
+    │ ╰─────────────────────────────────────────────────────────────────┘ lock entries
+    │  
+    ├ sha2 v0.10.9
+      └── grain-core v0.1.0
+          ├── grain v0.1.0
+          ├── grain-bench v0.1.0
+          │   └── grain v0.1.0 (*)
+          ├── grain-cli v0.1.0
+          │   └── grain v0.1.0 (*)
+          └── grain-server v0.1.0
+              └── grain v0.1.0 (*)
+    ├ sha2 v0.11.3
+      ├── rmcp v3.12.1
+      │   └── grain-server v0.1.0
+      │       └── grain v0.1.0
+      └── secret-service v5.2.0
+          └── zbus-secret-service-keyring-store v1.0.1
+              └── keyring v4.2.0
+                  └── grain-core v0.1.0
+                      ├── grain v0.1.0 (*)
+                      ├── grain-bench v0.1.0
+                      │   └── grain v0.1.0 (*)
+                      ├── grain-cli v0.1.0
+                      │   └── grain v0.1.0 (*)
+                      └── grain-server v0.1.0 (*)
+
+warning[duplicate]: found 2 duplicate entries for crate 'syn'
+    ┌─ E:\M\Rust\grain/Cargo.lock:291:1
+    │  
+291 │ ╭ syn 2.0.119 registry+https://github.com/rust-lang/crates.io-index
+292 │ │ syn 3.0.10 registry+https://github.com/rust-lang/crates.io-index
+    │ ╰────────────────────────────────────────────────────────────────┘ lock entries
+    │  
+    ├ syn v2.0.119
+      ├── enumflags2_derive v0.7.12
+      │   └── enumflags2 v0.7.12
+      │       ├── zbus v5.19.0
+      │       │   ├── secret-service v5.2.0
+      │       │   │   └── zbus-secret-service-keyring-store v1.0.1
+      │       │   │       └── keyring v4.2.0
+      │       │   │           └── grain-core v0.1.0
+      │       │   │               ├── grain v0.1.0
+      │       │   │               ├── grain-bench v0.1.0
+      │       │   │               │   └── grain v0.1.0 (*)
+      │       │   │               ├── grain-cli v0.1.0
+      │       │   │               │   └── grain v0.1.0 (*)
+      │       │   │               └── grain-server v0.1.0
+      │       │   │                   └── grain v0.1.0 (*)
+      │       │   └── zbus-secret-service-keyring-store v1.0.1 (*)
+      │       └── zvariant v5.15.1
+      │           ├── zbus v5.19.0 (*)
+      │           ├── zbus_macros v5.19.0
+      │           │   └── zbus v5.19.0 (*)
+      │           └── zbus_names v4.3.5
+      │               ├── zbus v5.19.0 (*)
+      │               └── zbus_macros v5.19.0 (*)
+      ├── tracing-attributes v0.1.31
+      │   └── tracing v0.1.44
+      │       ├── axum v0.8.9
+      │       │   └── grain-server v0.1.0 (*)
+      │       ├── axum-core v0.5.6
+      │       │   └── axum v0.8.9 (*)
+      │       ├── hyper-util v0.1.21
+      │       │   ├── axum v0.8.9 (*)
+      │       │   └── reqwest v0.13.5
+      │       │       └── rmcp v3.12.1
+      │       │           └── grain-server v0.1.0 (*)
+      │       ├── rmcp v3.12.1 (*)
+      │       ├── tower v0.5.3
+      │       │   ├── axum v0.8.9 (*)
+      │       │   ├── (dev) grain-server v0.1.0 (*)
+      │       │   ├── reqwest v0.13.5 (*)
+      │       │   └── tower-http v0.6.11
+      │       │       └── reqwest v0.13.5 (*)
+      │       └── zbus v5.19.0 (*)
+      ├── windows-implement v0.60.2
+      │   └── windows-core v0.62.2
+      │       ├── iana-time-zone v0.1.65
+      │       │   └── chrono v0.4.45
+      │       │       ├── grain-cli v0.1.0 (*)
+      │       │       ├── grain-core v0.1.0 (*)
+      │       │       ├── grain-server v0.1.0 (*)
+      │       │       ├── rmcp v3.12.1 (*)
+      │       │       └── schemars v1.2.3
+      │       │           └── rmcp v3.12.1 (*)
+      │       ├── windows v0.62.2
+      │       │   └── process-wrap v11.0.0
+      │       │       └── rmcp v3.12.1 (*)
+      │       ├── windows-collections v0.3.2
+      │       │   └── windows v0.62.2 (*)
+      │       ├── windows-future v0.3.2
+      │       │   └── windows v0.62.2 (*)
+      │       └── windows-numerics v0.3.1
+      │           └── windows v0.62.2 (*)
+      ├── windows-interface v0.59.3
+      │   └── windows-core v0.62.2 (*)
+      └── zeroize_derive v1.5.0
+          └── zeroize v1.9.2
+              ├── grain-core v0.1.0 (*)
+              └── windows-native-keyring-store v1.1.0
+                  └── keyring v4.2.0 (*)
+    ├ syn v3.0.10
+      ├── async-recursion v1.2.0
+      │   └── zbus v5.19.0
+      │       ├── secret-service v5.2.0
+      │       │   └── zbus-secret-service-keyring-store v1.0.1
+      │       │       └── keyring v4.2.0
+      │       │           └── grain-core v0.1.0
+      │       │               ├── grain v0.1.0
+      │       │               ├── grain-bench v0.1.0
+      │       │               │   └── grain v0.1.0 (*)
+      │       │               ├── grain-cli v0.1.0
+      │       │               │   └── grain v0.1.0 (*)
+      │       │               └── grain-server v0.1.0
+      │       │                   └── grain v0.1.0 (*)
+      │       └── zbus-secret-service-keyring-store v1.0.1 (*)
+      ├── async-trait v0.1.92
+      │   ├── grain-server v0.1.0 (*)
+      │   ├── rmcp v3.12.1
+      │   │   └── grain-server v0.1.0 (*)
+      │   ├── tantivy-common v0.27.0
+      │   │   ├── tantivy v0.27.0
+      │   │   │   └── grain-core v0.1.0 (*)
+      │   │   ├── tantivy-columnar v0.27.0
+      │   │   │   └── tantivy v0.27.0 (*)
+      │   │   ├── tantivy-sstable v0.27.0
+      │   │   │   └── tantivy-columnar v0.27.0 (*)
+      │   │   └── tantivy-stacker v0.27.0
+      │   │       ├── tantivy v0.27.0 (*)
+      │   │       └── tantivy-columnar v0.27.0 (*)
+      │   └── zbus v5.19.0 (*)
+      ├── bon-macros v3.10.3
+      │   └── bon v3.10.3
+      │       └── tantivy v0.27.0 (*)
+      ├── clap_derive v4.6.9
+      │   └── clap v4.6.10
+      │       └── grain-cli v0.1.0 (*)
+      ├── darling_core v0.24.1
+      │   ├── darling v0.24.1
+      │   │   ├── bon-macros v3.10.3 (*)
+      │   │   └── rmcp-macros v3.12.1
+      │   │       └── rmcp v3.12.1 (*)
+      │   └── darling_macro v0.24.1
+      │       └── darling v0.24.1 (*)
+      ├── darling_macro v0.24.1 (*)
+      ├── displaydoc v0.2.7
+      │   ├── icu_collections v2.4.0
+      │   │   ├── icu_normalizer v2.4.0
+      │   │   │   └── idna_adapter v1.2.2
+      │   │   │       └── idna v1.1.0
+      │   │   │           └── url v2.5.9
+      │   │   │               ├── reqwest v0.13.5
+      │   │   │               │   └── rmcp v3.12.1 (*)
+      │   │   │               └── tower-http v0.6.11
+      │   │   │                   └── reqwest v0.13.5 (*)
+      │   │   └── icu_properties v2.4.0
+      │   │       └── idna_adapter v1.2.2 (*)
+      │   ├── icu_locale_core v2.4.0
+      │   │   ├── icu_properties v2.4.0 (*)
+      │   │   └── icu_provider v2.4.0
+      │   │       ├── icu_normalizer v2.4.0 (*)
+      │   │       └── icu_properties v2.4.0 (*)
+      │   ├── icu_properties v2.4.0 (*)
+      │   ├── icu_provider v2.4.0 (*)
+      │   ├── tinystr v0.8.5
+      │   │   └── icu_locale_core v2.4.0 (*)
+      │   └── zerotrie v0.2.5
+      │       ├── icu_properties v2.4.0 (*)
+      │       └── icu_provider v2.4.0 (*)
+      ├── futures-macro v0.3.34
+      │   └── futures-util v0.3.34
+      │       ├── axum v0.8.9
+      │       │   └── grain-server v0.1.0 (*)
+      │       ├── futures v0.3.34
+      │       │   ├── process-wrap v11.0.0
+      │       │   │   └── rmcp v3.12.1 (*)
+      │       │   └── rmcp v3.12.1 (*)
+      │       ├── futures-executor v0.3.34
+      │       │   └── futures v0.3.34 (*)
+      │       ├── (dev) grain-server v0.1.0 (*)
+      │       ├── hyper-util v0.1.21
+      │       │   ├── axum v0.8.9 (*)
+      │       │   └── reqwest v0.13.5 (*)
+      │       ├── js-sys v0.3.107
+      │       │   ├── chrono v0.4.45
+      │       │   │   ├── grain-cli v0.1.0 (*)
+      │       │   │   ├── grain-core v0.1.0 (*)
+      │       │   │   ├── grain-server v0.1.0 (*)
+      │       │   │   ├── rmcp v3.12.1 (*)
+      │       │   │   └── schemars v1.2.3
+      │       │   │       └── rmcp v3.12.1 (*)
+      │       │   ├── iana-time-zone v0.1.65
+      │       │   │   └── chrono v0.4.45 (*)
+      │       │   ├── reqwest v0.13.5 (*)
+      │       │   ├── wasm-bindgen-futures v0.4.80
+      │       │   │   ├── reqwest v0.13.5 (*)
+      │       │   │   └── wasm-streams v0.5.0
+      │       │   │       └── reqwest v0.13.5 (*)
+      │       │   ├── wasm-streams v0.5.0 (*)
+      │       │   └── web-sys v0.3.107
+      │       │       ├── reqwest v0.13.5 (*)
+      │       │       └── wasm-streams v0.5.0 (*)
+      │       ├── reqwest v0.13.5 (*)
+      │       ├── secret-service v5.2.0 (*)
+      │       ├── sse-stream v0.2.6
+      │       │   └── rmcp v3.12.1 (*)
+      │       ├── tantivy-sstable v0.27.0 (*)
+      │       ├── tower v0.5.3
+      │       │   ├── axum v0.8.9 (*)
+      │       │   ├── (dev) grain-server v0.1.0 (*)
+      │       │   ├── reqwest v0.13.5 (*)
+      │       │   └── tower-http v0.6.11 (*)
+      │       ├── tower-http v0.6.11 (*)
+      │       └── wasm-streams v0.5.0 (*)
+      ├── prettyplease v0.3.0
+      │   └── bon-macros v3.10.3 (*)
+      ├── ref-cast-impl v1.0.27
+      │   └── ref-cast v1.0.27
+      │       └── schemars v1.2.3 (*)
+      ├── rmcp-macros v3.12.1 (*)
+      ├── schemars_derive v1.2.3
+      │   └── schemars v1.2.3 (*)
+      ├── serde_derive v1.0.229
+      │   └── serde v1.0.229
+      │       ├── chrono v0.4.45 (*)
+      │       ├── enumflags2 v0.7.12
+      │       │   ├── zbus v5.19.0 (*)
+      │       │   └── zvariant v5.15.1
+      │       │       ├── zbus v5.19.0 (*)
+      │       │       ├── zbus_macros v5.19.0
+      │       │       │   └── zbus v5.19.0 (*)
+      │       │       └── zbus_names v4.3.5
+      │       │           ├── zbus v5.19.0 (*)
+      │       │           └── zbus_macros v5.19.0 (*)
+      │       ├── grain-bench v0.1.0 (*)
+      │       ├── grain-cli v0.1.0 (*)
+      │       ├── grain-core v0.1.0 (*)
+      │       ├── grain-server v0.1.0 (*)
+      │       ├── reqwest v0.13.5 (*)
+      │       ├── rmcp v3.12.1 (*)
+      │       ├── schemars v1.2.3 (*)
+      │       ├── secret-service v5.2.0 (*)
+      │       ├── serde-tuple-vec-map v1.0.1
+      │       │   └── tantivy v0.27.0 (*)
+      │       ├── serde_urlencoded v0.7.1
+      │       │   └── axum v0.8.9 (*)
+      │       ├── serde_yaml v0.9.34+deprecated
+      │       │   └── grain-core v0.1.0 (*)
+      │       ├── sketches-ddsketch v0.4.2
+      │       │   └── tantivy v0.27.0 (*)
+      │       ├── tantivy v0.27.0 (*)
+      │       ├── tantivy-columnar v0.27.0 (*)
+      │       ├── tantivy-common v0.27.0 (*)
+      │       ├── tantivy-query-grammar v0.27.0
+      │       │   └── tantivy v0.27.0 (*)
+      │       ├── tantivy-tokenizer-api v0.7.0
+      │       │   └── tantivy v0.27.0 (*)
+      │       ├── typetag v0.2.23
+      │       │   └── tantivy v0.27.0 (*)
+      │       ├── zbus v5.19.0 (*)
+      │       ├── zbus_names v4.3.5 (*)
+      │       ├── zcheapstr v1.4.0
+      │       │   └── zvariant v5.15.1 (*)
+      │       ├── zvariant v5.15.1 (*)
+      │       └── zvariant_utils v4.2.0
+      │           ├── zbus_macros v5.19.0 (*)
+      │           ├── zvariant v5.15.1 (*)
+      │           └── zvariant_derive v5.15.1
+      │               └── zvariant v5.15.1 (*)
+      ├── serde_derive_internals v0.30.0
+      │   └── schemars_derive v1.2.3 (*)
+      ├── serde_repr v0.1.21
+      │   └── zbus v5.19.0 (*)
+      ├── synstructure v0.14.0
+      │   ├── yoke-derive v0.8.4
+      │   │   └── yoke v0.8.4
+      │   │       ├── icu_collections v2.4.0 (*)
+      │   │       ├── icu_provider v2.4.0 (*)
+      │   │       ├── zerotrie v0.2.5 (*)
+      │   │       └── zerovec v0.11.9
+      │   │           ├── icu_collections v2.4.0 (*)
+      │   │           ├── icu_locale_core v2.4.0 (*)
+      │   │           ├── icu_normalizer v2.4.0 (*)
+      │   │           ├── icu_properties v2.4.0 (*)
+      │   │           ├── icu_provider v2.4.0 (*)
+      │   │           ├── potential_utf v0.1.6
+      │   │           │   └── icu_collections v2.4.0 (*)
+      │   │           └── tinystr v0.8.5 (*)
+      │   └── zerofrom-derive v0.1.8
+      │       └── zerofrom v0.1.8
+      │           ├── icu_collections v2.4.0 (*)
+      │           ├── icu_provider v2.4.0 (*)
+      │           ├── yoke v0.8.4 (*)
+      │           ├── zerotrie v0.2.5 (*)
+      │           └── zerovec v0.11.9 (*)
+      ├── thiserror-impl v2.0.21
+      │   └── thiserror v2.0.21
+      │       ├── grain-core v0.1.0 (*)
+      │       ├── grain-server v0.1.0 (*)
+      │       ├── rmcp v3.12.1 (*)
+      │       ├── rsqlite-vfs v0.2.0
+      │       │   └── sqlite-wasm-rs v0.6.3
+      │       │       └── rusqlite v0.43.0
+      │       │           └── grain-core v0.1.0 (*)
+      │       └── tantivy v0.27.0 (*)
+      ├── tokio-macros v2.7.2
+      │   └── tokio v1.54.1
+      │       ├── axum v0.8.9 (*)
+      │       ├── grain v0.1.0 (*)
+      │       ├── grain-server v0.1.0 (*)
+      │       ├── hyper v1.13.0
+      │       │   ├── axum v0.8.9 (*)
+      │       │   ├── hyper-util v0.1.21 (*)
+      │       │   └── reqwest v0.13.5 (*)
+      │       ├── hyper-util v0.1.21 (*)
+      │       ├── process-wrap v11.0.0 (*)
+      │       ├── reqwest v0.13.5 (*)
+      │       ├── rmcp v3.12.1 (*)
+      │       ├── tokio-stream v0.1.19
+      │       │   └── rmcp v3.12.1 (*)
+      │       ├── tokio-util v0.7.20
+      │       │   ├── reqwest v0.13.5 (*)
+      │       │   └── rmcp v3.12.1 (*)
+      │       ├── tower v0.5.3 (*)
+      │       └── wasm-bindgen-futures v0.4.80 (*)
+      ├── typetag-impl v0.2.23
+      │   └── typetag v0.2.23 (*)
+      ├── wasm-bindgen-macro-support v0.2.130
+      │   └── wasm-bindgen-macro v0.2.130
+      │       └── wasm-bindgen v0.2.130
+      │           ├── chrono v0.4.45 (*)
+      │           ├── iana-time-zone v0.1.65 (*)
+      │           ├── js-sys v0.3.107 (*)
+      │           ├── reqwest v0.13.5 (*)
+      │           ├── wasm-bindgen-futures v0.4.80 (*)
+      │           ├── wasm-streams v0.5.0 (*)
+      │           └── web-sys v0.3.107 (*)
+      ├── yoke-derive v0.8.4 (*)
+      ├── zbus_macros v5.19.0 (*)
+      ├── zerofrom-derive v0.1.8 (*)
+      ├── zerovec-derive v0.11.7
+      │   └── zerovec v0.11.9 (*)
+      ├── zvariant_derive v5.15.1 (*)
+      └── zvariant_utils v4.2.0 (*)
+
+warning[duplicate]: found 2 duplicate entries for crate 'windows-link'
+    ┌─ E:\M\Rust\grain/Cargo.lock:366:1
+    │  
+366 │ ╭ windows-link 0.2.1 registry+https://github.com/rust-lang/crates.io-index
+367 │ │ windows-link 0.101.0 registry+https://github.com/rust-lang/crates.io-index
+    │ ╰──────────────────────────────────────────────────────────────────────────┘ lock entries
+    │  
+    ├ windows-link v0.2.1
+      ├── chrono v0.4.45
+      │   ├── grain-cli v0.1.0
+      │   │   └── grain v0.1.0
+      │   ├── grain-core v0.1.0
+      │   │   ├── grain v0.1.0 (*)
+      │   │   ├── grain-bench v0.1.0
+      │   │   │   └── grain v0.1.0 (*)
+      │   │   ├── grain-cli v0.1.0 (*)
+      │   │   └── grain-server v0.1.0
+      │   │       └── grain v0.1.0 (*)
+      │   ├── grain-server v0.1.0 (*)
+      │   ├── rmcp v3.12.1
+      │   │   └── grain-server v0.1.0 (*)
+      │   └── schemars v1.2.3
+      │       └── rmcp v3.12.1 (*)
+      ├── parking_lot_core v0.9.12
+      │   └── parking_lot v0.12.5
+      │       ├── grain-core v0.1.0 (*)
+      │       ├── grain-server v0.1.0 (*)
+      │       └── tokio v1.54.1
+      │           ├── axum v0.8.9
+      │           │   └── grain-server v0.1.0 (*)
+      │           ├── grain v0.1.0 (*)
+      │           ├── grain-server v0.1.0 (*)
+      │           ├── hyper v1.13.0
+      │           │   ├── axum v0.8.9 (*)
+      │           │   ├── hyper-util v0.1.21
+      │           │   │   ├── axum v0.8.9 (*)
+      │           │   │   └── reqwest v0.13.5
+      │           │   │       └── rmcp v3.12.1 (*)
+      │           │   └── reqwest v0.13.5 (*)
+      │           ├── hyper-util v0.1.21 (*)
+      │           ├── process-wrap v11.0.0
+      │           │   └── rmcp v3.12.1 (*)
+      │           ├── reqwest v0.13.5 (*)
+      │           ├── rmcp v3.12.1 (*)
+      │           ├── tokio-stream v0.1.19
+      │           │   └── rmcp v3.12.1 (*)
+      │           ├── tokio-util v0.7.20
+      │           │   ├── reqwest v0.13.5 (*)
+      │           │   └── rmcp v3.12.1 (*)
+      │           ├── tower v0.5.3
+      │           │   ├── axum v0.8.9 (*)
+      │           │   ├── (dev) grain-server v0.1.0 (*)
+      │           │   ├── reqwest v0.13.5 (*)
+      │           │   └── tower-http v0.6.11
+      │           │       └── reqwest v0.13.5 (*)
+      │           └── wasm-bindgen-futures v0.4.80
+      │               ├── reqwest v0.13.5 (*)
+      │               └── wasm-streams v0.5.0
+      │                   └── reqwest v0.13.5 (*)
+      ├── windows-core v0.62.2
+      │   ├── iana-time-zone v0.1.65
+      │   │   └── chrono v0.4.45 (*)
+      │   ├── windows v0.62.2
+      │   │   └── process-wrap v11.0.0 (*)
+      │   ├── windows-collections v0.3.2
+      │   │   └── windows v0.62.2 (*)
+      │   ├── windows-future v0.3.2
+      │   │   └── windows v0.62.2 (*)
+      │   └── windows-numerics v0.3.1
+      │       └── windows v0.62.2 (*)
+      ├── windows-future v0.3.2 (*)
+      ├── windows-numerics v0.3.1 (*)
+      ├── windows-result v0.4.1
+      │   └── windows-core v0.62.2 (*)
+      ├── windows-strings v0.5.1
+      │   └── windows-core v0.62.2 (*)
+      ├── windows-sys v0.61.2
+      │   ├── async-io v2.6.0
+      │   │   ├── async-process v2.6.0
+      │   │   │   └── zbus v5.19.0
+      │   │   │       ├── secret-service v5.2.0
+      │   │   │       │   └── zbus-secret-service-keyring-store v1.0.1
+      │   │   │       │       └── keyring v4.2.0
+      │   │   │       │           └── grain-core v0.1.0 (*)
+      │   │   │       └── zbus-secret-service-keyring-store v1.0.1 (*)
+      │   │   ├── async-signal v0.2.15
+      │   │   │   └── async-process v2.6.0 (*)
+      │   │   └── zbus v5.19.0 (*)
+      │   ├── errno v0.3.15
+      │   │   ├── rustix v1.1.6
+      │   │   │   ├── async-io v2.6.0 (*)
+      │   │   │   ├── async-process v2.6.0 (*)
+      │   │   │   ├── async-signal v0.2.15 (*)
+      │   │   │   ├── fs4 v0.13.1
+      │   │   │   │   └── tantivy v0.27.0
+      │   │   │   │       └── grain-core v0.1.0 (*)
+      │   │   │   ├── polling v3.12.0
+      │   │   │   │   └── async-io v2.6.0 (*)
+      │   │   │   ├── tempfile v3.27.0
+      │   │   │   │   ├── (dev) grain v0.1.0 (*)
+      │   │   │   │   ├── grain-cli v0.1.0 (*)
+      │   │   │   │   ├── (dev) grain-core v0.1.0 (*)
+      │   │   │   │   ├── (dev) grain-server v0.1.0 (*)
+      │   │   │   │   ├── tantivy v0.27.0 (*)
+      │   │   │   │   └── uds_windows v1.2.1
+      │   │   │   │       └── zbus v5.19.0 (*)
+      │   │   │   └── zbus v5.19.0 (*)
+      │   │   └── signal-hook-registry v1.4.8
+      │   │       ├── async-signal v0.2.15 (*)
+      │   │       └── tokio v1.54.1 (*)
+      │   ├── grain-core v0.1.0 (*)
+      │   ├── mio v1.2.5
+      │   │   ├── notify v9.0.0
+      │   │   │   └── grain-core v0.1.0 (*)
+      │   │   └── tokio v1.54.1 (*)
+      │   ├── notify v9.0.0 (*)
+      │   ├── rustix v1.1.6 (*)
+      │   ├── socket2 v0.6.5
+      │   │   ├── hyper-util v0.1.21 (*)
+      │   │   └── tokio v1.54.1 (*)
+      │   ├── tempfile v3.27.0 (*)
+      │   ├── tokio v1.54.1 (*)
+      │   ├── uds_windows v1.2.1 (*)
+      │   ├── winapi-util v0.1.11
+      │   │   ├── same-file v1.0.6
+      │   │   │   └── walkdir v2.5.1
+      │   │   │       └── notify v9.0.0 (*)
+      │   │   └── walkdir v2.5.1 (*)
+      │   ├── windows-native-keyring-store v1.1.0
+      │   │   └── keyring v4.2.0 (*)
+      │   └── zbus v5.19.0 (*)
+      └── windows-threading v0.2.1
+          └── windows-future v0.3.2 (*)
+    ├ windows-link v0.101.0
+      └── windows-sys v0.101.0
+          ├── anstyle-query v1.1.6
+          │   └── anstream v1.0.1
+          │       └── clap_builder v4.6.10
+          │           └── clap v4.6.10
+          │               └── grain-cli v0.1.0
+          │                   └── grain v0.1.0
+          ├── anstyle-wincon v3.0.12
+          │   └── anstream v1.0.1 (*)
+          ├── async-signal v0.2.15
+          │   └── async-process v2.6.0
+          │       └── zbus v5.19.0
+          │           ├── secret-service v5.2.0
+          │           │   └── zbus-secret-service-keyring-store v1.0.1
+          │           │       └── keyring v4.2.0
+          │           │           └── grain-core v0.1.0
+          │           │               ├── grain v0.1.0 (*)
+          │           │               ├── grain-bench v0.1.0
+          │           │               │   └── grain v0.1.0 (*)
+          │           │               ├── grain-cli v0.1.0 (*)
+          │           │               └── grain-server v0.1.0
+          │           │                   └── grain v0.1.0 (*)
+          │           └── zbus-secret-service-keyring-store v1.0.1 (*)
+          └── polling v3.12.0
+              └── async-io v2.6.0
+                  ├── async-process v2.6.0 (*)
+                  ├── async-signal v0.2.15 (*)
+                  └── zbus v5.19.0 (*)
+
+warning[duplicate]: found 3 duplicate entries for crate 'windows-sys'
+    ┌─ E:\M\Rust\grain/Cargo.lock:372:1
+    │  
+372 │ ╭ windows-sys 0.59.0 registry+https://github.com/rust-lang/crates.io-index
+373 │ │ windows-sys 0.61.2 registry+https://github.com/rust-lang/crates.io-index
+374 │ │ windows-sys 0.101.0 registry+https://github.com/rust-lang/crates.io-index
+    │ ╰─────────────────────────────────────────────────────────────────────────┘ lock entries
+    │  
+    ├ windows-sys v0.59.0
+      └── fs4 v0.13.1
+          └── tantivy v0.27.0
+              └── grain-core v0.1.0
+                  ├── grain v0.1.0
+                  ├── grain-bench v0.1.0
+                  │   └── grain v0.1.0 (*)
+                  ├── grain-cli v0.1.0
+                  │   └── grain v0.1.0 (*)
+                  └── grain-server v0.1.0
+                      └── grain v0.1.0 (*)
+    ├ windows-sys v0.61.2
+      ├── async-io v2.6.0
+      │   ├── async-process v2.6.0
+      │   │   └── zbus v5.19.0
+      │   │       ├── secret-service v5.2.0
+      │   │       │   └── zbus-secret-service-keyring-store v1.0.1
+      │   │       │       └── keyring v4.2.0
+      │   │       │           └── grain-core v0.1.0
+      │   │       │               ├── grain v0.1.0
+      │   │       │               ├── grain-bench v0.1.0
+      │   │       │               │   └── grain v0.1.0 (*)
+      │   │       │               ├── grain-cli v0.1.0
+      │   │       │               │   └── grain v0.1.0 (*)
+      │   │       │               └── grain-server v0.1.0
+      │   │       │                   └── grain v0.1.0 (*)
+      │   │       └── zbus-secret-service-keyring-store v1.0.1 (*)
+      │   ├── async-signal v0.2.15
+      │   │   └── async-process v2.6.0 (*)
+      │   └── zbus v5.19.0 (*)
+      ├── errno v0.3.15
+      │   ├── rustix v1.1.6
+      │   │   ├── async-io v2.6.0 (*)
+      │   │   ├── async-process v2.6.0 (*)
+      │   │   ├── async-signal v0.2.15 (*)
+      │   │   ├── fs4 v0.13.1
+      │   │   │   └── tantivy v0.27.0
+      │   │   │       └── grain-core v0.1.0 (*)
+      │   │   ├── polling v3.12.0
+      │   │   │   └── async-io v2.6.0 (*)
+      │   │   ├── tempfile v3.27.0
+      │   │   │   ├── (dev) grain v0.1.0 (*)
+      │   │   │   ├── grain-cli v0.1.0 (*)
+      │   │   │   ├── (dev) grain-core v0.1.0 (*)
+      │   │   │   ├── (dev) grain-server v0.1.0 (*)
+      │   │   │   ├── tantivy v0.27.0 (*)
+      │   │   │   └── uds_windows v1.2.1
+      │   │   │       └── zbus v5.19.0 (*)
+      │   │   └── zbus v5.19.0 (*)
+      │   └── signal-hook-registry v1.4.8
+      │       ├── async-signal v0.2.15 (*)
+      │       └── tokio v1.54.1
+      │           ├── axum v0.8.9
+      │           │   └── grain-server v0.1.0 (*)
+      │           ├── grain v0.1.0 (*)
+      │           ├── grain-server v0.1.0 (*)
+      │           ├── hyper v1.13.0
+      │           │   ├── axum v0.8.9 (*)
+      │           │   ├── hyper-util v0.1.21
+      │           │   │   ├── axum v0.8.9 (*)
+      │           │   │   └── reqwest v0.13.5
+      │           │   │       └── rmcp v3.12.1
+      │           │   │           └── grain-server v0.1.0 (*)
+      │           │   └── reqwest v0.13.5 (*)
+      │           ├── hyper-util v0.1.21 (*)
+      │           ├── process-wrap v11.0.0
+      │           │   └── rmcp v3.12.1 (*)
+      │           ├── reqwest v0.13.5 (*)
+      │           ├── rmcp v3.12.1 (*)
+      │           ├── tokio-stream v0.1.19
+      │           │   └── rmcp v3.12.1 (*)
+      │           ├── tokio-util v0.7.20
+      │           │   ├── reqwest v0.13.5 (*)
+      │           │   └── rmcp v3.12.1 (*)
+      │           ├── tower v0.5.3
+      │           │   ├── axum v0.8.9 (*)
+      │           │   ├── (dev) grain-server v0.1.0 (*)
+      │           │   ├── reqwest v0.13.5 (*)
+      │           │   └── tower-http v0.6.11
+      │           │       └── reqwest v0.13.5 (*)
+      │           └── wasm-bindgen-futures v0.4.80
+      │               ├── reqwest v0.13.5 (*)
+      │               └── wasm-streams v0.5.0
+      │                   └── reqwest v0.13.5 (*)
+      ├── grain-core v0.1.0 (*)
+      ├── mio v1.2.5
+      │   ├── notify v9.0.0
+      │   │   └── grain-core v0.1.0 (*)
+      │   └── tokio v1.54.1 (*)
+      ├── notify v9.0.0 (*)
+      ├── rustix v1.1.6 (*)
+      ├── socket2 v0.6.5
+      │   ├── hyper-util v0.1.21 (*)
+      │   └── tokio v1.54.1 (*)
+      ├── tempfile v3.27.0 (*)
+      ├── tokio v1.54.1 (*)
+      ├── uds_windows v1.2.1 (*)
+      ├── winapi-util v0.1.11
+      │   ├── same-file v1.0.6
+      │   │   └── walkdir v2.5.1
+      │   │       └── notify v9.0.0 (*)
+      │   └── walkdir v2.5.1 (*)
+      ├── windows-native-keyring-store v1.1.0
+      │   └── keyring v4.2.0 (*)
+      └── zbus v5.19.0 (*)
+    ├ windows-sys v0.101.0
+      ├── anstyle-query v1.1.6
+      │   └── anstream v1.0.1
+      │       └── clap_builder v4.6.10
+      │           └── clap v4.6.10
+      │               └── grain-cli v0.1.0
+      │                   └── grain v0.1.0
+      ├── anstyle-wincon v3.0.12
+      │   └── anstream v1.0.1 (*)
+      ├── async-signal v0.2.15
+      │   └── async-process v2.6.0
+      │       └── zbus v5.19.0
+      │           ├── secret-service v5.2.0
+      │           │   └── zbus-secret-service-keyring-store v1.0.1
+      │           │       └── keyring v4.2.0
+      │           │           └── grain-core v0.1.0
+      │           │               ├── grain v0.1.0 (*)
+      │           │               ├── grain-bench v0.1.0
+      │           │               │   └── grain v0.1.0 (*)
+      │           │               ├── grain-cli v0.1.0 (*)
+      │           │               └── grain-server v0.1.0
+      │           │                   └── grain v0.1.0 (*)
+      │           └── zbus-secret-service-keyring-store v1.0.1 (*)
+      └── polling v3.12.0
+          └── async-io v2.6.0
+              ├── async-process v2.6.0 (*)
+              ├── async-signal v0.2.15 (*)
+              └── zbus v5.19.0 (*)
+
+warning[duplicate]: found 2 duplicate entries for crate 'zstd'
+    ┌─ E:\M\Rust\grain/Cargo.lock:405:1
+    │  
+405 │ ╭ zstd 0.13.6 registry+https://github.com/rust-lang/crates.io-index
+406 │ │ zstd 0.14.5 registry+https://github.com/rust-lang/crates.io-index
+    │ ╰─────────────────────────────────────────────────────────────────┘ lock entries
+    │  
+    ├ zstd v0.13.6
+      └── grain-core v0.1.0
+          ├── grain v0.1.0
+          ├── grain-bench v0.1.0
+          │   └── grain v0.1.0 (*)
+          ├── grain-cli v0.1.0
+          │   └── grain v0.1.0 (*)
+          └── grain-server v0.1.0
+              └── grain v0.1.0 (*)
+    ├ zstd v0.14.5
+      └── tantivy-sstable v0.27.0
+          └── tantivy-columnar v0.27.0
+              └── tantivy v0.27.0
+                  └── grain-core v0.1.0
+                      ├── grain v0.1.0
+                      ├── grain-bench v0.1.0
+                      │   └── grain v0.1.0 (*)
+                      ├── grain-cli v0.1.0
+                      │   └── grain v0.1.0 (*)
+                      └── grain-server v0.1.0
+                          └── grain v0.1.0 (*)
+
+warning[duplicate]: found 2 duplicate entries for crate 'zstd-safe'
+    ┌─ E:\M\Rust\grain/Cargo.lock:407:1
+    │  
+407 │ ╭ zstd-safe 7.4.2 registry+https://github.com/rust-lang/crates.io-index
+408 │ │ zstd-safe 8.4.0 registry+https://github.com/rust-lang/crates.io-index
+    │ ╰─────────────────────────────────────────────────────────────────────┘ lock entries
+    │  
+    ├ zstd-safe v7.4.2
+      └── zstd v0.13.6
+          └── grain-core v0.1.0
+              ├── grain v0.1.0
+              ├── grain-bench v0.1.0
+              │   └── grain v0.1.0 (*)
+              ├── grain-cli v0.1.0
+              │   └── grain v0.1.0 (*)
+              └── grain-server v0.1.0
+                  └── grain v0.1.0 (*)
+    ├ zstd-safe v8.4.0
+      └── zstd v0.14.5
+          └── tantivy-sstable v0.27.0
+              └── tantivy-columnar v0.27.0
+                  └── tantivy v0.27.0
+                      └── grain-core v0.1.0
+                          ├── grain v0.1.0
+                          ├── grain-bench v0.1.0
+                          │   └── grain v0.1.0 (*)
+                          ├── grain-cli v0.1.0
+                          │   └── grain v0.1.0 (*)
+                          └── grain-server v0.1.0
+                              └── grain v0.1.0 (*)
+
+advisories ok, bans ok, licenses ok, sources ok

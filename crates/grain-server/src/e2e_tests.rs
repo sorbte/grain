@@ -579,10 +579,21 @@ fn ipc_rejects_unknown_methods_and_malformed_lines_without_crashing() {
         .expect_err("unknown method");
     assert_eq!(error.code, grain_core::ErrorCode::Unsupported);
 
-    // A P1 method exists in the registry but is not implemented in P0.
-    let error = ipc
+    // A P1 method that is implemented by the vault change: `vault.status` now
+    // succeeds with the documented nested shape instead of `E_UNSUPPORTED`.
+    let status = ipc
         .call_raw("vault.status", None)
-        .expect_err("P0-unimplemented method");
+        .expect("vault.status implemented");
+    assert_eq!(status["vault"]["exists"], false);
+    assert_eq!(status["vault"]["locked"], true);
+    assert!(status["vault"]["vaultId"].is_null());
+    assert!(status["vault"]["session"].is_null());
+
+    // `vault.get` stays deferred to `p1-secrets-agent` (plaintext read needs the
+    // audit fail-closed path), so it still reports `E_UNSUPPORTED`.
+    let error = ipc
+        .call_raw("vault.get", None)
+        .expect_err("vault.get deferred");
     assert_eq!(error.code, grain_core::ErrorCode::Unsupported);
 
     // Raw malformed line: authentication handshake, then invalid JSON.

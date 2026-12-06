@@ -1,0 +1,40 @@
+{
+  "spec": "p1-vault-core (vault, cli-contract, local-daemon)",
+  "change": "p1-vault-core",
+  "iteration": 1,
+  "independent": true,
+  "verifier": "lead (root agent)",
+  "generatedAt": "2026-12-06T19:12:00+08:00",
+  "verdict": "PASS",
+  "critical": [],
+  "warnings": [
+    "WSL2 is not native Linux; Linux evidence REP is wsl2-ubuntu2204-dev-01.",
+    "Real Linux Secret Service available path is not measured; only headless degradation.",
+    "Linux crash-injection matrix script was not run on Linux (Windows matrix executed; hooks are platform-neutral).",
+    "chrono RUSTSEC-2026-0543 is a tracked exception for an existing P0 dependency.",
+    "Agent materials are not bound to vaultId; replacing the data directory with another vault leaves old agents verifying but unable to decrypt new entries (residual risk).",
+    "Design D4 implementation note: argon2 derivation runs inside the writer single-flight (briefly blocks queued writes, no partial state); design/tasks updated explicitly."
+  ],
+  "suggestions": [
+    "Run the Linux crash matrix on native Linux when available.",
+    "Add a vaultId binding/cleanup policy for machine-level agent materials in a follow-up change."
+  ],
+  "checks": {
+    "taskCompletion": "33/33",
+    "vaultScenarios": "74/74 PASS",
+    "cliContractScenarios": "9/9 PASS",
+    "localDaemonScenarios": "6/6 PASS",
+    "fmt": "PASS",
+    "clippy": "PASS",
+    "workspaceAllTargets": "PASS (core 435, server 66+8 vault, CLI 45, e2e 19/19, vault CLI e2e 2/2)",
+    "cargoDeny": "PASS (chrono advisory exception recorded)",
+    "releaseBuild": "PASS (Windows 17.90 MiB, +1.03 MiB vs P0, <=36 MB)"
+  },
+  "evidence": [
+    "preflight/results/p1-vault-core/verify/independent-review.md",
+    "preflight/results/p1-vault-core/README.md",
+    "preflight/results/p1-vault-core/deps/windows-dependencies.json",
+    "preflight/results/p1-vault-core/regression/windows-spotcheck.json",
+    "docs/p1-vault-acceptance.md"
+  ]
+}

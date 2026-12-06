@@ -1,0 +1,13 @@
+{
+  "exitCode": 3,
+  "stdout": "",
+  "stderr": "{\"code\":\"E_IO\",\"data\":{\"context\":{\"reason\":\"permissions_not_private\"}},\"message\":\"权限过宽（755）：/root/grain-p1-evidence/linux/secrets/.vault；无法保证仅当前用户可访问\"}\n",
+  "argv": [
+    "grain",
+    "--data-dir",
+    "<data>",
+    "vault",
+    "status",
+    "--json"
+  ]
+}

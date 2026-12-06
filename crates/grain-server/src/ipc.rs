@@ -29,10 +29,12 @@ use grain_core::platform;
 use grain_core::protocol::{
     method_not_found_response, DoctorParams, DriftRestoreParams, JsonRpcRequest, JsonRpcResponse,
     PageParams, PathParams, PurgeParams, RebuildParams, RotateTokenResult, SettingsGetParams,
-    SettingsSetParams, TrashRestoreParams, TsParams, IPC_METHODS, JSONRPC_INVALID_PARAMS,
-    JSONRPC_METHOD_NOT_FOUND, JSONRPC_SERVER_ERROR,
+    SettingsSetParams, TrashRestoreParams, TsParams, VaultAgentCreateParams,
+    VaultAgentRevokeParams, VaultCreateParams, VaultPasswdParams, VaultUnlockParams, IPC_METHODS,
+    JSONRPC_INVALID_PARAMS, JSONRPC_METHOD_NOT_FOUND, JSONRPC_SERVER_ERROR,
 };
 use grain_core::types::{ListQuery, McpInfo, SearchQuery};
+use grain_core::vault::UnlockCredential;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use tokio::io::{AsyncBufRead, AsyncBufReadExt, AsyncRead, AsyncWrite, AsyncWriteExt, BufReader};
@@ -644,6 +646,101 @@ async fn dispatch(
                 .await
         }
         "disk.usage" => read(state, |engine| engine.disk_usage()).await,
+        // §7.4/§7.7: the status result is nested under `vault` so the CLI JSON
+        // contract is `{vault:{exists,locked,vaultId,session}}`.
+        "vault.status" => match read(state, |engine| engine.vault().status()).await {
+            Ok(status) => Ok(json!({ "vault": status })),
+            Err(error) => Err(error),
+        },
+        "vault.list" => {
+            let params: PageParams = request.params_as().unwrap_or_default();
+            let (limit, offset) = page(params);
+            read(state, move |engine| engine.vault().list(Some(limit), Some(offset))).await
+        }
+        "vault.create" => {
+            let params: VaultCreateParams = match request.params_as() {
+                Ok(params) => params,
+                Err(error) => return (error_response(id, &error), false),
+            };
+            state
+                .writer
+                .submit(WriteOp::VaultInit {
+                    password: params.password,
+                    keyfile: params.keyfile.map(std::path::PathBuf::from),
+                })
+                .await
+        }
+        "vault.unlock" => {
+            let params: VaultUnlockParams = match request.params_as() {
+                Ok(params) => params,
+                Err(error) => return (error_response(id, &error), false),
+            };
+            let credential = match (
+                params.password,
+                params.recovery_code,
+                params.keyfile,
+            ) {
+                (Some(password), None, None) => UnlockCredential::password(password),
+                (None, Some(recovery), None) => UnlockCredential::recovery_code(recovery),
+                (None, None, Some(keyfile)) => {
+                    UnlockCredential::keyfile(std::path::PathBuf::from(keyfile))
+                }
+                _ => {
+                    return (
+                        error_response(
+                            id,
+                            &GrainError::invalid(
+                                "vault.unlock 需要且只接受一种凭据（password/recoveryCode/keyfile）",
+                            )
+                            .with_reason("credential_required"),
+                        ),
+                        false,
+                    );
+                }
+            };
+            state
+                .writer
+                .submit(WriteOp::VaultUnlock { credential })
+                .await
+        }
+        "vault.lock" => state.writer.submit(WriteOp::VaultLock).await,
+        "vault.passwd" => {
+            let params: VaultPasswdParams = match request.params_as() {
+                Ok(params) => params,
+                Err(error) => return (error_response(id, &error), false),
+            };
+            state
+                .writer
+                .submit(WriteOp::VaultPasswd {
+                    new_password: params.new_password,
+                })
+                .await
+        }
+        "vault.agent.create" => {
+            let params: VaultAgentCreateParams = match request.params_as() {
+                Ok(params) => params,
+                Err(error) => return (error_response(id, &error), false),
+            };
+            state
+                .writer
+                .submit(WriteOp::VaultAgentCreate {
+                    label: params.label,
+                })
+                .await
+        }
+        "vault.agent.list" => read(state, |engine| engine.vault().agent_list()).await,
+        "vault.agent.revoke" => {
+            let params: VaultAgentRevokeParams = match request.params_as() {
+                Ok(params) => params,
+                Err(error) => return (error_response(id, &error), false),
+            };
+            state
+                .writer
+                .submit(WriteOp::VaultAgentRevoke {
+                    label: params.label,
+                })
+                .await
+        }
         other if IPC_METHODS.contains(&other) => Err(GrainError::unsupported(format!(
             "P0 尚未实现 IPC 方法：{other}（计划在后续阶段提供）"
         ))),

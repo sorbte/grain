@@ -364,62 +364,13 @@ pub fn verify_private(path: &Path, is_dir: bool) -> Result<()> {
 }
 
 #[cfg(windows)]
-fn current_user_account() -> Option<String> {
-    let user = std::env::var("USERNAME").ok()?;
-    let domain = std::env::var("USERDOMAIN").ok();
-    Some(match domain {
-        Some(domain) if !domain.is_empty() => format!("{domain}\\{user}"),
-        _ => user,
-    })
-}
-
-#[cfg(windows)]
 fn apply_windows_dacl(path: &Path, is_dir: bool) -> Result<()> {
-    use std::process::{Command, Stdio};
-    let user = current_user_account().ok_or_else(|| {
-        GrainError::io_reason(
-            "acl_identity",
-            "无法确定当前 Windows 用户，不能收紧数据目录 ACL",
-        )
-    })?;
-    let grant = if is_dir {
-        // Inheritable for directory/dir-tree only. Do NOT combine this with
-        // `/T`: icacls then copies the inherit-only (OI)(CI) ACE onto child
-        // *files*, which leaves them unreadable/unwritable for the owner
-        // (reproduced: SQLite fails with "unable to open database file" on the
-        // second daemon start). Children created afterwards inherit the
-        // directory ACE normally.
-        format!("{user}:(OI)(CI)F")
-    } else {
-        format!("{user}:F")
-    };
-    let status = Command::new("icacls")
-        .arg(path)
-        .arg("/inheritance:r")
-        .arg("/grant:r")
-        .arg(&grant)
-        // stdout must stay clean for the CLI/IPC contract (§7.7); diagnostics
-        // from icacls are not part of any Grain output surface.
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .status()
-        .map_err(|error| {
-            GrainError::io_reason(
-                "acl_apply",
-                format!("调用 icacls 失败（无法设置 ACL）：{error}"),
-            )
-        })?;
-    if !status.success() {
-        return Err(GrainError::io_reason(
-            "acl_apply",
-            format!(
-                "设置 ACL 失败（icacls 退出码 {:?}）：{}",
-                status.code(),
-                path.display()
-            ),
-        ));
-    }
-    Ok(())
+    // Use the same Win32 DACL replacement as `doctor --fix-acl` (§8.3/D11):
+    // current user full control, SYSTEM/Administrators read, inheritance
+    // blocked. It is long-path safe (`\?\` prefixed Win32 calls) whereas the
+    // `icacls` CLI rejects extended-length paths on Windows 11, and it cannot
+    // copy inherit-only `(OI)(CI)` ACEs onto child files.
+    reset_windows_dacl(path, is_dir)
 }
 
 /// Replace a sensitive path's DACL with a private one (§8.3/D6).
@@ -591,7 +542,7 @@ fn build_private_dacl(is_dir: bool) -> Result<Vec<u32>> {
 fn run_icacls_reset(path: &Path) -> Result<()> {
     use std::process::{Command, Stdio};
     let status = Command::new("icacls")
-        .arg(path)
+        .arg(external_tool_path(path))
         .arg("/reset")
         .stdout(Stdio::null())
         .stderr(Stdio::null())
@@ -1188,10 +1139,51 @@ fn take_injected_dir_fsync_failure() -> bool {
 #[cfg(windows)]
 fn wide_path(path: &Path) -> Vec<u16> {
     use std::os::windows::ffi::OsStrExt;
-    path.as_os_str()
+    // Win32 `*W` APIs (and external tools such as `icacls`) still honour the
+    // legacy MAX_PATH limit unless the path carries the `\?\` / `\?\UNC\`
+    // extended-length prefix (`§8.3`: long paths must work). Paths are already
+    // absolute and normalized by `DataDir`, so only the prefix is added.
+    let extended = external_tool_path(path);
+    extended
+        .as_os_str()
         .encode_wide()
         .chain(std::iter::once(0))
         .collect()
+}
+
+/// Path form handed to Win32 file APIs and external tools.
+///
+/// Windows 11 still enforces the legacy 260-character limit for some APIs/tools
+/// unless the extended-length prefix is present, and `\?\` requires a fully
+/// qualified, backslash-separated path (no `.`/`..`). Rust `std::fs` already
+/// handles long paths internally; this helper covers the raw Win32/`icacls`
+/// calls in this module.
+/// Path form for libraries and external tools that do not apply Rust `std`'s
+/// long-path handling themselves (e.g. bundled SQLite). Normal (short) paths are
+/// returned unchanged so behaviour outside long-path data directories is
+/// identical; absolute long paths get the `\?\` extended-length prefix (`§8.3`).
+pub fn path_for_external_library(path: &Path) -> std::path::PathBuf {
+    #[cfg(windows)]
+    {
+        external_tool_path(path)
+    }
+    #[cfg(not(windows))]
+    {
+        path.to_path_buf()
+    }
+}
+
+#[cfg(windows)]
+fn external_tool_path(path: &Path) -> std::path::PathBuf {
+    const MAX_LEGACY_PATH: usize = 240;
+    let text = path.as_os_str().to_string_lossy();
+    if text.starts_with(r"\\?\") || text.len() <= MAX_LEGACY_PATH || !path.is_absolute() {
+        return path.to_path_buf();
+    }
+    if let Some(rest) = text.strip_prefix(r"\\") {
+        return std::path::PathBuf::from(format!(r"\\?\UNC\{}", rest));
+    }
+    std::path::PathBuf::from(format!(r"\\?\{}", text))
 }
 
 /// One replacement attempt.
@@ -1517,6 +1509,25 @@ mod tests {
         fsync_dir(dir.path()).unwrap();
         // Best effort on Windows, real fsync on Linux: never fails the caller.
         fsync_dir(dir.path()).unwrap();
+    }
+
+    /// Windows long paths (`§8.3`): private-directory creation, `icacls` ACL
+    /// application and Win32 DACL verification must work beyond MAX_PATH.
+    #[cfg(windows)]
+    #[test]
+    fn long_private_path_creation_and_acl_verification_work() {
+        let dir = tempdir().unwrap();
+        let mut path = dir.path().to_path_buf();
+        while path.as_os_str().len() < 280 {
+            path.push("segment-xxxxxxxxxxxxxxxxxxxxxxxx");
+        }
+        assert!(path.as_os_str().len() > 260);
+        ensure_private_dir(&path).unwrap();
+        verify_private(&path, true).unwrap();
+        let file = path.join("meta.json");
+        atomic_write(&file, b"{}").unwrap();
+        verify_private(&file, false).unwrap();
+        assert_eq!(fs::read(&file).unwrap(), b"{}");
     }
 
     #[cfg(windows)]

@@ -1,0 +1,13 @@
+{
+  "exitCode": 0,
+  "stdout": "{\"vault\":{\"exists\":true,\"locked\":false,\"session\":{\"expiresAt\":\"2026-12-06T10:50:44.858Z\",\"keyring\":{\"lastProbeAt\":\"2026-12-06T10:40:47.279Z\",\"state\":\"unavailable\"},\"persistent\":false},\"vaultId\":\"3a52614610e23fb9c21121a3b208f0ad\"}}\n",
+  "stderr": "",
+  "argv": [
+    "grain",
+    "--data-dir",
+    "<data>",
+    "vault",
+    "status",
+    "--json"
+  ]
+}

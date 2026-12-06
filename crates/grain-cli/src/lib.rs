@@ -21,7 +21,7 @@
 
 use std::path::PathBuf;
 
-use clap::{Args, Parser, Subcommand};
+use clap::{ArgGroup, Args, Parser, Subcommand};
 
 pub mod output;
 
@@ -65,6 +65,9 @@ pub enum Command {
     Trash(TrashCmd),
     /// Disk usage.
     Disk(DiskCmd),
+    /// Password vault (read-only status/list/agent list; write commands take
+    /// secrets from stdin only).
+    Vault(VaultCmd),
     /// Print the built-in usage manual (same source as MCP `kb_man`).
     Skill,
     /// Deterministic search/index benchmark in a temporary directory.
@@ -290,6 +293,92 @@ pub enum DiskSub {
 }
 
 #[derive(Debug, Clone, Args)]
+pub struct VaultCmd {
+    #[command(subcommand)]
+    pub command: VaultSub,
+}
+
+#[derive(Debug, Clone, Subcommand)]
+pub enum VaultSub {
+    /// Read-only vault status (exit 0 even when no vault exists).
+    Status {
+        #[arg(long)]
+        json: bool,
+    },
+    /// List plaintext entry metadata (`path/title/created/updated`); no unlock.
+    List {
+        #[arg(long)]
+        limit: Option<usize>,
+        #[arg(long)]
+        offset: Option<usize>,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Create the vault; password is read from stdin (never argv).
+    Init {
+        /// Read the initial password from stdin.
+        #[arg(long = "password-stdin", required = true)]
+        password_stdin: bool,
+        /// Generate (when missing) or read (when present) a 48 B keyfile.
+        #[arg(long, value_name = "PATH")]
+        keyfile: Option<PathBuf>,
+    },
+    /// Unlock with exactly one credential; secrets are read from stdin.
+    #[command(group(
+        ArgGroup::new("credential")
+            .required(true)
+            .multiple(false)
+            .args(["password_stdin", "recovery_code_stdin", "keyfile"])
+    ))]
+    Unlock {
+        /// Read the master password from stdin.
+        #[arg(long = "password-stdin")]
+        password_stdin: bool,
+        /// Read the recovery code from stdin (hyphens/whitespace/case ignored).
+        #[arg(long = "recovery-code-stdin")]
+        recovery_code_stdin: bool,
+        /// Read a 48 B keyfile from this path (only the path is on argv).
+        #[arg(long, value_name = "PATH")]
+        keyfile: Option<PathBuf>,
+    },
+    /// Lock the vault and clear the in-memory DEK.
+    Lock,
+    /// Change the master password; the new password is read from stdin.
+    Passwd {
+        /// Read the new password from stdin.
+        #[arg(long = "new-password-stdin", required = true)]
+        new_password_stdin: bool,
+    },
+    /// Agent credentials (list is read-only/no unlock; create/revoke are writes).
+    Agent(VaultAgentCmd),
+}
+
+#[derive(Debug, Clone, Args)]
+pub struct VaultAgentCmd {
+    #[command(subcommand)]
+    pub command: VaultAgentSub,
+}
+
+#[derive(Debug, Clone, Subcommand)]
+pub enum VaultAgentSub {
+    /// List agent label/fingerprint/createdAt (no unlock needed).
+    List {
+        #[arg(long)]
+        json: bool,
+    },
+    /// Create an agent credential; the authorization code is printed once.
+    Create {
+        #[arg(long)]
+        label: String,
+    },
+    /// Revoke an agent credential immediately.
+    Revoke {
+        #[arg(long)]
+        label: String,
+    },
+}
+
+#[derive(Debug, Clone, Args)]
 pub struct BenchCmd {
     /// 生成确定性语料的文档数（`--corpus` 只读模式忽略此项）。
     #[arg(long, default_value_t = 2000)]
@@ -416,7 +505,7 @@ fn exit_clap_error(error: clap::Error) -> ! {
             let _ = error.print();
             eprintln!();
             eprintln!(
-                "可用命令：notes, index, doctor, settings, daemon, mcp, drift, trash, disk, skill, bench"
+                "可用命令：notes, index, doctor, settings, daemon, mcp, drift, trash, disk, vault, skill, bench"
             );
             eprintln!("查看子命令选项：grain <命令> --help");
             std::process::exit(2);
@@ -542,5 +631,91 @@ mod tests {
             help.contains("E_INVALID") && help.contains("只读"),
             "bench --help 应说明只读与 E_INVALID 语义：{help}"
         );
+    }
+
+    // -----------------------------------------------------------------------
+    // `grain vault` command group (tasks 5.1-5.3)
+    // -----------------------------------------------------------------------
+
+    fn parse_vault(args: &[&str]) -> Result<Entry, clap::Error> {
+        parse_entry_from(std::iter::once("grain").chain(args.iter().copied()))
+    }
+
+    fn json_flag(args: &[&str]) -> bool {
+        let entry = parse_vault(args).expect("parse");
+        crate::human::json_mode(&entry.cli.command)
+    }
+
+    #[test]
+    fn vault_read_only_commands_accept_json() {
+        for args in [
+            vec!["vault", "status", "--json"],
+            vec!["vault", "list", "--json"],
+            vec!["vault", "list", "--limit", "5", "--offset", "2", "--json"],
+            vec!["vault", "agent", "list", "--json"],
+        ] {
+            let entry = parse_vault(&args).unwrap_or_else(|error| panic!("{args:?}: {error}"));
+            assert_eq!(entry.mode, Mode::Run);
+            assert!(json_flag(&args), "--json should be enabled for {args:?}");
+        }
+    }
+
+    #[test]
+    fn vault_write_commands_do_not_accept_json() {
+        for args in [
+            vec!["vault", "init", "--password-stdin", "--json"],
+            vec!["vault", "unlock", "--password-stdin", "--json"],
+            vec!["vault", "lock", "--json"],
+            vec!["vault", "passwd", "--new-password-stdin", "--json"],
+            vec!["vault", "agent", "create", "--label", "ci", "--json"],
+            vec!["vault", "agent", "revoke", "--label", "ci", "--json"],
+        ] {
+            let error = parse_vault(&args).expect_err("write command with --json must fail");
+            assert_eq!(
+                error.kind(),
+                clap::error::ErrorKind::UnknownArgument,
+                "{args:?}"
+            );
+            // clap usage errors exit 2 (§7.6).
+            assert_eq!(error.exit_code(), 2);
+        }
+    }
+
+    #[test]
+    fn vault_write_commands_require_stdin_flags_and_valid_credentials_for_parse() {
+        // init/passwd require their stdin flag.
+        for args in [vec!["vault", "init"], vec!["vault", "passwd"]] {
+            assert!(parse_vault(&args).is_err(), "{args:?}");
+        }
+        // unlock requires exactly one credential source.
+        assert!(parse_vault(&["vault", "unlock"]).is_err());
+        assert!(parse_vault(&[
+            "vault",
+            "unlock",
+            "--password-stdin",
+            "--recovery-code-stdin"
+        ])
+        .is_err());
+        assert!(parse_vault(&["vault", "unlock", "--password-stdin"]).is_ok());
+        assert!(parse_vault(&["vault", "unlock", "--recovery-code-stdin"]).is_ok());
+        assert!(parse_vault(&["vault", "unlock", "--keyfile", "grain.key"]).is_ok());
+        // Secrets are never accepted on argv.
+        let help = parse_vault(&["vault", "init", "--help"])
+            .expect_err("help")
+            .to_string();
+        for forbidden in ["--password ", "--password=", "--new-password "] {
+            assert!(!help.contains(forbidden), "secret flag leaked: {forbidden}");
+        }
+        assert!(help.contains("--password-stdin"));
+    }
+
+    #[test]
+    fn vault_agent_subcommands_parse() {
+        let entry = parse_vault(&["vault", "agent", "create", "--label", "ci"]).expect("create");
+        assert_eq!(entry.mode, Mode::Run);
+        assert!(!json_flag(&["vault", "agent", "create", "--label", "ci"]));
+        let entry = parse_vault(&["vault", "agent", "revoke", "--label", "ci"]).expect("revoke");
+        assert_eq!(entry.mode, Mode::Run);
+        assert!(!json_flag(&["vault", "agent", "revoke", "--label", "ci"]));
     }
 }

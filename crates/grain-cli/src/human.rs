@@ -13,7 +13,7 @@ use serde_json::Value;
 use crate::{
     Command, DaemonCmd, DaemonSub, DiskCmd, DiskSub, DoctorCmd, DoctorSub, DriftCmd, DriftSub,
     IndexCmd, IndexSub, McpCmd, McpSub, NotesCmd, NotesSub, SettingsCmd, SettingsSub, TrashCmd,
-    TrashSub,
+    TrashSub, VaultAgentCmd, VaultAgentSub, VaultCmd, VaultSub,
 };
 
 /// `true` when the command was invoked with `--json` (only registered on
@@ -59,6 +59,17 @@ pub(crate) fn json_mode(command: &Command) -> bool {
         },
         Command::Disk(DiskCmd { command }) => match command {
             DiskSub::Usage { json } => *json,
+        },
+        Command::Vault(VaultCmd { command }) => match command {
+            VaultSub::Status { json } | VaultSub::List { json, .. } => *json,
+            VaultSub::Init { .. }
+            | VaultSub::Unlock { .. }
+            | VaultSub::Lock
+            | VaultSub::Passwd { .. } => false,
+            VaultSub::Agent(VaultAgentCmd { command }) => match command {
+                VaultAgentSub::List { json } => *json,
+                VaultAgentSub::Create { .. } | VaultAgentSub::Revoke { .. } => false,
+            },
         },
         Command::Skill | Command::Bench(_) => false,
     }

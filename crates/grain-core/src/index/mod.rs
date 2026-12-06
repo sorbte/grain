@@ -894,7 +894,9 @@ impl IndexManager {
         let mut writer: IndexWriter = index
             .writer_with_num_threads(1, REBUILD_WRITER_BUDGET)
             .map_err(|error| tantivy_error("创建重建 writer 失败", error))?;
-        let mut meta = Connection::open(dir.join(INDEX_META_DB_NAME))?;
+        let mut meta = Connection::open(crate::platform::path_for_external_library(
+            &dir.join(INDEX_META_DB_NAME),
+        ))?;
         init_scan_schema(&meta)?;
 
         let mut doc_count: usize = 0;
@@ -1181,7 +1183,7 @@ fn open_generation(root: &Path, number: u64) -> std::result::Result<Generation, 
         .writer_with_num_threads(1, INCREMENTAL_WRITER_BUDGET)
         .map_err(|error| format!("创建索引 writer 失败：{error}"))?;
     let meta_path = dir.join(INDEX_META_DB_NAME);
-    let meta = Connection::open(&meta_path)
+    let meta = Connection::open(crate::platform::path_for_external_library(&meta_path))
         .map_err(|error| format!("打开 notes_scan 侧车失败 {}: {error}", meta_path.display()))?;
     init_scan_schema(&meta).map_err(|error| format!("初始化 notes_scan 侧车失败：{error}"))?;
     Ok(Generation {
@@ -1289,7 +1291,7 @@ pub fn read_generation_meta(dir: &Path, key: &str) -> Result<Option<String>> {
     if !meta_path.is_file() {
         return Ok(None);
     }
-    let meta = Connection::open(&meta_path)?;
+    let meta = Connection::open(crate::platform::path_for_external_library(&meta_path))?;
     Ok(meta
         .query_row(
             "SELECT value FROM meta WHERE key = ?1",

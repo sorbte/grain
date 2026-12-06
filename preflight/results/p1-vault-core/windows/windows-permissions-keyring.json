@@ -1,0 +1,307 @@
+{
+  "v": 1,
+  "task": "6.2,6.5",
+  "kind": "vault-windows-platform-evidence",
+  "generatedAt": "2026-12-06T10:29:17.037Z",
+  "os": "windows",
+  "rep": {
+    "osVersion": "Microsoft Windows 11 专业版 10.0.26100",
+    "cpu": "11th Gen Intel(R) Core(TM) i7-11700 @ 2.50GHz",
+    "ramGb": 31.9,
+    "arch": "AMD64"
+  },
+  "binary": {
+    "path": "target/debug/grain.exe",
+    "sha256": "6b598a40fedf783c2f0b5ba51013f88c5d30e71fcf4f5c32778e3330bf8c262d"
+  },
+  "checks": {
+    "permissions": {
+      "paths": 9,
+      "allPrivate": true,
+      "ok": true,
+      "records": [
+        {
+          "path": ".buildtmp\\p1-vault-evidence\\windows\\acl\\secrets",
+          "owner": "root\\xian",
+          "rules": [
+            {
+              "identity": "NT AUTHORITY\\SYSTEM",
+              "type": "Allow",
+              "rights": "Read, Synchronize",
+              "inherited": false
+            },
+            {
+              "identity": "BUILTIN\\Administrators",
+              "type": "Allow",
+              "rights": "Read, Synchronize",
+              "inherited": false
+            },
+            {
+              "identity": "root\\xian",
+              "type": "Allow",
+              "rights": "FullControl",
+              "inherited": false
+            }
+          ],
+          "verdict": {
+            "currentUserAllowed": true,
+            "broadAllowAces": 0,
+            "ok": true
+          }
+        },
+        {
+          "path": ".buildtmp\\p1-vault-evidence\\windows\\acl\\secrets\\.vault",
+          "owner": "root\\xian",
+          "rules": [
+            {
+              "identity": "root\\xian",
+              "type": "Allow",
+              "rights": "FullControl",
+              "inherited": true
+            },
+            {
+              "identity": "NT AUTHORITY\\SYSTEM",
+              "type": "Allow",
+              "rights": "Read, Synchronize",
+              "inherited": true
+            },
+            {
+              "identity": "BUILTIN\\Administrators",
+              "type": "Allow",
+              "rights": "Read, Synchronize",
+              "inherited": true
+            }
+          ],
+          "verdict": {
+            "currentUserAllowed": true,
+            "broadAllowAces": 0,
+            "ok": true
+          }
+        },
+        {
+          "path": ".buildtmp\\p1-vault-evidence\\windows\\acl\\secrets\\.vault\\wraps",
+          "owner": "root\\xian",
+          "rules": [
+            {
+              "identity": "root\\xian",
+              "type": "Allow",
+              "rights": "FullControl",
+              "inherited": true
+            },
+            {
+              "identity": "NT AUTHORITY\\SYSTEM",
+              "type": "Allow",
+              "rights": "Read, Synchronize",
+              "inherited": true
+            },
+            {
+              "identity": "BUILTIN\\Administrators",
+              "type": "Allow",
+              "rights": "Read, Synchronize",
+              "inherited": true
+            }
+          ],
+          "verdict": {
+            "currentUserAllowed": true,
+            "broadAllowAces": 0,
+            "ok": true
+          }
+        },
+        {
+          "path": ".buildtmp\\p1-vault-evidence\\windows\\acl\\secrets\\.vault\\meta.json",
+          "owner": "root\\xian",
+          "rules": [
+            {
+              "identity": "root\\xian",
+              "type": "Allow",
+              "rights": "FullControl",
+              "inherited": true
+            },
+            {
+              "identity": "NT AUTHORITY\\SYSTEM",
+              "type": "Allow",
+              "rights": "Read, Synchronize",
+              "inherited": true
+            },
+            {
+              "identity": "BUILTIN\\Administrators",
+              "type": "Allow",
+              "rights": "Read, Synchronize",
+              "inherited": true
+            }
+          ],
+          "verdict": {
+            "currentUserAllowed": true,
+            "broadAllowAces": 0,
+            "ok": true
+          }
+        },
+        {
+          "path": ".buildtmp\\p1-vault-evidence\\windows\\acl\\.grain\\vault-state.json",
+          "owner": "root\\xian",
+          "rules": [
+            {
+              "identity": "root\\xian",
+              "type": "Allow",
+              "rights": "FullControl",
+              "inherited": true
+            }
+          ],
+          "verdict": {
+            "currentUserAllowed": true,
+            "broadAllowAces": 0,
+            "ok": true
+          }
+        },
+        {
+          "path": ".buildtmp\\p1-vault-evidence\\windows\\keyfile\\grain.key",
+          "owner": "root\\xian",
+          "rules": [
+            {
+              "identity": "root\\xian",
+              "type": "Allow",
+              "rights": "FullControl",
+              "inherited": true
+            },
+            {
+              "identity": "NT AUTHORITY\\SYSTEM",
+              "type": "Allow",
+              "rights": "Read, Synchronize",
+              "inherited": true
+            },
+            {
+              "identity": "BUILTIN\\Administrators",
+              "type": "Allow",
+              "rights": "Read, Synchronize",
+              "inherited": true
+            }
+          ],
+          "verdict": {
+            "currentUserAllowed": true,
+            "broadAllowAces": 0,
+            "ok": true
+          }
+        },
+        {
+          "path": ".buildtmp\\p1-vault-evidence\\windows\\acl\\secrets\\.vault\\wraps\\a2095bcdc821206b.json",
+          "owner": "root\\xian",
+          "rules": [
+            {
+              "identity": "root\\xian",
+              "type": "Allow",
+              "rights": "FullControl",
+              "inherited": true
+            },
+            {
+              "identity": "NT AUTHORITY\\SYSTEM",
+              "type": "Allow",
+              "rights": "Read, Synchronize",
+              "inherited": true
+            },
+            {
+              "identity": "BUILTIN\\Administrators",
+              "type": "Allow",
+              "rights": "Read, Synchronize",
+              "inherited": true
+            }
+          ],
+          "verdict": {
+            "currentUserAllowed": true,
+            "broadAllowAces": 0,
+            "ok": true
+          }
+        },
+        {
+          "path": ".buildtmp\\p1-vault-evidence\\windows\\acl\\secrets\\.vault\\wraps\\d44c147a6fe4afd4.json",
+          "owner": "root\\xian",
+          "rules": [
+            {
+              "identity": "root\\xian",
+              "type": "Allow",
+              "rights": "FullControl",
+              "inherited": true
+            },
+            {
+              "identity": "NT AUTHORITY\\SYSTEM",
+              "type": "Allow",
+              "rights": "Read, Synchronize",
+              "inherited": true
+            },
+            {
+              "identity": "BUILTIN\\Administrators",
+              "type": "Allow",
+              "rights": "Read, Synchronize",
+              "inherited": true
+            }
+          ],
+          "verdict": {
+            "currentUserAllowed": true,
+            "broadAllowAces": 0,
+            "ok": true
+          }
+        },
+        {
+          "path": ".buildtmp\\p1-vault-evidence\\windows\\acl\\secrets\\.vault\\wraps\\f8e182847932c8bd.json",
+          "owner": "root\\xian",
+          "rules": [
+            {
+              "identity": "root\\xian",
+              "type": "Allow",
+              "rights": "FullControl",
+              "inherited": true
+            },
+            {
+              "identity": "NT AUTHORITY\\SYSTEM",
+              "type": "Allow",
+              "rights": "Read, Synchronize",
+              "inherited": true
+            },
+            {
+              "identity": "BUILTIN\\Administrators",
+              "type": "Allow",
+              "rights": "Read, Synchronize",
+              "inherited": true
+            }
+          ],
+          "verdict": {
+            "currentUserAllowed": true,
+            "broadAllowAces": 0,
+            "ok": true
+          }
+        }
+      ]
+    },
+    "longPath": {
+      "ok": true,
+      "detail": "pathLength=291 initExit=0 meta=True",
+      "result": {
+        "pathLength": 291,
+        "statusExit": 0,
+        "initExit": 0,
+        "metaExists": true
+      }
+    },
+    "keyringProbe": {
+      "ok": true,
+      "detail": "available=True write=True read=True delete=True",
+      "probe": {
+        "available": true,
+        "cleanupOk": true,
+        "deleteOk": true,
+        "os": "windows",
+        "outcome": "available",
+        "readOk": true,
+        "writeOk": true
+      }
+    },
+    "persistentSession": {
+      "ok": true,
+      "initExit": 0,
+      "unlockExit": 0,
+      "persistent": true,
+      "expiresAt": null,
+      "keyringState": "available"
+    }
+  },
+  "pass": true
+}

@@ -1,0 +1,83 @@
+{
+  "v": 1,
+  "change": "p1-vault-core",
+  "spec": "local-daemon",
+  "generatedAt": "2026-12-06T10:55:08.417Z",
+  "commit": "6ffd61f",
+  "method": "implementer scenario→test/evidence mapping; mapped commands were executed on Windows 11 native + WSL2 Ubuntu 22.04/ext4 (see docs/p1-vault-acceptance.md)",
+  "independent": false,
+  "independenceNote": "not an independent verify: an independent spec-verify pass must re-run the mapped commands before archiving",
+  "criteria": {
+    "PASS": "scenario covered by executed automated test or generated evidence",
+    "PARTIAL": "partially covered",
+    "NOT_MEASURED": "no automated evidence in this change",
+    "FAIL": "executed evidence contradicts the scenario"
+  },
+  "counts": {
+    "total": 6,
+    "PASS": 6,
+    "PARTIAL": 0,
+    "NOT_MEASURED": 0,
+    "FAIL": 0
+  },
+  "verdict": "PASS",
+  "critical": 0,
+  "scenarios": [
+    {
+      "requirement": "Vault metadata opened read-only at startup",
+      "scenario": "Startup without a vault",
+      "status": "PASS",
+      "evidence": [
+        "cargo test -p grain-server --lib vault_tests::vault_startup_without_vault_is_ready_readonly_and_creates_no_skeleton"
+      ],
+      "note": "ready=true, status exists=false, no skeleton"
+    },
+    {
+      "requirement": "Vault metadata opened read-only at startup",
+      "scenario": "Corrupt vault metadata is not overwritten",
+      "status": "PASS",
+      "evidence": [
+        "cargo test -p grain-server --lib vault_tests::vault_startup_with_corrupt_metadata_is_ready_and_status_is_io"
+      ],
+      "note": "ready unaffected; status E_IO; bytes unchanged"
+    },
+    {
+      "requirement": "Vault metadata opened read-only at startup",
+      "scenario": "Startup does not create a vault skeleton",
+      "status": "PASS",
+      "evidence": [
+        "cargo test -p grain-server --lib vault_tests::vault_startup_without_vault_is_ready_readonly_and_creates_no_skeleton"
+      ],
+      "note": "no secrets/notes created"
+    },
+    {
+      "requirement": "Lock pending and lazy session restore",
+      "scenario": "Startup with lockPending",
+      "status": "PASS",
+      "evidence": [
+        "cargo test -p grain-server --lib vault_tests::vault_startup_with_lock_pending_skips_keyring_restore"
+      ],
+      "note": "skips restore/probe; explicit unlock clears pending"
+    },
+    {
+      "requirement": "Lock pending and lazy session restore",
+      "scenario": "Session is restored lazily, not at startup",
+      "status": "PASS",
+      "evidence": [
+        "cargo test -p grain-core --lib vault::tests::keyring_restore_is_lazy_and_not_done_at_startup",
+        "cargo test -p grain-server --lib vault_tests::vault_shutdown_keeps_the_keyring_cache_entry"
+      ],
+      "note": "status stays locked until first secrets access"
+    },
+    {
+      "requirement": "Lock pending and lazy session restore",
+      "scenario": "Shutdown clears memory and preserves the keyring cache",
+      "status": "PASS",
+      "evidence": [
+        "cargo test -p grain-server --lib vault_tests::vault_shutdown_keeps_the_keyring_cache_entry",
+        "cargo test -p grain-core --lib vault::tests::shutdown_clears_the_dek_without_deleting_the_keyring_entry"
+      ],
+      "note": "DEK cleared; cache entry still present"
+    }
+  ]
+}

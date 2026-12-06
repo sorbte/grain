@@ -31,6 +31,7 @@ use crate::{
 };
 
 mod daemon;
+mod vault;
 
 // IPC method names used by the CLI. Kept as constants so a contract test can
 // assert they are all registered in `grain_core::protocol::IPC_METHODS`.
@@ -52,9 +53,18 @@ const M_TRASH_LIST: &str = "trash.list";
 const M_TRASH_RESTORE: &str = "trash.restore";
 const M_TRASH_PURGE: &str = "trash.purge";
 const M_DISK_USAGE: &str = "disk.usage";
+const M_VAULT_STATUS: &str = "vault.status";
+const M_VAULT_LIST: &str = "vault.list";
+const M_VAULT_CREATE: &str = "vault.create";
+const M_VAULT_UNLOCK: &str = "vault.unlock";
+const M_VAULT_LOCK: &str = "vault.lock";
+const M_VAULT_PASSWD: &str = "vault.passwd";
+const M_VAULT_AGENT_CREATE: &str = "vault.agent.create";
+const M_VAULT_AGENT_LIST: &str = "vault.agent.list";
+const M_VAULT_AGENT_REVOKE: &str = "vault.agent.revoke";
 
 #[cfg(test)]
-const ALL_METHODS: [&str; 18] = [
+const ALL_METHODS: [&str; 27] = [
     M_NOTES_LIST,
     M_NOTES_GET,
     M_NOTES_SEARCH,
@@ -73,6 +83,15 @@ const ALL_METHODS: [&str; 18] = [
     M_TRASH_RESTORE,
     M_TRASH_PURGE,
     M_DISK_USAGE,
+    M_VAULT_STATUS,
+    M_VAULT_LIST,
+    M_VAULT_CREATE,
+    M_VAULT_UNLOCK,
+    M_VAULT_LOCK,
+    M_VAULT_PASSWD,
+    M_VAULT_AGENT_CREATE,
+    M_VAULT_AGENT_LIST,
+    M_VAULT_AGENT_REVOKE,
 ];
 
 /// Execute an ordinary command and return the documented exit code.
@@ -164,6 +183,10 @@ fn dispatch(cli: &Cli) -> Result<i32> {
         Command::Disk(cmd) => {
             let data_dir = resolve_data_dir(cli)?;
             run_disk(&data_dir, &cmd.command)
+        }
+        Command::Vault(cmd) => {
+            let data_dir = resolve_data_dir(cli)?;
+            vault::run(&data_dir, &cmd.command)
         }
     }
 }

@@ -1,0 +1,17 @@
+{
+  "init": {
+    "exitCode": 0,
+    "stdout": "密码库已创建（vaultId=dceafb52788949130eacd76de5700d79）\n恢复码（只显示这一次，请立即抄写到安全位置）：\ne840bcfe-c90968a4-d8fd5f7f-9ea462f2-4c2fe07d-643505e7-b5913089-e8ceeedc\n注意：恢复码不会再次显示；终端历史/截图可能泄漏它，请勿粘贴到不受信任的地方。\n",
+    "stderr": "daemon 未运行，正在启动（首次启动/恢复可能需要一些时间）…\n"
+  },
+  "unlock": {
+    "exitCode": 0,
+    "stdout": "已解锁（不过期持久会话，依赖系统钥匙串；重启后按需恢复）\n",
+    "stderr": ""
+  },
+  "status": {
+    "exitCode": 0,
+    "stdout": "{\"vault\":{\"exists\":true,\"locked\":false,\"session\":{\"expiresAt\":null,\"keyring\":{\"lastProbeAt\":\"2026-12-06T10:29:09.514Z\",\"state\":\"available\"},\"persistent\":true},\"vaultId\":\"dceafb52788949130eacd76de5700d79\"}}\n",
+    "stderr": ""
+  }
+}

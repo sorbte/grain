@@ -9,7 +9,7 @@ use crate::error::GrainError;
 
 /// Every IPC method registered by the P0 daemon. Used by the contract tests
 /// and by clients to fail fast on typos.
-pub const IPC_METHODS: [&str; 34] = [
+pub const IPC_METHODS: [&str; 38] = [
     "runtime.info",
     "daemon.stop",
     "mcp.info",
@@ -36,6 +36,10 @@ pub const IPC_METHODS: [&str; 34] = [
     "vault.create",
     "vault.unlock",
     "vault.lock",
+    "vault.passwd",
+    "vault.agent.create",
+    "vault.agent.list",
+    "vault.agent.revoke",
     "sync.status",
     "sync.init",
     "sync.config",
@@ -47,7 +51,7 @@ pub const IPC_METHODS: [&str; 34] = [
 ];
 
 /// Methods with no parameters (send `{}` or omit `params`).
-pub const IPC_EMPTY_PARAMS: [&str; 8] = [
+pub const IPC_EMPTY_PARAMS: [&str; 11] = [
     "runtime.info",
     "daemon.stop",
     "mcp.info",
@@ -56,6 +60,9 @@ pub const IPC_EMPTY_PARAMS: [&str; 8] = [
     "disk.usage",
     "trash.list",
     "drift.list",
+    "vault.status",
+    "vault.lock",
+    "vault.agent.list",
 ];
 
 pub const JSONRPC_VERSION: &str = "2.0";
@@ -246,6 +253,46 @@ pub struct PageParams {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TsParams {
     pub ts: String,
+}
+
+/// Params for `vault.create`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VaultCreateParams {
+    pub password: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub keyfile: Option<String>,
+}
+
+/// Params for `vault.unlock`: exactly one credential.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VaultUnlockParams {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub password: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub recovery_code: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub keyfile: Option<String>,
+}
+
+/// Params for `vault.passwd` / `vault.agent.*`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VaultPasswdParams {
+    pub new_password: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VaultAgentCreateParams {
+    pub label: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VaultAgentRevokeParams {
+    pub label: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

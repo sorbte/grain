@@ -1,0 +1,744 @@
+{
+  "v": 1,
+  "change": "p1-vault-core",
+  "spec": "vault",
+  "generatedAt": "2026-12-06T10:55:08.324Z",
+  "commit": "6ffd61f",
+  "method": "implementer scenario→test/evidence mapping; mapped commands were executed on Windows 11 native + WSL2 Ubuntu 22.04/ext4 (see docs/p1-vault-acceptance.md)",
+  "independent": false,
+  "independenceNote": "not an independent verify: an independent spec-verify pass must re-run the mapped commands before archiving",
+  "criteria": {
+    "PASS": "scenario covered by executed automated test or generated evidence",
+    "PARTIAL": "partially covered",
+    "NOT_MEASURED": "no automated evidence in this change",
+    "FAIL": "executed evidence contradicts the scenario"
+  },
+  "counts": {
+    "total": 74,
+    "PASS": 74,
+    "PARTIAL": 0,
+    "NOT_MEASURED": 0,
+    "FAIL": 0
+  },
+  "verdict": "PASS",
+  "critical": 0,
+  "scenarios": [
+    {
+      "requirement": "Vault status is read-only and truthful",
+      "scenario": "Status with no vault",
+      "status": "PASS",
+      "evidence": [
+        "cargo test -p grain-core --lib vault::tests::open_readonly_creates_nothing_and_reports_no_vault",
+        "cargo test -p grain-server --lib vault_tests::vault_startup_without_vault_is_ready_readonly_and_creates_no_skeleton",
+        "cargo test -p grain --test vault_cli_e2e"
+      ],
+      "note": "core + daemon + real CLI agree on exists=false/exit 0/no skeleton"
+    },
+    {
+      "requirement": "Vault status is read-only and truthful",
+      "scenario": "Status does not unlock",
+      "status": "PASS",
+      "evidence": [
+        "cargo test -p grain-server --lib vault_tests::vault_startup_with_locked_vault_reports_locked_and_does_not_probe_keyring",
+        "cargo test -p grain --test vault_cli_e2e"
+      ],
+      "note": "status reports locked=true/session=null and never probes the keyring"
+    },
+    {
+      "requirement": "Vault status is read-only and truthful",
+      "scenario": "Corrupt metadata is not reported as usable",
+      "status": "PASS",
+      "evidence": [
+        "cargo test -p grain-core --lib vault::tests::status_reports_corrupt_metadata_as_io_without_overwriting",
+        "cargo test -p grain-server --lib vault_tests::vault_startup_with_corrupt_metadata_is_ready_and_status_is_io"
+      ],
+      "note": "E_IO and file untouched; daemon still ready"
+    },
+    {
+      "requirement": "Vault creation",
+      "scenario": "Successful creation",
+      "status": "PASS",
+      "evidence": [
+        "cargo test -p grain-core --lib vault::tests::init_creates_exactly_one_vault_and_never_starts_a_session",
+        "cargo test -p grain-server --lib vault_tests::ipc_vault_lifecycle_shapes_and_error_codes",
+        "cargo test -p grain --test vault_cli_e2e"
+      ],
+      "note": "meta + password/recovery wraps; recovery code once; no session"
+    },
+    {
+      "requirement": "Vault creation",
+      "scenario": "Existing vault is never overwritten",
+      "status": "PASS",
+      "evidence": [
+        "cargo test -p grain-core --lib vault::tests::init_is_conflict_and_never_overwrites",
+        "cargo test -p grain-server --lib vault_tests::ipc_vault_lifecycle_shapes_and_error_codes"
+      ],
+      "note": "E_CONFLICT and byte-identical files"
+    },
+    {
+      "requirement": "Vault creation",
+      "scenario": "Residual wraps are not a created vault",
+      "status": "PASS",
+      "evidence": [
+        "cargo test -p grain-core --lib vault::tests::init_retry_after_residual_wraps_ignores_the_stale_dek",
+        "preflight/results/p1-vault-core/crash/windows-crash-matrix.json (init.after_password_wrap)"
+      ],
+      "note": "retry overwrites residual wraps and yields one valid vault"
+    },
+    {
+      "requirement": "Recovery code and keyfile handling",
+      "scenario": "Recovery code normalization",
+      "status": "PASS",
+      "evidence": [
+        "cargo test -p grain-core --lib vault::tests::unlock_recovery_code_ignores_hyphens_spaces_and_case",
+        "cargo test -p grain --test vault_cli_e2e"
+      ],
+      "note": "uppercase/spaces/hyphens ignored"
+    },
+    {
+      "requirement": "Recovery code and keyfile handling",
+      "scenario": "Keyfile generated once and reused",
+      "status": "PASS",
+      "evidence": [
+        "cargo test -p grain-core --lib vault::tests::unlock_with_keyfile_generates_it_once_and_reads_it_back",
+        "cargo test -p grain --test vault_cli_e2e",
+        "preflight/results/p1-vault-core/linux/linux-permissions-keyring.json"
+      ],
+      "note": "48 B keyfile, 0600/restricted ACL, unchanged by unlock"
+    },
+    {
+      "requirement": "Recovery code and keyfile handling",
+      "scenario": "Wrong keyfile length",
+      "status": "PASS",
+      "evidence": [
+        "cargo test -p grain-core --lib vault::tests::unlock_with_keyfile_generates_it_once_and_reads_it_back",
+        "cargo test -p grain --test vault_cli_e2e"
+      ],
+      "note": "E_INVALID/exit 2, no session"
+    },
+    {
+      "requirement": "Crash-safe metadata write ordering",
+      "scenario": "Interrupted init leaves no created vault",
+      "status": "PASS",
+      "evidence": [
+        "preflight/results/p1-vault-core/crash/windows-crash-matrix.json (init.after_password_wrap/init.after_recovery_wrap)"
+      ],
+      "note": "real process kill at the two wrap points; no meta.json, retry succeeds"
+    },
+    {
+      "requirement": "Crash-safe metadata write ordering",
+      "scenario": "Directory fsync failure is not success",
+      "status": "PASS",
+      "evidence": [
+        "cargo test -p grain-core --lib vault::tests::init_dir_fsync_failure_is_io_and_leaves_no_vault (Linux)",
+        "cargo test -p grain-core --lib platform::tests"
+      ],
+      "note": "Linux E_IO/dir_fsync_failed; Windows directory persistence is documented best-effort (§5.11)"
+    },
+    {
+      "requirement": "Control-file formats and versions",
+      "scenario": "Unknown fields are ignored",
+      "status": "PASS",
+      "evidence": [
+        "cargo test -p grain-core --lib vault::format"
+      ],
+      "note": "meta/wrap/agent unknown fields round-trip/read"
+    },
+    {
+      "requirement": "Control-file formats and versions",
+      "scenario": "Unsupported version",
+      "status": "PASS",
+      "evidence": [
+        "cargo test -p grain-core --lib vault::format"
+      ],
+      "note": "v>1 => E_UNSUPPORTED, file untouched"
+    },
+    {
+      "requirement": "Control-file formats and versions",
+      "scenario": "Type error versus corruption",
+      "status": "PASS",
+      "evidence": [
+        "cargo test -p grain-core --lib vault::format"
+      ],
+      "note": "wrong type => E_INVALID; truncated JSON => E_IO"
+    },
+    {
+      "requirement": "KDF parameters validated before derivation",
+      "scenario": "Over-limit KDF is rejected without deriving",
+      "status": "PASS",
+      "evidence": [
+        "cargo test -p grain-core --lib vault::kdf::tests::over_limit_params_are_rejected_without_calling_argon2"
+      ],
+      "note": "counting stub proves argon2 is never called"
+    },
+    {
+      "requirement": "KDF parameters validated before derivation",
+      "scenario": "Valid recorded parameters are honored",
+      "status": "PASS",
+      "evidence": [
+        "cargo test -p grain-core --lib vault::kdf::tests::valid_recorded_params_are_honored",
+        "GRAIN_TEST_SLOW_KDF=1 cargo test -p grain-core --lib vault::kdf::tests::production_argon2id_derives_and_is_deterministic"
+      ],
+      "note": "recorded m/t/p/salt drive derivation"
+    },
+    {
+      "requirement": "KDF parameters validated before derivation",
+      "scenario": "Keyfile KDF fields are validated",
+      "status": "PASS",
+      "evidence": [
+        "cargo test -p grain-core --lib vault::kdf::tests::hkdf_fields_are_validated_and_derivation_is_deterministic",
+        "cargo test -p grain-core --lib vault::keys"
+      ],
+      "note": "wrong info/salt length => E_INVALID before deriving"
+    },
+    {
+      "requirement": "Password policy",
+      "scenario": "Too-short password",
+      "status": "PASS",
+      "evidence": [
+        "cargo test -p grain-core --lib vault::password"
+      ],
+      "note": "E_INVALID and no wrap"
+    },
+    {
+      "requirement": "Password policy",
+      "scenario": "Common weak password",
+      "status": "PASS",
+      "evidence": [
+        "cargo test -p grain-core --lib vault::password",
+        "cargo test -p grain --test vault_cli_e2e"
+      ],
+      "note": "case-insensitive weak list => E_INVALID/zero vault files"
+    },
+    {
+      "requirement": "Password policy",
+      "scenario": "Low entropy warns only",
+      "status": "PASS",
+      "evidence": [
+        "cargo test -p grain-core --lib vault::password::tests::low_entropy_warns_but_does_not_block"
+      ],
+      "note": "warning, never E_INVALID"
+    },
+    {
+      "requirement": "Password policy",
+      "scenario": "Twelve CJK code points are accepted",
+      "status": "PASS",
+      "evidence": [
+        "cargo test -p grain-core --lib vault::password::tests::exactly_twelve_code_points_are_accepted"
+      ],
+      "note": "Unicode code points, not bytes"
+    },
+    {
+      "requirement": "Unlock credential semantics",
+      "scenario": "Wrong credential",
+      "status": "PASS",
+      "evidence": [
+        "cargo test -p grain-core --lib vault::tests::unlock_wrong_password_fails_without_a_session_or_leakage",
+        "cargo test -p grain-server --lib vault_tests::ipc_vault_lifecycle_shapes_and_error_codes",
+        "cargo test -p grain --test vault_cli_e2e"
+      ],
+      "note": "E_AUTH, no session, no secret echo"
+    },
+    {
+      "requirement": "Unlock credential semantics",
+      "scenario": "Two password wraps after interrupted passwd",
+      "status": "PASS",
+      "evidence": [
+        "cargo test -p grain-core --lib vault::tests::unlock_tries_every_wrap_of_the_same_type",
+        "preflight/results/p1-vault-core/crash/windows-crash-matrix.json (passwd.after_new_wrap)"
+      ],
+      "note": "both old and new password unlock the same DEK"
+    },
+    {
+      "requirement": "Unlock credential semantics",
+      "scenario": "Missing vault",
+      "status": "PASS",
+      "evidence": [
+        "cargo test -p grain-core --lib vault::tests::unlock_missing_vault_is_not_found_and_writes_nothing"
+      ],
+      "note": "E_NOT_FOUND, no files"
+    },
+    {
+      "requirement": "Session lifetime and no renewal",
+      "scenario": "TTL expiry",
+      "status": "PASS",
+      "evidence": [
+        "cargo test -p grain-core --lib vault::tests::session_ttl_expires_and_access_never_renews_it"
+      ],
+      "note": "manual clock, locked=true after TTL; DEK requiring ops E_AUTH"
+    },
+    {
+      "requirement": "Session lifetime and no renewal",
+      "scenario": "Access does not renew TTL",
+      "status": "PASS",
+      "evidence": [
+        "cargo test -p grain-core --lib vault::tests::session_ttl_expires_and_access_never_renews_it"
+      ],
+      "note": "status/list do not extend expiresAt"
+    },
+    {
+      "requirement": "Session lifetime and no renewal",
+      "scenario": "Persistent session is explicit and visible",
+      "status": "PASS",
+      "evidence": [
+        "cargo test -p grain-core --lib vault::tests::persistent_session_is_explicit_and_requires_the_keyring",
+        "preflight/results/p1-vault-core/windows/windows-permissions-keyring.json (persistentSession)"
+      ],
+      "note": "persistSession + available keyring => persistent=true/expiresAt=null"
+    },
+    {
+      "requirement": "KDF single-flight and memory behavior",
+      "scenario": "Concurrent unlocks serialize",
+      "status": "PASS",
+      "evidence": [
+        "cargo test -p grain-core --lib vault::kdf::tests::single_flight_serializes_concurrent_derivations",
+        "cargo test -p grain-server --lib writer::tests::writer_serializes_probe_jobs_without_overlap"
+      ],
+      "note": "single-flight queue + single writer thread"
+    },
+    {
+      "requirement": "KDF single-flight and memory behavior",
+      "scenario": "Unlock waits for passwd",
+      "status": "PASS",
+      "evidence": [
+        "cargo test -p grain-core --lib vault::kdf::tests::single_flight_serializes_concurrent_derivations",
+        "cargo test -p grain-core --lib vault::tests (init/unlock/passwd use the shared derivation queue)"
+      ],
+      "note": "shared queue by construction; no second argon2 runs concurrently"
+    },
+    {
+      "requirement": "KDF single-flight and memory behavior",
+      "scenario": "Derivation peak is not steady-state RSS",
+      "status": "PASS",
+      "evidence": [
+        "preflight/results/p1-vault-core/memory/windows-argon2-memory.json",
+        "preflight/results/p1-vault-core/memory/linux-argon2-memory.json"
+      ],
+      "note": "peak sampled during derivation, steady state sampled ≥2 s later; reported separately"
+    },
+    {
+      "requirement": "Unlock failure throttling",
+      "scenario": "Lockout after configured failures",
+      "status": "PASS",
+      "evidence": [
+        "cargo test -p grain-core --lib vault::tests::unlock_throttle_locks_after_five_failures_and_restart_clears_it"
+      ],
+      "note": "5 failures => 60 s lockout, no derivation"
+    },
+    {
+      "requirement": "Unlock failure throttling",
+      "scenario": "Correct credential during lockout is rejected",
+      "status": "PASS",
+      "evidence": [
+        "cargo test -p grain-core --lib vault::tests::unlock_throttle_locks_after_five_failures_and_restart_clears_it"
+      ],
+      "note": "same E_AUTH message as a wrong credential"
+    },
+    {
+      "requirement": "Unlock failure throttling",
+      "scenario": "Restart clears the counter",
+      "status": "PASS",
+      "evidence": [
+        "cargo test -p grain-core --lib vault::tests::unlock_throttle_locks_after_five_failures_and_restart_clears_it"
+      ],
+      "note": "fresh manager instance unlocks immediately"
+    },
+    {
+      "requirement": "Lock and lockPending fail-closed semantics",
+      "scenario": "Normal lock",
+      "status": "PASS",
+      "evidence": [
+        "cargo test -p grain-core --lib vault::tests::lock_writes_pending_then_clears_and_deletes_the_cache",
+        "cargo test -p grain-server --lib vault_tests::ipc_vault_lifecycle_shapes_and_error_codes"
+      ],
+      "note": "pending persisted first, DEK cleared, cache deleted, final pending=false"
+    },
+    {
+      "requirement": "Lock and lockPending fail-closed semantics",
+      "scenario": "Keyring deletion failure keeps lockPending",
+      "status": "PASS",
+      "evidence": [
+        "cargo test -p grain-core --lib vault::tests::lock_keyring_delete_failure_keeps_lock_pending"
+      ],
+      "note": "E_IO + lockPending=true"
+    },
+    {
+      "requirement": "Lock and lockPending fail-closed semantics",
+      "scenario": "Startup with lockPending skips keyring restore",
+      "status": "PASS",
+      "evidence": [
+        "cargo test -p grain-server --lib vault_tests::vault_startup_with_lock_pending_skips_keyring_restore",
+        "cargo test -p grain-core --lib vault::tests::unreadable_state_file_fails_closed_and_blocks_keyring_restore"
+      ],
+      "note": "no probe/restore at startup; explicit unlock clears pending"
+    },
+    {
+      "requirement": "Lock and lockPending fail-closed semantics",
+      "scenario": "Unreadable state file fails closed",
+      "status": "PASS",
+      "evidence": [
+        "cargo test -p grain-core --lib vault::tests::unreadable_state_file_fails_closed_and_blocks_keyring_restore",
+        "cargo test -p grain-server --lib vault_tests::vault_startup_with_lock_pending_skips_keyring_restore"
+      ],
+      "note": "treated as lockPending=true"
+    },
+    {
+      "requirement": "Password change repackaging",
+      "scenario": "Successful password change",
+      "status": "PASS",
+      "evidence": [
+        "cargo test -p grain-core --lib vault::tests::passwd_keeps_entry_ciphertext_and_other_wraps_byte_identical",
+        "cargo test -p grain --test vault_cli_e2e"
+      ],
+      "note": "old password fails, entries and other wraps byte-identical"
+    },
+    {
+      "requirement": "Password change repackaging",
+      "scenario": "Locked session",
+      "status": "PASS",
+      "evidence": [
+        "cargo test -p grain-core --lib vault::tests::passwd_requires_an_unlocked_session_and_validates_the_password",
+        "cargo test -p grain-server --lib vault_tests::ipc_vault_lifecycle_shapes_and_error_codes"
+      ],
+      "note": "E_AUTH, zero writes"
+    },
+    {
+      "requirement": "Password change repackaging",
+      "scenario": "Interrupted change leaves both passwords usable",
+      "status": "PASS",
+      "evidence": [
+        "cargo test -p grain-core --lib vault::tests::interrupted_passwd_leaves_both_passwords_usable",
+        "preflight/results/p1-vault-core/crash/windows-crash-matrix.json (passwd.after_new_wrap)"
+      ],
+      "note": "new wrap committed before old wrap deletion"
+    },
+    {
+      "requirement": "Password change repackaging",
+      "scenario": "Weak new password",
+      "status": "PASS",
+      "evidence": [
+        "cargo test -p grain-core --lib vault::tests::passwd_requires_an_unlocked_session_and_validates_the_password",
+        "cargo test -p grain --test vault_cli_e2e"
+      ],
+      "note": "E_INVALID, old password still works"
+    },
+    {
+      "requirement": "Keyring probe and cache rules",
+      "scenario": "Windows Credential Manager available",
+      "status": "PASS",
+      "evidence": [
+        "preflight/results/p1-vault-core/windows/windows-permissions-keyring.json (keyringProbe, persistentSession)"
+      ],
+      "note": "real Windows Credential Manager write-read-delete + cache/session"
+    },
+    {
+      "requirement": "Keyring probe and cache rules",
+      "scenario": "Cached DEK for a replaced vault is discarded",
+      "status": "PASS",
+      "evidence": [
+        "cargo test -p grain-core --lib vault::tests::cached_dek_for_a_replaced_or_expired_session_is_discarded"
+      ],
+      "note": "vaultId mismatch => discard, never used"
+    },
+    {
+      "requirement": "Keyring probe and cache rules",
+      "scenario": "No eager restore at startup",
+      "status": "PASS",
+      "evidence": [
+        "cargo test -p grain-core --lib vault::tests::keyring_restore_is_lazy_and_not_done_at_startup",
+        "cargo test -p grain-server --lib vault_tests::vault_shutdown_keeps_the_keyring_cache_entry"
+      ],
+      "note": "restore only on first secrets access; startup stays locked"
+    },
+    {
+      "requirement": "Keyring unavailability degrades truthfully",
+      "scenario": "Linux or WSL without Secret Service",
+      "status": "PASS",
+      "evidence": [
+        "preflight/results/p1-vault-core/linux/linux-permissions-keyring.json (keyringDegradedSession, keyringProbeRecorded)"
+      ],
+      "note": "process-local session only; status reports keyring unavailable"
+    },
+    {
+      "requirement": "Keyring unavailability degrades truthfully",
+      "scenario": "Persistent session is not claimed without a keyring",
+      "status": "PASS",
+      "evidence": [
+        "cargo test -p grain-core --lib vault::tests::persistent_session_is_explicit_and_requires_the_keyring",
+        "preflight/results/p1-vault-core/linux/linux-permissions-keyring.json"
+      ],
+      "note": "persistSession=true degrades to TTL session"
+    },
+    {
+      "requirement": "Agent creation and listing",
+      "scenario": "Create and list",
+      "status": "PASS",
+      "evidence": [
+        "cargo test -p grain-core --lib vault::agent",
+        "cargo test -p grain-server --lib vault_tests::ipc_vault_lifecycle_shapes_and_error_codes",
+        "cargo test -p grain --test vault_cli_e2e"
+      ],
+      "note": "code printed once; list exposes only label/fingerprint/createdAt"
+    },
+    {
+      "requirement": "Agent creation and listing",
+      "scenario": "Duplicate label",
+      "status": "PASS",
+      "evidence": [
+        "cargo test -p grain-core --lib vault::agent::tests::create_list_and_revoke_work_without_exposing_the_code",
+        "cargo test -p grain-server --lib vault_tests::ipc_vault_lifecycle_shapes_and_error_codes"
+      ],
+      "note": "E_CONFLICT, existing material unchanged"
+    },
+    {
+      "requirement": "Agent creation and listing",
+      "scenario": "Locked vault cannot create",
+      "status": "PASS",
+      "evidence": [
+        "cargo test -p grain-core --lib vault::tests::agent_create_list_revoke_and_use_without_a_session",
+        "cargo test -p grain-server --lib vault_tests::ipc_vault_lifecycle_shapes_and_error_codes"
+      ],
+      "note": "E_AUTH, no material"
+    },
+    {
+      "requirement": "Agent creation and listing",
+      "scenario": "Material outside the data directory",
+      "status": "PASS",
+      "evidence": [
+        "cargo test -p grain-core --lib vault::agent::tests::data_directory_contains_no_agent_material",
+        "cargo test -p grain-server --lib vault_tests::agent_materials_are_outside_the_data_directory"
+      ],
+      "note": "machine-level dir only; nothing under the data directory"
+    },
+    {
+      "requirement": "Agent credential verification and throttling",
+      "scenario": "Valid agent key",
+      "status": "PASS",
+      "evidence": [
+        "cargo test -p grain-core --lib vault::agent::tests::verify_agent_accepts_only_valid_material"
+      ],
+      "note": "constant-time fingerprint match; no session/cache created"
+    },
+    {
+      "requirement": "Agent credential verification and throttling",
+      "scenario": "Invalid or revoked agent key",
+      "status": "PASS",
+      "evidence": [
+        "cargo test -p grain-core --lib vault::agent::tests::verify_agent_accepts_only_valid_material",
+        "cargo test -p grain-server --lib vault_tests::ipc_vault_lifecycle_shapes_and_error_codes"
+      ],
+      "note": "E_AUTH without revealing label existence"
+    },
+    {
+      "requirement": "Agent credential verification and throttling",
+      "scenario": "Per-label failure limit",
+      "status": "PASS",
+      "evidence": [
+        "cargo test -p grain-core --lib vault::agent::tests::per_label_throttle_locks_only_that_label"
+      ],
+      "note": "locked label rejects correct key; other labels unaffected"
+    },
+    {
+      "requirement": "Agent revocation and corruption tolerance",
+      "scenario": "Revoked key no longer validates",
+      "status": "PASS",
+      "evidence": [
+        "cargo test -p grain-core --lib vault::agent::tests::verify_agent_accepts_only_valid_material",
+        "cargo test -p grain-server --lib vault_tests::ipc_vault_lifecycle_shapes_and_error_codes"
+      ],
+      "note": "immediate E_AUTH after revoke"
+    },
+    {
+      "requirement": "Agent revocation and corruption tolerance",
+      "scenario": "Corrupt material is isolated",
+      "status": "PASS",
+      "evidence": [
+        "cargo test -p grain-core --lib vault::agent::tests::corrupt_materials_are_skipped_and_treated_as_invalid",
+        "cargo test -p grain-core --lib doctor::tests::vault_doctor_reports_corrupt_agent_material_without_touching_it"
+      ],
+      "note": "treated invalid; main vault unaffected; doctor reports"
+    },
+    {
+      "requirement": "Entry encryption and AAD binding",
+      "scenario": "Round trip under the bound AAD",
+      "status": "PASS",
+      "evidence": [
+        "cargo test -p grain-core --lib vault::entry"
+      ],
+      "note": "ordered fields round-trip"
+    },
+    {
+      "requirement": "Entry encryption and AAD binding",
+      "scenario": "AAD path mismatch fails",
+      "status": "PASS",
+      "evidence": [
+        "cargo test -p grain-core --lib vault::entry"
+      ],
+      "note": "E_IO + reason=secret_integrity, no plaintext"
+    },
+    {
+      "requirement": "Entry encryption and AAD binding",
+      "scenario": "Ciphertext cannot be copied to another path",
+      "status": "PASS",
+      "evidence": [
+        "cargo test -p grain-core --lib vault::entry"
+      ],
+      "note": "copy fails; reseal is the only rename path"
+    },
+    {
+      "requirement": "Entry payload validation",
+      "scenario": "Payload limits",
+      "status": "PASS",
+      "evidence": [
+        "cargo test -p grain-core --lib vault::entry"
+      ],
+      "note": "duplicate/invalid keys, per-value 8 KiB, total 16 KiB"
+    },
+    {
+      "requirement": "Entry payload validation",
+      "scenario": "Unsupported payload or block version",
+      "status": "PASS",
+      "evidence": [
+        "cargo test -p grain-core --lib vault::entry"
+      ],
+      "note": "v>1 => E_UNSUPPORTED, no plaintext"
+    },
+    {
+      "requirement": "Entry metadata listing without unlock",
+      "scenario": "Locked vault still lists metadata",
+      "status": "PASS",
+      "evidence": [
+        "cargo test -p grain-core --lib vault::tests::list_reads_plaintext_metadata_without_unlock_and_keeps_the_tree_unchanged",
+        "cargo test -p grain-server --lib vault_tests::ipc_vault_list_is_readonly_paginated_and_unlock_free"
+      ],
+      "note": "no unlock, no file changes"
+    },
+    {
+      "requirement": "Entry metadata listing without unlock",
+      "scenario": "Pagination contract",
+      "status": "PASS",
+      "evidence": [
+        "cargo test -p grain-core --lib vault::tests::list_reads_plaintext_metadata_without_unlock_and_keeps_the_tree_unchanged",
+        "cargo test -p grain-server --lib vault_tests::ipc_vault_list_is_readonly_paginated_and_unlock_free"
+      ],
+      "note": "default 100/max 1000/offset; path ascending"
+    },
+    {
+      "requirement": "Entry metadata listing without unlock",
+      "scenario": "No vault means empty success",
+      "status": "PASS",
+      "evidence": [
+        "cargo test -p grain-core --lib vault::tests::list_without_a_vault_is_an_empty_success_and_creates_nothing",
+        "cargo test -p grain --test vault_cli_e2e"
+      ],
+      "note": "empty page, exit 0, no secrets/"
+    },
+    {
+      "requirement": "Filesystem permissions and platform failure",
+      "scenario": "Linux permissions verified",
+      "status": "PASS",
+      "evidence": [
+        "preflight/results/p1-vault-core/linux/linux-permissions-keyring.json (permissions)"
+      ],
+      "note": "0700 dirs / 0600 files on ext4"
+    },
+    {
+      "requirement": "Filesystem permissions and platform failure",
+      "scenario": "Linux over-wide permissions fail closed",
+      "status": "PASS",
+      "evidence": [
+        "preflight/results/p1-vault-core/linux/linux-permissions-keyring.json (widePermissionsFailClosed)",
+        "cargo test -p grain-core --lib vault::tests::vault_permissions_fail_closed_on_wide_paths (Linux)"
+      ],
+      "note": "over-wide vault permissions => E_IO until doctor --fix-acl (verified)"
+    },
+    {
+      "requirement": "Filesystem permissions and platform failure",
+      "scenario": "/mnt data directory follows the P0 rejection contract",
+      "status": "PASS",
+      "evidence": [
+        "preflight/results/p1-vault-core/linux/linux-permissions-keyring.json (mntRejected)",
+        "cargo test -p grain-core --lib layout::tests"
+      ],
+      "note": "the existing P0 E_INVALID(reason=unsupported_filesystem) contract is preserved; no vault file is created"
+    },
+    {
+      "requirement": "Filesystem permissions and platform failure",
+      "scenario": "Windows ACL cannot be enforced",
+      "status": "PASS",
+      "evidence": [
+        "cargo test -p grain-core --lib doctor::tests::fix_acl_failure_reports_finding_and_exit_3",
+        "cargo test -p grain-core --lib platform::tests::verify_private_missing_path_is_e_io"
+      ],
+      "note": "DACL replacement failure surfaces E_IO/finding (non-NTFS product environment not available; fault-injected)"
+    },
+    {
+      "requirement": "Filesystem permissions and platform failure",
+      "scenario": "Agent directory is outside the data directory",
+      "status": "PASS",
+      "evidence": [
+        "cargo test -p grain-core --lib vault::agent::tests::data_directory_contains_no_agent_material",
+        "cargo test -p grain-server --lib vault_tests::agent_materials_are_outside_the_data_directory"
+      ],
+      "note": "machine-level state dir only; E_IO if it cannot be created outside"
+    },
+    {
+      "requirement": "Vault write-lock serialization",
+      "scenario": "Vault write during a long maintenance write",
+      "status": "PASS",
+      "evidence": [
+        "cargo test -p grain-server --lib vault_tests::vault_write_lock_rejects_mutations_during_maintenance_but_keeps_reads_and_state_clean"
+      ],
+      "note": "E_BUSY, no partial vault state"
+    },
+    {
+      "requirement": "Vault write-lock serialization",
+      "scenario": "Vault reads during a write",
+      "status": "PASS",
+      "evidence": [
+        "cargo test -p grain-server --lib vault_tests::vault_write_lock_rejects_mutations_during_maintenance_but_keeps_reads_and_state_clean"
+      ],
+      "note": "status/list/agent list complete while the write lock is held"
+    },
+    {
+      "requirement": "Stable vault error codes",
+      "scenario": "Stable error-code mapping",
+      "status": "PASS",
+      "evidence": [
+        "cargo test -p grain-core --lib vault::*",
+        "cargo test -p grain-server --lib vault_tests",
+        "cargo test -p grain --test vault_cli_e2e"
+      ],
+      "note": "E_AUTH/E_IO/E_CONFLICT/E_INVALID/E_UNSUPPORTED as specified"
+    },
+    {
+      "requirement": "No secret material leakage",
+      "scenario": "Init output does not echo the password",
+      "status": "PASS",
+      "evidence": [
+        "cargo test -p grain --test vault_cli_e2e"
+      ],
+      "note": "stdout/stderr asserted free of the password"
+    },
+    {
+      "requirement": "No secret material leakage",
+      "scenario": "Unlock errors do not leak credentials",
+      "status": "PASS",
+      "evidence": [
+        "cargo test -p grain-core --lib vault::tests::unlock_wrong_password_fails_without_a_session_or_leakage",
+        "cargo test -p grain --test vault_cli_e2e"
+      ],
+      "note": "only event/code/reason"
+    },
+    {
+      "requirement": "No secret material leakage",
+      "scenario": "Ciphertext storage excludes plaintext",
+      "status": "PASS",
+      "evidence": [
+        "cargo test -p grain-core --lib vault::entry",
+        "cargo test -p grain-core --lib vault::tests::init_creates_exactly_one_vault_and_never_starts_a_session"
+      ],
+      "note": "block/log/file contain no payload plaintext; recovery hex not in vault files"
+    }
+  ]
+}

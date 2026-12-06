@@ -1,0 +1,93 @@
+{
+  "v": 1,
+  "kind": "p1-vault-core-dependencies",
+  "generatedAt": "2026-12-06T11:05:14.2653140Z",
+  "rep": "win11-dev-01",
+  "platform": "windows",
+  "cargoDeny": {
+    "exitCode": 0,
+    "log": "E:\\M\\Rust\\grain\\preflight\\results\\p1-vault-core\\deps\\cargo-deny.log",
+    "seconds": 1.978,
+    "note": "chrono RUSTSEC-2026-0543 is ignored in deny.toml as an existing P0 dependency with no safe upgrade; recorded as a known dependency-migration item"
+  },
+  "releaseBuild": {
+    "exitCode": 0,
+    "log": "E:\\M\\Rust\\grain\\preflight\\results\\p1-vault-core\\deps\\release-build.log",
+    "seconds": 0.583,
+    "binary": "E:\\M\\Rust\\grain\\target\\release\\grain.exe",
+    "bytes": 18764288,
+    "mib": 17.9,
+    "sha256": "870e2c9b080e5365158b0aad24a3377d6fbbdc0a5596b26fa7bf0fbe255c72ed"
+  },
+  "baseline": {
+    "source": "docs/p0-acceptance-report.md §6 (Windows release 16.87 MiB)",
+    "bytes": 17689477,
+    "deltaBytes": 1074811,
+    "deltaMib": 1.03,
+    "target": "Windows ≤36 MB expected",
+    "status": "pass"
+  },
+  "dependencies": [
+    {
+      "name": "argon2",
+      "version": "0.5.3"
+    },
+    {
+      "name": "aes-gcm",
+      "version": "0.10.3"
+    },
+    {
+      "name": "hkdf",
+      "version": "0.12.4"
+    },
+    {
+      "name": "zeroize",
+      "version": "1.9.2"
+    },
+    {
+      "name": "keyring",
+      "version": "4.2.0"
+    },
+    {
+      "name": "base64",
+      "version": "0.22.1"
+    },
+    {
+      "name": "subtle",
+      "version": "2.6.1"
+    },
+    {
+      "name": "keyring-core",
+      "version": "1.1.0"
+    },
+    {
+      "name": "windows-native-keyring-store",
+      "version": "1.1.0"
+    },
+    {
+      "name": "zbus-secret-service-keyring-store",
+      "version": "1.0.1"
+    },
+    {
+      "name": "zbus",
+      "version": "5.19.0"
+    },
+    {
+      "name": "secret-service",
+      "version": "5.2.0"
+    },
+    {
+      "name": "password-hash",
+      "version": "0.5.0"
+    }
+  ],
+  "platforms": {
+    "windows": "release build + cargo deny executed on this host",
+    "linux": "same workspace builds in WSL2/ext4; see preflight/results/p1-vault-core/linux/"
+  },
+  "limitations": [
+    "Windows release size is not directly comparable to Linux size; Linux release size is recorded separately.",
+    "cargo deny verifies the current lockfile only; it is not a vulnerability scan of future updates.",
+    "The chrono advisory exception is a tracked migration item, not a claim that chrono is safe to keep forever."
+  ]
+}

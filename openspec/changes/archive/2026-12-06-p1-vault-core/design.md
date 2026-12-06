@@ -49,7 +49,7 @@ IPC 面：实现 P0 注册表已有的 `vault.status/list/create/unlock/lock`，
 
 ### D4. 密钥层级、KDF 参数与单飞
 
-严格按 §8.2：`DEK` 32 B 随机；`KEK = argon2id(密码, salt) | raw(恢复码/agent 授权码) | HKDF-SHA256(keyfile)`；`wrap = AES-256-GCM(KEK, 12 B nonce, DEK) + KDF 参数`；条目 = `AES-256-GCM(DEK, nonce, AAD)`。argon2id 写死 `m=65536 KiB, t=3, p=1, salt 16 B, output 32 B`，但读取端必须按记录参数解析并先过 §5.13 上限校验（防止被替换 wrap 触发 DoS）；上限校验发生在任何 `argon2` 调用之前，用独立函数 + 单测覆盖。全局单飞：`VaultManager` 内一个 `tokio::sync::Semaphore(1)`（或专用单线程队列）+ `spawn_blocking`，init/unlock/passwd 共用；并发请求等待而不是并行派生。派生只在需要时执行；`passwd` 在派生完成后再取写锁做文件替换，缩短写锁占用。**替代方案**：信任 wrap 参数直接派生（否决：§5.13 明确要求前置校验）；用固定成本参数覆盖记录值（否决：未来参数升级需要 v1 读取路径）。
+严格按 §8.2：`DEK` 32 B 随机；`KEK = argon2id(密码, salt) | raw(恢复码/agent 授权码) | HKDF-SHA256(keyfile)`；`wrap = AES-256-GCM(KEK, 12 B nonce, DEK) + KDF 参数`；条目 = `AES-256-GCM(DEK, nonce, AAD)`。argon2id 写死 `m=65536 KiB, t=3, p=1, salt 16 B, output 32 B`，但读取端必须按记录参数解析并先过 §5.13 上限校验（防止被替换 wrap 触发 DoS）；上限校验发生在任何 `argon2` 调用之前，用独立函数 + 单测覆盖。全局单飞：`VaultManager` 内一个单飞队列，init/unlock/passwd 共用；并发请求等待而不是并行派生。**实现落地（2026-12-06）**：派生在 daemon writer 线程内、单飞队列中执行；vault 写操作持 writer 锁期间派生，短暂阻塞排队写（单次 argon2 约 +65 MiB 峰值、数百 ms），但无部分状态、读命令不受影响；若后续要缩短排队阻塞，可再拆 prepare/commit 两阶段（不在本 change）。**替代方案**：信任 wrap 参数直接派生（否决：§5.13 明确要求前置校验）；用固定成本参数覆盖记录值（否决：未来参数升级需要 v1 读取路径）。
 
 ### D5. 会话状态机
 

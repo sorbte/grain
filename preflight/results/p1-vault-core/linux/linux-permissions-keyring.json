@@ -1,0 +1,152 @@
+{
+  "v": 1,
+  "task": "6.1,6.5",
+  "kind": "vault-linux-platform-evidence",
+  "generatedAt": "2026-12-06T10:41:12.783Z",
+  "os": "linux",
+  "rep": {
+    "distribution": "WSL2 Ubuntu 22.04 (ext4 data directory)",
+    "kernel": "Linux 5.15.167.4-microsoft-standard-WSL2",
+    "machine": "x86_64",
+    "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+    "hostname": "root"
+  },
+  "binary": {
+    "path": "target/debug/grain",
+    "sha256": "b87368c56b0deae094513da202e0bdfb5a8a128ec3e2e425a5eb5fe3a1907027"
+  },
+  "dataDir": {
+    "pathClass": "ext4 under /root (never /mnt/*)",
+    "filesystem": "ext4"
+  },
+  "checks": {
+    "init": {
+      "ok": true,
+      "detail": "exit=0 stderr=daemon 未运行，正在启动（首次启动/恢复可能需要一些时间）…"
+    },
+    "unlock": {
+      "ok": true,
+      "detail": "exit=0"
+    },
+    "mntRejected": {
+      "ok": true,
+      "detail": "exit=2 stderr={\"code\":\"E_INVALID\",\"data\":{\"context\":{\"reason\":\"unsupported_filesystem\"}},\"message\":\"数据目录不能位于 /mnt/*（drvfs）：/mnt/e/grain-vault-probe-should-be-rejected；请使用 ext4 路径\"}"
+    },
+    "keyringDegradedSession": {
+      "ok": true,
+      "detail": "persistSession=true must NOT claim a persistent session without a keyring",
+      "session": {
+        "expiresAt": "2026-12-06T10:50:44.858Z",
+        "keyring": {
+          "lastProbeAt": "2026-12-06T10:40:47.279Z",
+          "state": "unavailable"
+        },
+        "persistent": false
+      }
+    },
+    "lock": {
+      "ok": true,
+      "detail": "exit=0"
+    },
+    "permissions": {
+      "ok": true,
+      "detail": "records=9 keyfileBytes=48",
+      "records": [
+        {
+          "label": "secrets",
+          "path": "secrets",
+          "isDir": true,
+          "expected": "700",
+          "actual": "700",
+          "ok": true
+        },
+        {
+          "label": ".vault",
+          "path": ".vault",
+          "isDir": true,
+          "expected": "700",
+          "actual": "700",
+          "ok": true
+        },
+        {
+          "label": "wraps",
+          "path": "wraps",
+          "isDir": true,
+          "expected": "700",
+          "actual": "700",
+          "ok": true
+        },
+        {
+          "label": "meta.json",
+          "path": "meta.json",
+          "isDir": false,
+          "expected": "600",
+          "actual": "600",
+          "ok": true
+        },
+        {
+          "label": "keyfile",
+          "path": "keyfile",
+          "isDir": false,
+          "expected": "600",
+          "actual": "600",
+          "ok": true
+        },
+        {
+          "label": "wrap",
+          "path": "secrets/.vault/wraps/*.json",
+          "expected": "600",
+          "actual": "600",
+          "ok": true
+        },
+        {
+          "label": "wrap",
+          "path": "secrets/.vault/wraps/*.json",
+          "expected": "600",
+          "actual": "600",
+          "ok": true
+        },
+        {
+          "label": "wrap",
+          "path": "secrets/.vault/wraps/*.json",
+          "expected": "600",
+          "actual": "600",
+          "ok": true
+        },
+        {
+          "label": "vault-state.json",
+          "path": ".grain/vault-state.json",
+          "expected": "600",
+          "actual": "600",
+          "ok": true
+        }
+      ]
+    },
+    "widePermissionsFailClosed": {
+      "ok": true,
+      "detail": "wider-than-private vault permissions must fail E_IO; only doctor --fix-acl repairs"
+    },
+    "keyringProbeRecorded": {
+      "ok": true,
+      "detail": "available=False",
+      "probe": {
+        "available": false,
+        "cleanupOk": false,
+        "deleteOk": false,
+        "os": "linux",
+        "outcome": "unavailable: No default store has been set, so cannot search or create entries",
+        "readOk": false,
+        "writeOk": false
+      }
+    },
+    "vaultSuite": {
+      "ok": true,
+      "detail": "test result: ok. 92 passed; 0 failed; 1 ignored; 0 measured; 339 filtered out; finished in 6.67s"
+    },
+    "ext4DataDir": {
+      "ok": true,
+      "detail": "filesystem=ext4 path=/root/grain-p1-evidence/linux"
+    }
+  },
+  "pass": true
+}

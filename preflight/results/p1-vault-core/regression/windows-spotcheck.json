@@ -1,0 +1,42 @@
+{
+  "v": 1,
+  "kind": "p1-vault-core-regression-spotcheck",
+  "generatedAt": "2026-12-06T11:11:33.4885562Z",
+  "rep": "win11-dev-01",
+  "platform": "windows",
+  "binary": "E:\\M\\Rust\\grain\\target\\release\\grain.exe",
+  "binarySha256": "870e2c9b080e5365158b0aad24a3377d6fbbdc0a5596b26fa7bf0fbe255c72ed",
+  "bench": {
+    "docs": 50000,
+    "exitCode": 0,
+    "seconds": 153.052,
+    "insertMs": 7065,
+    "queryP50Ms": 1.4075,
+    "queryP95Ms": 7.4268,
+    "indexTotalRatio": 1.4751,
+    "segments": 1,
+    "processBoundary": "bench",
+    "out": "E:\\M\\Rust\\grain\\preflight\\results\\p1-vault-core\\regression\\raw\\bench-50000.json"
+  },
+  "daemon": {
+    "dataDir": "E:\\M\\Rust\\grain\\.buildtmp\\rss-residual-windows",
+    "startExitCode": 0,
+    "readySeconds": 12.108,
+    "ready": true,
+    "indexReady": true,
+    "pid": 8276,
+    "workingSetMbAtReadyPlus2s": 40.68,
+    "stopClean": true,
+    "note": "sample is at ready+2s while startup reconciliation may still be running; informational only, not the §9.1 steady-state budget"
+  },
+  "p0Reference": {
+    "daemonSteadyRssMb": 41.89,
+    "source": "preflight/results/p0-final-closure/commit-p95/windows-daemon.json",
+    "note": "historical P0 steady-state reference; the spot check sample is not a new budget"
+  },
+  "limitations": [
+    "Informational spot check only; does not change §9.1 expected/actual thresholds or baselines.",
+    "The daemon sample is taken at ready+2s, while startup reconciliation may still be running; do not compare it 1:1 with the P0 steady-state budget.",
+    "The prepared 50k data dir was reused (warm-start); this is the same protocol used by the P0 daemon harness."
+  ]
+}

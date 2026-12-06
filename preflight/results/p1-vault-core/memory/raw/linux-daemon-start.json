@@ -1,0 +1,5 @@
+{
+  "exitCode": 0,
+  "stdout": "daemon 已就绪（http://127.0.0.1:51659/mcp）\npid: 33862\nport: 51659\n",
+  "stderr": "正在启动 daemon…\n"
+}

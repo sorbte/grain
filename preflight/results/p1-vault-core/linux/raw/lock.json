@@ -1,0 +1,12 @@
+{
+  "exitCode": 0,
+  "stdout": "已锁定（locked=true）；内存中的 DEK 已清除\n",
+  "stderr": "",
+  "argv": [
+    "grain",
+    "--data-dir",
+    "<data>",
+    "vault",
+    "lock"
+  ]
+}

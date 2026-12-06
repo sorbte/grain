@@ -1,0 +1,13 @@
+{
+  "exitCode": 0,
+  "stdout": "ok: true\ncheckedAt: 2026-12-06T10:40:47.881Z\ndurationMs: 0\nsummary: 健康：权威库、索引、漂移留证、回收站与权限检查均通过\n已修复 18 项：\n  /root/grain-p1-evidence/linux/.grain\n  /root/grain-p1-evidence/linux/.grain/authority\n  /root/grain-p1-evidence/linux/.grain/authority/objects\n  /root/grain-p1-evidence/linux/.grain/index\n  /root/grain-p1-evidence/linux/.grain/drift\n  /root/grain-p1-evidence/linux/.grain/shares\n  /root/grain-p1-evidence/linux/.grain/backup-restore\n  /root/grain-p1-evidence/linux/secrets\n  /root/grain-p1-evidence/linux/secrets/.vault\n  /root/grain-p1-evidence/linux/secrets/.vault/wraps\n  /root/grain-p1-evidence/linux/.grain/token\n  /root/grain-p1-evidence/linux/.grain/daemon.lock\n  /root/grain-p1-evidence/linux/.grain/settings.json\n  /root/grain-p1-evidence/linux/secrets/.vault/meta.json\n  /root/grain-p1-evidence/linux/.grain/vault-state.json\n  /root/grain-p1-evidence/linux/secrets/.vault/wraps/1176d18ce3852c54.json\n  /root/grain-p1-evidence/linux/secrets/.vault/wraps/4591b958238b8380.json\n  /root/grain-p1-evidence/linux/secrets/.vault/wraps/e32da04d4a865621.json\n",
+  "stderr": "",
+  "argv": [
+    "grain",
+    "--data-dir",
+    "<data>",
+    "doctor",
+    "check",
+    "--fix-acl"
+  ]
+}

@@ -323,15 +323,19 @@ Entry payload v1 SHALL be UTF-8 JSON with ordered non-empty `fields`; keys MUST 
 - **THEN** it returns an empty page with `total=0` and succeeds without creating `secrets/`
 
 ### Requirement: Filesystem permissions and platform failure
-On Linux, `secrets/.vault/` and its files SHALL be `0700`/`0600` re-verified after creation; wider permissions or a `/mnt/*` data directory MUST fail with `E_IO`. On Windows the DACL MUST be restricted to the current user plus permitted SYSTEM/Administrators read ACEs, and inability to enforce it MUST fail with `E_IO`. Keyfiles and the machine-level agent directory SHALL get the same restricted permissions, with the agent directory outside the data directory.
+Vault secrets/keyfile/agent paths SHALL be restricted to the current user on both platforms, re-verified after creation, and fail closed with `E_IO` when permissions are wider than required or DACL enforcement fails. A `/mnt/*` data directory SHALL be rejected with the existing P0 `E_INVALID` (`reason=unsupported_filesystem`). Agent materials SHALL live outside the data directory.
 
 #### Scenario: Linux permissions verified
 - **WHEN** a vault is created on Linux (ext4)
 - **THEN** `secrets/.vault/`, `meta.json`, wraps and the keyfile have `0700`/`0600` and post-create verification passes
 
 #### Scenario: Linux over-wide permissions fail closed
-- **WHEN** a vault path has permissions wider than the required mode or the data directory is under `/mnt/*`
+- **WHEN** a vault path has permissions wider than the required mode
 - **THEN** the operation fails with `E_IO` and does not continue with widened permissions
+
+#### Scenario: /mnt data directory follows the P0 rejection contract
+- **WHEN** the data directory is under `/mnt/*` (drvfs)
+- **THEN** the operation fails with `E_INVALID` and `context.reason=unsupported_filesystem`, and no vault file is created
 
 #### Scenario: Windows ACL cannot be enforced
 - **WHEN** the Windows DACL cannot be restricted to the current user on a vault path
