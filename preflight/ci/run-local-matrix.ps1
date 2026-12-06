@@ -76,7 +76,10 @@ if (-not $cargo) { throw "cargo not found (install Rust 1.100.1 or add %USERPROF
 $cargoExe = if ($cargo -is [System.Management.Automation.ApplicationInfo]) { $cargo.Source } else { $cargo.FullName }
 $cargoBin = Split-Path $cargoExe -Parent
 $mingw = "E:\msys64\ucrt64\bin"
-$mingwPresent = Test-Path (Join-Path $mingw "x86_64-w64-mingw32-gcc.exe")
+$mingwPresent = $false
+if (Test-Path -LiteralPath "E:\") {
+    $mingwPresent = Test-Path -LiteralPath (Join-Path $mingw "x86_64-w64-mingw32-gcc.exe")
+}
 $env:PATH = "$cargoBin;$env:PATH"
 if ($mingwPresent) { $env:PATH = "$mingw;$env:PATH" }
 # The local dev host uses the pinned GNU toolchain (mingw present). On a
@@ -313,7 +316,7 @@ $record = [ordered]@{
         psVersion     = $PSVersionTable.PSVersion.ToString()
         logicalCpus   = [Environment]::ProcessorCount
         tempDir       = $env:TEMP
-        mingwPresent  = (Test-Path (Join-Path $mingw "x86_64-w64-mingw32-gcc.exe"))
+        mingwPresent  = $mingwPresent
     }
     toolchain        = [ordered]@{
         rustc = $rustcVersion
