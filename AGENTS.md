@@ -11,6 +11,7 @@
 | 改设计 / 评审契约 | `docs/architecture.md` 对应章节 | `docs/feasibility-report.md` |
 | 改代码 / 写实现 | `docs/architecture.md` 相关章节 + `AGENTS.md` §5 | `docs/dual-platform-report.md`、`preflight/` |
 | 提变更 / 写规格 | 先加载 skill `/openspec-propose`；再读 `openspec/config.yaml`、`openspec list` | `docs/architecture.md` 对应 §、`docs/README.md` |
+| 跑 apply / verify / archive | `AGENTS.md` §3.1 → `docs/openspec-workflow.md` | 对应阶段的 skill、`openspec/config.yaml` |
 | 跑验证 / 解释证据 | `preflight/README.md` | `docs/preflight-report.md`、`preflight/results/` |
 | 了解不能承诺什么 | `docs/feasibility-report.md` §6 | `docs/dual-platform-report.md` §6 |
 
@@ -31,39 +32,22 @@
 - 功能/契约变更必须走 OpenSpec（见 §3.1 的强制流程）；`openspec/config.yaml` 的 context/rules/operations 是额外约束，不得绕过。
 - 不确定就记录假设并提问；不要用猜测填补缺失证据。
 - 多代理共享同一文件系统：写作用域要互斥；不要并发写同一文件；改完报告实际路径与 hash。
+- **仓库只收“通用公开”，不收“本地专属（隐私）”**：通用公开指公开可查、对其他人同样成立的信息（平台、系统、CPU/内存等公开要求），可以写进仓库；本地专属是只对某台机器、某个账号或某个本地环境成立的信息，不写进仓库内任何文件（文档、代码、测试、配置、注释、`openspec/**` 产物都一样），具体取值由执行者在本地决定。
+- **对话补充按同一二分过滤**：临时给出的细节先归类，通用公开部分才入库；本地专属部分只在当次执行中遵守；判断不了时归入本地专属，不入库并在回复中说明。
 
 ### 3.1 OpenSpec 执行流程（强制）
 
-**新 change 必须调用 skill `/openspec-propose` 创建全部规划产物**；禁止凭记忆手写 `proposal.md` / `specs/**` / `design.md` / `tasks.md`。每个阶段开始前，必须用 `skill` 工具加载对应 skill，而不是按记忆拼命令：
+固定流程：`apply → verify →（不达标：回 apply / update-change / 修复）→ archive → git commit`。每个阶段开始前必须加载对应 skill：propose → `openspec-propose`、apply → `openspec-apply-change`、verify → `openspec-verify-change`、计划修正 → `openspec-update-change`、archive → `openspec-archive-change`；不得凭记忆拼命令。
 
-| 阶段 | 必须加载的 skill |
-|---|---|
-| 新 change / 补规划 | `openspec-propose`（只做规划，不实现） |
-| 实现 | `openspec-apply-change`（同一 change 可续跑） |
-| 验证 | `openspec-verify-change`（每轮新开 subagent，不用 fork） |
-| 计划修正 | `openspec-update-change`（仅主会话） |
-| 归档 | `openspec-archive-change` |
+强制约束：
 
-固定流程：
+- **verify 由 subagent 执行**，每轮新开（不用 fork），只读、只出报告。
+- verify 报告交回主会话分流：tasks 未完成 → apply 续跑；计划文件有问题 → 主会话 `openspec-update-change`；其余 → apply 直接修复。
+- 最多 3 轮，每轮修完重跑 verify；达标 = 无 CRITICAL 且无 Not verified/跳过项；3 轮不达标或需用户确认 → 停止并列出选项。
+- verify 通过前不得 archive；archive 后再 commit；commit 前工作树干净且证据已入库。
+- `tasks.md` 只写实现/测试/证据，verify/archive/commit 不进 checkbox；`specs/**` 只写对外可观察的行为契约。
 
-```text
-apply → verify →（不达标：回 apply / update-change / 修复）→ archive → git commit
-```
-
-1. **apply、verify 都交给 subagent**，subagent 开始前先加载对应 skill。apply 每个 change 允许续跑；verify 每轮新开（不用 fork），只读、只出报告，不改代码/不归档。
-2. **verify 报告交回主会话**，由主会话判定和分流：
-   - tasks 未完成 → apply subagent 续跑；
-   - 计划文件（proposal/specs/design/tasks）有问题 → 主会话走 `openspec-update-change`；要补任务就补完再 apply；
-   - 其余（代码、配置、文档、测试等）→ apply subagent 直接修复，不走 `openspec-update-change`。
-3. **最多 3 轮**；每轮修完必须重跑 verify。达标 = **无 CRITICAL 且无 Not verified/跳过项**；WARNING、SUGGESTION 只记录，不阻塞。
-4. 3 轮仍不达标，或需要用户确认：**停止**，列出问题和选项，不要继续修/归档。
-
-边界：
-
-- `verify` 是 OpenSpec 验证 skill/流程，不是 `openspec verify` CLI 命令；`openspec validate` 才是 CLI 的格式/规范校验。
-- `tasks.md` 只写实现、测试、证据；**verify/archive/commit 是外部流程，不写进 tasks checkbox**，放在非勾选的 `Workflow follow-up` 说明里。
-- `specs/**` 只写对外可观察的行为契约（行为、错误码、格式、限额、双平台差异）；内部算法/结构/线程模型/取舍写 `design.md`，具体步骤写 `tasks.md`，不要把所有东西都塞进 spec。
-- 未 verify 通过不得 archive；archive 后再 commit；commit 前工作树必须干净且证据已入库。
+阶段职责、分流判定与常见误用见 [docs/openspec-workflow.md](docs/openspec-workflow.md)。
 
 ## 4. 文档规则（渐进式）
 
@@ -108,3 +92,4 @@ apply → verify →（不达标：回 apply / update-change / 修复）→ arch
 - 未加载 `/openspec-propose`（或对应阶段 skill）就凭记忆手写 change 产物、拼 OpenSpec 命令；新 change 不得跳过 propose 直接写 `proposal/specs/design/tasks`。
 - 把 `verify` / `archive` / `commit` 写成 `tasks.md` 的 checkbox，或未 verify 通过就 archive；这三者是外部流程，不是 apply 任务。
 - 把内部实现、算法、线程模型、测试命令、证据路径塞进 `specs/**`；spec 只写对外可观察的行为契约。
+- 把本地专属（隐私）信息写进仓库内的任何文件。
