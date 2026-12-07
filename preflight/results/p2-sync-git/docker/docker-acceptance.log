@@ -1,0 +1,12 @@
+[19:32:09.481] client glibc shim mounted (loader at /lib64/ld-linux-x86-64.so.2; ClientGlibcDir placeholder)
+[19:32:09.776] network=grain-p2sync-net hostPort=49436 root=<path>
+[19:32:10.244] gitea container=745aff23dad3a82df90ad0dfda2a92add55ade4528975860d476c17f9350d9eb
+[19:32:27.433] gitea ready: {"version":"1.27.3"}
+[19:32:39.938] gitea user grain + repos created
+[19:32:40.784] client containers up: grain-p2sync-cli-a grain-p2sync-cli-b
+[19:33:19.457] E2E {"case":"http_two_linux_clients_roundtrip","status":"pass","ms":38659,"detail":"HTTP roundtrip ok: A->B=notes/grain/From A.md B->A=notes/grain/From B.md"}
+[19:33:39.449] E2E {"case":"ssh_real_remote_trusted_host_key","status":"pass","ms":19989,"detail":"SSH real remote ok: trust-host fingerprint SHA256 shown, known_hosts written, push/pull ok (notes/grain/Ssh Note.md)"}
+[19:34:07.253] E2E {"case":"windows_linux_lf_sha256_identity","status":"pass","ms":27146,"detail":"LF/sha256 identity ok: sha256=53FC31A9B313BB5EA5F9794B2593F869C7D170B61F32F9DA29D973A5B5A3775D bytes=119 CR=0 (Windows file == Linux pulled file)"}
+[19:34:33.515] E2E {"case":"real_remote_non_fast_forward_is_conflict_and_remote_unchanged","status":"pass","ms":26254,"detail":"non-fast-forward ok: B push exit=3 E_CONFLICT, remote unchanged (72bad156a746f71728e33a02ff302f9ec731785b	refs/heads/main)"}
+[19:34:33.569] SUMMARY passed=4 failed=0
+[19:34:37.562] cleanup ok: no leftover containers, temp dir deleted, images +0, volumes +0, leftoverVolumes=0

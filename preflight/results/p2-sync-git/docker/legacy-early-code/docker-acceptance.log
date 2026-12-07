@@ -1,0 +1,79 @@
+[14:14:26.898] cleanup ok: no leftover containers, <path> temp dir deleted, images +26, volumes +138
+[14:15:29.046] network=grain-p2sync-net hostPort=49287 root=<path>
+[14:15:29.653] gitea container=b2d8d0aa4446999634664cb941992fbc74d585bb6fe132d750e698c87ee2f3da
+[14:15:50.404] gitea ready: {"version":"1.27.3"}
+[14:15:56.342] gitea user grain + repos created
+[14:15:57.175] client containers up: grain-p2sync-cli-a grain-p2sync-cli-b
+[14:16:24.626] FAILED: A push 失败（exit=3）：错误 [E_IO]: git push 失败：fatal: unable to access 'http://gitea:3000/grain/notes.git/': Could not resolve host: gitea
+
+[14:16:24.632] E2E {"case":"http_two_linux_clients_roundtrip","status":"fail","ms":27451,"detail":"A push 失败（exit=3）：错误 [E_IO]: git push 失败：fatal: unable to access 'http://gitea:3000/grain/notes.git/': Could not resolve host: gitea
+"}
+[14:16:29.074] cleanup ok: no leftover containers, <path> temp dir deleted, images +0, volumes +0
+[14:18:50.956] network=grain-p2sync-net hostPort=65265 root=<path>
+[14:18:51.620] gitea container=26534b9a2ee8874561589aa6121b11d9bec97e3e7d98dc707d1559209471b125
+[14:19:17.540] gitea ready: {"version":"1.27.3"}
+[14:19:24.093] gitea user grain + repos created
+[14:19:25.219] client containers up: grain-p2sync-cli-a grain-p2sync-cli-b
+[14:19:45.782] FAILED: A push 失败（exit=3）：错误 [E_IO]: git push 失败：fatal: could not read Username for 'http://gitea:3000': terminal prompts disabled
+
+[14:19:45.789] E2E {"case":"http_two_linux_clients_roundtrip","status":"fail","ms":20552,"detail":"A push 失败（exit=3）：错误 [E_IO]: git push 失败：fatal: could not read Username for 'http://gitea:3000': terminal prompts disabled
+"}
+[14:19:49.686] cleanup ok: no leftover containers, <path> temp dir deleted, images +0, volumes +0
+[14:22:01.882] network=grain-p2sync-net hostPort=59571 root=<path>
+[14:22:02.326] gitea container=a29ea091bc8e7de8445014d10de72be592d56730d7580cc33efc782c1cb3bfb5
+[14:22:20.018] gitea ready: {"version":"1.27.3"}
+[14:22:33.014] gitea user grain + repos created
+[14:22:33.797] client containers up: grain-p2sync-cli-a grain-p2sync-cli-b
+[14:23:12.434] E2E {"case":"http_two_linux_clients_roundtrip","status":"pass","ms":38631,"detail":"HTTP roundtrip ok: A->B=notes/grain/From A.md B->A=notes/grain/From B.md"}
+[14:23:34.974] E2E {"case":"ssh_real_remote_trusted_host_key","status":"pass","ms":22539,"detail":"SSH real remote ok: trust-host fingerprint SHA256 shown, known_hosts written, push/pull ok (notes/grain/Ssh Note.md)"}
+[14:23:35.931] FAILED: Windows daemon start 失败
+[14:23:35.934] E2E {"case":"windows_linux_lf_sha256_identity","status":"fail","ms":958,"detail":"Windows daemon start 失败"}
+[14:23:39.810] cleanup ok: no leftover containers, <path> temp dir deleted, images +0, volumes +0
+[14:24:36.123] network=grain-p2sync-net hostPort=63575 root=<path>
+[14:24:36.603] gitea container=8ab6b328fabc7dda1bffd3eec008698b673c8dbc0825b5e7954a12ea4a25d5a0
+[14:24:57.271] gitea ready: {"version":"1.27.3"}
+[14:25:08.081] gitea user grain + repos created
+[14:25:08.931] client containers up: grain-p2sync-cli-a grain-p2sync-cli-b
+[14:25:33.146] E2E {"case":"http_two_linux_clients_roundtrip","status":"pass","ms":24191,"detail":"HTTP roundtrip ok: A->B=notes/grain/From A.md B->A=notes/grain/From B.md"}
+[14:25:45.858] E2E {"case":"ssh_real_remote_trusted_host_key","status":"pass","ms":12710,"detail":"SSH real remote ok: trust-host fingerprint SHA256 shown, known_hosts written, push/pull ok (notes/grain/Ssh Note.md)"}
+[14:25:55.476] FAILED: win-pull daemon start 失败（exit=3）：正在启动 daemon…
+错误 [E_IO]: daemon 在就绪前退出：daemon 子进程在就绪前退出（退出码 3）；常见原因：端口被占用、数据目录锁/权限、设置非法；可运行 `grain daemon logs` 查看日志（/work/data-win-pull/.grain/daemon.log）
+最近 daemon 日志：
+  {"converged":0,"event":"recovery.sync_window_done","ts":"2026-12-07T06:25:55.077Z","v":1}
+  {"degraded":false,"event":"recovery.completed","indexRepaired":0,"intentsConverged":0,"intentsFailed":0,"intentsSeen":0,"objectsChecked":0,"ts":"2026-12-07T06:25:55.390Z","v":1}
+  2026-12-07T06:25:55.391Z INFO pid=387 recovery 完成 intents=0 converged=0 indexRepaired=0 degraded=false
+  2026-12-07T06:25:55.423Z INFO pid=387 daemon 进程结束
+  错误 [E_IO]: 无法监听 HTTP 127.0.0.1:47821：Address already in use (os error 98)；端口被占用时请停止占用进程，或用 grain daemon set-port <新端口> 修改 daemon.port（Grain 不会自动递增端口）
+
+[14:25:59.574] E2E {"case":"windows_linux_lf_sha256_identity","status":"fail","ms":13715,"detail":"win-pull daemon start 失败（exit=3）：正在启动 daemon…
+错误 [E_IO]: daemon 在就绪前退出：daemon 子进程在就绪前退出（退出码 3）；常见原因：端口被占用、数据目录锁/权限、设置非法；可运行 `grain daemon logs` 查看日志（/work/data-win-pull/.grain/daemon.log）
+最近 daemon 日志：
+  {"converged":0,"event":"recovery.sync_window_done","ts":"2026-12-07T06:25:55.077Z","v":1}
+  {"degraded":false,"event":"recovery.completed","indexRepaired":0,"intentsConverged":0,"intentsFailed":0,"intentsSeen":0,"objectsChecked":0,"ts":"2026-12-07T06:25:55.390Z","v":1}
+  2026-12-07T06:25:55.391Z INFO pid=387 recovery 完成 intents=0 converged=0 indexRepaired=0 degraded=false
+  2026-12-07T06:25:55.423Z INFO pid=387 daemon 进程结束
+  错误 [E_IO]: 无法监听 HTTP 127.0.0.1:47821：Address already in use (os error 98)；端口被占用时请停止占用进程，或用 grain daemon set-port <新端口> 修改 daemon.port（Grain 不会自动递增端口）
+"}
+[14:26:03.476] cleanup ok: no leftover containers, <path> temp dir deleted, images +0, volumes +0
+[14:27:50.525] network=grain-p2sync-net hostPort=63040 root=<path>
+[14:27:50.969] gitea container=f93f671531199f48cf6a8716bc64abf3131dd3a7e5f266627f4f1574bd99aca5
+[14:28:09.862] gitea ready: {"version":"1.27.3"}
+[14:28:22.442] gitea user grain + repos created
+[14:28:23.323] client containers up: grain-p2sync-cli-a grain-p2sync-cli-b
+[14:28:58.402] E2E {"case":"http_two_linux_clients_roundtrip","status":"pass","ms":35073,"detail":"HTTP roundtrip ok: A->B=notes/grain/From A.md B->A=notes/grain/From B.md"}
+[14:29:12.075] E2E {"case":"ssh_real_remote_trusted_host_key","status":"pass","ms":13672,"detail":"SSH real remote ok: trust-host fingerprint SHA256 shown, known_hosts written, push/pull ok (notes/grain/Ssh Note.md)"}
+[14:29:30.197] E2E {"case":"windows_linux_lf_sha256_identity","status":"pass","ms":18121,"detail":"LF/sha256 identity ok: sha256=53FC31A9B313BB5EA5F9794B2593F869C7D170B61F32F9DA29D973A5B5A3775D bytes=119 CR=0 (Windows file == Linux pulled file)"}
+[14:29:44.773] FAILED: 非快进 push 未被拒绝
+[14:29:44.776] E2E {"case":"real_remote_non_fast_forward_is_conflict_and_remote_unchanged","status":"fail","ms":14578,"detail":"非快进 push 未被拒绝"}
+[14:29:48.622] cleanup ok: no leftover containers, <path> temp dir deleted, images +0, volumes +0
+[14:30:40.472] network=grain-p2sync-net hostPort=51666 root=<path>
+[14:30:40.927] gitea container=e9fa4f7e2378010ffdbae01b4d236ce03970e089d3b9bdd348ba574076884964
+[14:30:56.557] gitea ready: {"version":"1.27.3"}
+[14:31:00.185] gitea user grain + repos created
+[14:31:01.116] client containers up: grain-p2sync-cli-a grain-p2sync-cli-b
+[14:31:21.629] E2E {"case":"http_two_linux_clients_roundtrip","status":"pass","ms":20505,"detail":"HTTP roundtrip ok: A->B=notes/grain/From A.md B->A=notes/grain/From B.md"}
+[14:31:33.973] E2E {"case":"ssh_real_remote_trusted_host_key","status":"pass","ms":12343,"detail":"SSH real remote ok: trust-host fingerprint SHA256 shown, known_hosts written, push/pull ok (notes/grain/Ssh Note.md)"}
+[14:31:50.575] E2E {"case":"windows_linux_lf_sha256_identity","status":"pass","ms":16601,"detail":"LF/sha256 identity ok: sha256=53FC31A9B313BB5EA5F9794B2593F869C7D170B61F32F9DA29D973A5B5A3775D bytes=119 CR=0 (Windows file == Linux pulled file)"}
+[14:32:02.403] E2E {"case":"real_remote_non_fast_forward_is_conflict_and_remote_unchanged","status":"pass","ms":11827,"detail":"non-fast-forward ok: B push exit=3 E_CONFLICT, remote unchanged (1c23d2d19c912ffcea6a9806b49f29f3d5cd1cbb	refs/heads/main)"}
+[14:32:02.435] SUMMARY passed=4 failed=0
+[14:32:06.322] cleanup ok: no leftover containers, <path> temp dir deleted, images +0, volumes +0

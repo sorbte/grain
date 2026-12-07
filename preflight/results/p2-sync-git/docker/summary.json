@@ -1,0 +1,37 @@
+{
+  "platform": "windows+docker-linux",
+  "remoteImage": "<remote-image>",
+  "clientImage": "<client-image>",
+  "clientImageMode": "local-image plus mounted glibc loader (no image pull, no image build)",
+  "network": "grain-p2sync-net",
+  "cases": [
+    {
+      "case": "http_two_linux_clients_roundtrip",
+      "status": "pass",
+      "ms": 38658,
+      "detail": "HTTP roundtrip ok: A->B=notes/grain/From A.md B->A=notes/grain/From B.md"
+    },
+    {
+      "case": "ssh_real_remote_trusted_host_key",
+      "status": "pass",
+      "ms": 19989,
+      "detail": "SSH real remote ok: trust-host fingerprint SHA256 shown, known_hosts written, push/pull ok (notes/grain/Ssh Note.md)"
+    },
+    {
+      "case": "windows_linux_lf_sha256_identity",
+      "status": "pass",
+      "ms": 27145,
+      "detail": "LF/sha256 identity ok: sha256=53FC31A9B313BB5EA5F9794B2593F869C7D170B61F32F9DA29D973A5B5A3775D bytes=119 CR=0 (Windows file == Linux pulled file)"
+    },
+    {
+      "case": "real_remote_non_fast_forward_is_conflict_and_remote_unchanged",
+      "status": "pass",
+      "ms": 26254,
+      "detail": "non-fast-forward ok: B push exit=3 E_CONFLICT, remote unchanged (72bad156a746f71728e33a02ff302f9ec731785b\trefs/heads/main)"
+    }
+  ],
+  "passed": 4,
+  "failed": 0,
+  "environmentCountsNote": "images/volumes 的本地环境绝对计数按 AGENTS §3 不入库；只保留本次运行的增量结论（见 cleanup.json）。",
+  "provenance": "本轮最终代码重跑：使用当前工作树构建的 Windows 与 Linux grain 二进制；远端镜像与客户端镜像均为本地已有镜像（未从 registry 拉取）。"
+}

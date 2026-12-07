@@ -26,6 +26,7 @@ pub mod objects;
 pub mod recovery;
 pub mod search;
 pub mod secrets;
+pub mod sync;
 pub mod watch;
 
 pub use config::Settings;

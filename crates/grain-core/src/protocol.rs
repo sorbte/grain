@@ -339,6 +339,18 @@ pub struct AuditSummaryParams {
     pub since: Option<String>,
 }
 
+/// Params for `sync.init` (`§7.4`: `{remote}`).
+///
+/// The CLI makes `--remote` optional so an already-configured repository can be
+/// re-initialized without repeating the URL; the handler decides whether the
+/// missing remote is a usage error (`E_INVALID`, nothing created/modified).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SyncInitParams {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub remote: Option<String>,
+}
+
 /// One line of the `audit.tail` result (`§7.4`/§7.7).
 ///
 /// The public shape intentionally omits `hash`/`prev_hash`/`v`: the chain is an

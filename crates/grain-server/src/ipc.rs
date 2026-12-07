@@ -30,10 +30,11 @@ use grain_core::protocol::{
     method_not_found_response, AuditLine, AuditSummaryParams, AuditSummaryResult, AuditTailParams,
     AuditTailResult, DoctorParams, DriftRestoreParams, JsonRpcRequest, JsonRpcResponse, PageParams,
     PathParams, PurgeParams, RebuildParams, RotateTokenResult, SettingsGetParams,
-    SettingsSetParams, TrashRestoreParams, TsParams, VaultAgentCreateParams,
+    SettingsSetParams, SyncInitParams, TrashRestoreParams, TsParams, VaultAgentCreateParams,
     VaultAgentRevokeParams, VaultCreateParams, VaultPasswdParams, VaultUnlockParams, IPC_METHODS,
     JSONRPC_INVALID_PARAMS, JSONRPC_METHOD_NOT_FOUND, JSONRPC_SERVER_ERROR,
 };
+use grain_core::sync::{SyncConfigParams, SyncTrustParams};
 use grain_core::types::{ListQuery, McpInfo, SearchQuery};
 use grain_core::vault::UnlockCredential;
 use serde::{Deserialize, Serialize};
@@ -841,6 +842,59 @@ async fn dispatch(
                 })
                 .await
         }
+        // ---------------------------------------------------------------
+        // Sync (`§7.4`): exactly the seven pre-registered methods.
+        // ---------------------------------------------------------------
+        "sync.status" => read(state, |engine| engine.sync_status()).await,
+        "sync.doctor" => read(state, |engine| engine.sync_doctor()).await,
+        "sync.pull" | "sync.push" => {
+            let _gate = match acquire_sync_gate(state).await {
+                Ok(gate) => gate,
+                Err(error) => return (error_response(id, &error), false),
+            };
+            let outcome = if method == "sync.pull" {
+                state.writer.submit_maintenance(WriteOp::SyncPull).await
+            } else {
+                state.writer.submit_maintenance(WriteOp::SyncPush).await
+            };
+            match outcome {
+                Ok(result) => Ok(json!({ "ok": true, "result": result })),
+                Err(error) => Err(error),
+            }
+        }
+        "sync.init" => {
+            let params: SyncInitParams = request.params_as().unwrap_or_default();
+            let _gate = match acquire_sync_gate(state).await {
+                Ok(gate) => gate,
+                Err(error) => return (error_response(id, &error), false),
+            };
+            state
+                .writer
+                .submit_maintenance(WriteOp::SyncInit {
+                    remote: params.remote,
+                })
+                .await
+        }
+        "sync.config" => {
+            let params: SyncConfigParams = match request.params_as() {
+                Ok(params) => params,
+                Err(error) => return (error_response(id, &error), false),
+            };
+            // Config writes change effective settings (and may stop the scheduler):
+            // run it on the maintenance queue like the other sync mutations (W17).
+            state.writer.submit_maintenance(WriteOp::SyncConfig { params }).await
+        }
+        "sync.trust" => {
+            let params: SyncTrustParams = request.params_as().unwrap_or_default();
+            let _gate = match acquire_sync_gate(state).await {
+                Ok(gate) => gate,
+                Err(error) => return (error_response(id, &error), false),
+            };
+            state
+                .writer
+                .submit_maintenance(WriteOp::SyncTrust { params })
+                .await
+        }
         other if IPC_METHODS.contains(&other) => Err(GrainError::unsupported(format!(
             "P0 尚未实现 IPC 方法：{other}（计划在后续阶段提供）"
         ))),
@@ -886,6 +940,28 @@ fn page(params: PageParams) -> (usize, usize) {
         .unwrap_or(LIST_LIMIT_DEFAULT)
         .clamp(1, LIST_LIMIT_MAX);
     (limit, params.offset.unwrap_or(0))
+}
+
+/// One sync operation at a time (`§6.7`): a second manual/scheduled request is
+/// skipped/rejected instead of being queued behind a long git operation.
+fn sync_busy_error() -> GrainError {
+    GrainError::busy("已有同步操作在进行（手动或调度器），本次请求未排队；请稍后重试")
+        .with_reason(grain_core::sync::reasons::SYNC_BUSY)
+}
+
+/// Acquire the daemon-wide single-flight sync gate.
+///
+/// Scheduled sync work and manual CLI/IPC operations share it (`§6.7`: one
+/// operation at a time). A manual command waits briefly for an in-flight quiet
+/// commit and only then reports `E_BUSY`, so back-to-back CLI calls in scripts do
+/// not race a debounced commit.
+async fn acquire_sync_gate(
+    state: &Arc<DaemonState>,
+) -> Result<tokio::sync::MutexGuard<'_, ()>, GrainError> {
+    match tokio::time::timeout(std::time::Duration::from_secs(10), state.sync_gate.lock()).await {
+        Ok(guard) => Ok(guard),
+        Err(_) => Err(sync_busy_error()),
+    }
 }
 
 fn error_response(id: Value, error: &GrainError) -> JsonRpcResponse {
@@ -970,6 +1046,193 @@ mod tests {
         assert_eq!(
             request.method, "runtime.info",
             "handler rejects non-authenticate first lines"
+        );
+    }
+
+    /// `§7.4`: the seven `sync.*` methods are registered exactly once, their
+    /// parameter shapes deserialize, and the status/doctor result shapes carry
+    /// the documented field-level keys (task 6.1 contract test).
+    #[test]
+    fn sync_ipc_methods_and_shapes_match_architecture() {
+        let sync_methods = [
+            "sync.status",
+            "sync.init",
+            "sync.config",
+            "sync.pull",
+            "sync.push",
+            "sync.doctor",
+            "sync.trust",
+        ];
+        for method in sync_methods {
+            assert!(IPC_METHODS.contains(&method), "IPC_METHODS 缺少 {method}");
+            assert_eq!(
+                IPC_METHODS
+                    .iter()
+                    .filter(|registered| **registered == method)
+                    .count(),
+                1,
+                "{method} 只能登记一次"
+            );
+        }
+        // No undocumented sync methods are exposed.
+        let registered: Vec<&str> = IPC_METHODS
+            .iter()
+            .copied()
+            .filter(|method| method.starts_with("sync."))
+            .collect();
+        assert_eq!(
+            registered, sync_methods,
+            "sync 方法面必须恰好是 §7.4 的 7 个"
+        );
+
+        // Params shapes (`§7.4`).
+        let init: SyncInitParams = serde_json::from_value(json!({"remote":"x"})).unwrap();
+        assert_eq!(init.remote.as_deref(), Some("x"));
+        let config: grain_core::sync::SyncConfigParams = serde_json::from_value(json!({
+            "backend": "git",
+            "auto": false,
+            "intervalMinutes": 30,
+            "quietSeconds": 5,
+            "pullOnStart": true,
+            "opTimeoutSeconds": 120
+        }))
+        .unwrap();
+        assert_eq!(config.entries().len(), 6, "sync.config 接受全部 6 个设置项");
+        let trust: grain_core::sync::SyncTrustParams = serde_json::from_value(json!({
+            "host": "example.test",
+            "force": true,
+            "confirm": true
+        }))
+        .unwrap();
+        assert_eq!(trust.host.as_deref(), Some("example.test"));
+        assert!(trust.force && trust.confirm);
+
+        // `sync status` shape: the documented top-level keys plus the field-level
+        // nested keys (`§7.4`).
+        let value = serde_json::to_value(grain_core::sync::SyncStatus::disabled(
+            &grain_core::config::Settings::new(),
+        ))
+        .unwrap();
+        for key in [
+            "backend",
+            "repo",
+            "settings",
+            "scheduler",
+            "pending",
+            "last",
+            "git",
+        ] {
+            assert!(value.get(key).is_some(), "sync.status 缺少 {key}");
+        }
+        for key in [
+            "configured",
+            "remote",
+            "branch",
+            "head",
+            "dirty",
+            "pendingCommits",
+        ] {
+            assert!(value["repo"].get(key).is_some(), "repo 缺少 {key}");
+        }
+        for key in ["enabled", "running", "nextRunAt", "lastRunAt", "lastResult"] {
+            assert!(
+                value["scheduler"].get(key).is_some(),
+                "scheduler 缺少 {key}"
+            );
+        }
+        for key in ["stuck", "window"] {
+            assert!(value["pending"].get(key).is_some(), "pending 缺少 {key}");
+        }
+        for key in ["available", "version"] {
+            assert!(value["git"].get(key).is_some(), "git 缺少 {key}");
+        }
+        // `sync doctor` reuses the doctor report shape (`§7.7`).
+        let doctor = grain_core::types::DoctorReport {
+            ok: true,
+            issues: Vec::new(),
+            checked_at: "2026-12-07T00:00:00.000Z".to_string(),
+            duration_ms: 1,
+            summary: "ok".to_string(),
+            fixed: None,
+        };
+        let doctor = serde_json::to_value(doctor).unwrap();
+        for key in ["ok", "issues", "checkedAt", "durationMs", "summary"] {
+            assert!(doctor.get(key).is_some(), "sync doctor 缺少 {key}");
+        }
+        // `sync doctor` issue codes are the fixed §7.7 set.
+        assert_eq!(grain_core::sync::SYNC_DOCTOR_CODES.len(), 6);
+
+        // `sync.pull`/`sync.push` wrap the outcome as `{ok:true,result}`.
+        let outcome = grain_core::sync::SyncOpOutcome::ok("pull");
+        let wrapped = json!({ "ok": true, "result": outcome });
+        assert_eq!(wrapped["ok"], json!(true));
+        assert_eq!(wrapped["result"]["op"], json!("pull"));
+        // `sync.trust` result shape.
+        let trust_result = grain_core::sync::SyncTrustResult {
+            host: "example.test".to_string(),
+            fingerprint: "SHA256:abc".to_string(),
+            written: true,
+        };
+        let trust_json = serde_json::to_value(trust_result).unwrap();
+        for key in ["host", "fingerprint", "written"] {
+            assert!(trust_json.get(key).is_some(), "sync.trust 缺少 {key}");
+        }
+    }
+
+    /// Every `context.reason` literal produced by the sync IPC surface of this
+    /// crate must be part of the documented sync reason set in
+    /// `grain-core::sync::reasons` (`§7.5`); `sync_busy` lives here and is
+    /// registered next to the other `E_BUSY` sync reasons.
+    ///
+    /// The scan looks at reason literals on lines that mention `sync` (plus the
+    /// whole scheduler module), because `ipc.rs` also produces unrelated IPC
+    /// reasons (`ipc_*`, `credential_required`) that are documented elsewhere in
+    /// `§7.5`. The `sync_busy` literal itself was replaced by the registered
+    /// constant [`grain_core::sync::reasons::SYNC_BUSY`] so the table stays the
+    /// single source; the scan is the regression guard for new literals.
+    #[test]
+    fn sync_surface_reasons_are_registered() {
+        let files = [
+            ("ipc.rs", include_str!("ipc.rs")),
+            ("sync_scheduler.rs", include_str!("sync_scheduler.rs")),
+        ];
+        for (name, source) in files {
+            for line in source.lines() {
+                // Sync-specific lines of `ipc.rs`; whole scheduler module.
+                let sync_line =
+                    name == "sync_scheduler.rs" || line.to_ascii_lowercase().contains("sync");
+                for needle in ["io_reason(\"", "with_reason(\""] {
+                    let mut rest = line;
+                    while let Some(index) = rest.find(needle) {
+                        let after = &rest[index + needle.len()..];
+                        let Some(end) = after.find('"') else { break };
+                        let reason = &after[..end];
+                        rest = &after[end + 1..];
+                        if sync_line || reason.starts_with("sync") {
+                            assert!(
+                                grain_core::sync::reasons::is_registered(reason),
+                                "{name} 的同步表面使用了未登记的 reason `{reason}`；\
+                                 请登记到 sync/reasons.rs 与 docs/architecture.md §7.5"
+                            );
+                        }
+                    }
+                }
+            }
+        }
+        // `sync_busy` is the concrete W2 issue: the constant is registered and the
+        // gate error carries it (instead of an unregistered literal).
+        assert_eq!(
+            grain_core::sync::reasons::SYNC_BUSY,
+            "sync_busy",
+            "reason 常量必须与 §7.5 文档化字面量一致"
+        );
+        assert!(grain_core::sync::reasons::is_registered(
+            grain_core::sync::reasons::SYNC_BUSY
+        ));
+        assert_eq!(
+            sync_busy_error().reason(),
+            Some(grain_core::sync::reasons::SYNC_BUSY),
+            "单飞 gate 的 E_BUSY 必须携带已登记 reason"
         );
     }
 }

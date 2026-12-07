@@ -1,0 +1,19 @@
+# p2-sync-git verification: openspec validate p2-sync-git (final code, tasks 51/51)
+# exit: 0 (valid; the listed WARNINGs are the pre-existing "requirement text too long" warnings,
+#        explicitly allowed by task 1.1 -- --strict is not a project gate)
+# generated: 2026-12-07T12:45:52.8309249Z
+
+Change 'p2-sync-git' is valid
+⚠ [WARNING] cli-contract/spec.md: ADDED "Sync command group": Requirement text is very long (>500 characters). Move examples and edge cases into scenarios, or split it into separate requirements that each state one behavior.
+⚠ [WARNING] crash-recovery/spec.md: ADDED "Sync window convergence during startup recovery": Requirement text is very long (>500 characters). Move examples and edge cases into scenarios, or split it into separate requirements that each state one behavior.
+⚠ [WARNING] local-daemon/spec.md: ADDED "Sync scheduler runs inside the daemon": Requirement text is very long (>500 characters). Move examples and edge cases into scenarios, or split it into separate requirements that each state one behavior.
+⚠ [WARNING] local-daemon/spec.md: ADDED "Writes are frozen while the sync window is stuck": Requirement text is very long (>500 characters). Move examples and edge cases into scenarios, or split it into separate requirements that each state one behavior.
+⚠ [WARNING] sync/spec.md: ADDED "Backend selection and repository initialization": Requirement text is very long (>500 characters). Move examples and edge cases into scenarios, or split it into separate requirements that each state one behavior.
+⚠ [WARNING] sync/spec.md: ADDED "Git invocation discipline": Requirement text is very long (>500 characters). Move examples and edge cases into scenarios, or split it into separate requirements that each state one behavior.
+⚠ [WARNING] sync/spec.md: ADDED "Local commit and sync scheduling": Requirement text is very long (>500 characters). Move examples and edge cases into scenarios, or split it into separate requirements that each state one behavior.
+⚠ [WARNING] sync/spec.md: ADDED "SSH host trust": Requirement text is very long (>500 characters). Move examples and edge cases into scenarios, or split it into separate requirements that each state one behavior.
+⚠ [WARNING] sync/spec.md: ADDED "Pull window and crash convergence": Requirement text is very long (>500 characters). Move examples and edge cases into scenarios, or split it into separate requirements that each state one behavior.
+⚠ [WARNING] sync/spec.md: ADDED "Sync status and doctor": Requirement text is very long (>500 characters). Move examples and edge cases into scenarios, or split it into separate requirements that each state one behavior.
+⚠ [WARNING] sync/spec.md: ADDED "Cross-platform subprocess and byte behavior": Requirement text is very long (>500 characters). Move examples and edge cases into scenarios, or split it into separate requirements that each state one behavior.
+⚠ [WARNING] watch-drift/spec.md: ADDED "Watcher pauses drift classification during a sync window": Requirement text is very long (>500 characters). Move examples and edge cases into scenarios, or split it into separate requirements that each state one behavior.
+VALIDATE_EXIT=0

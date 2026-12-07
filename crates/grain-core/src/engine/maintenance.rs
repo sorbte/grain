@@ -388,6 +388,18 @@ impl Engine {
         if self.maintenance_active() {
             return Ok(ReconcileReport::default());
         }
+        // §6.7/§6.13.1/watch-drift: while a persisted pull window exists the
+        // pulled bytes must never be classified as external drift (no evidence,
+        // no restore). Events are dropped here; the window convergence pass
+        // reconciles the affected paths from the workspace once it clears.
+        if self.sync_has_window() {
+            watch::log_event(
+                self,
+                "sync.window_events_dropped",
+                json!({ "paths": paths.len() }),
+            );
+            return Ok(ReconcileReport::default());
+        }
         if paths.is_empty() {
             return Ok(ReconcileReport::default());
         }
@@ -437,6 +449,12 @@ impl Engine {
         // Same maintenance-gate guard as `reconcile_paths` (`§6.5`): the rebuild
         // owns the working tree while it runs; its own scan is authoritative.
         if self.maintenance_active() {
+            return Ok(ReconcileReport::default());
+        }
+        // Defensive: recovery converges the window before the watcher starts, so
+        // this only triggers when a window appeared/reappeared; a full scan would
+        // misclassify the pulled bytes as drift (§6.13.1).
+        if self.sync_has_window() {
             return Ok(ReconcileReport::default());
         }
         let mut ctx = ReconcileContext::new(self)?;

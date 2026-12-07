@@ -19,6 +19,8 @@ pub mod stdio_proxy;
 pub(crate) mod token;
 pub(crate) mod writer;
 
+pub(crate) mod sync_scheduler;
+
 #[cfg(test)]
 mod e2e_tests;
 

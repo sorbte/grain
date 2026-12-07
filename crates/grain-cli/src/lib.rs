@@ -75,6 +75,8 @@ pub enum Command {
     /// Secret entries (`list`/`get`/`set`/`delete`; `get` is the same read
     /// surface as `vault get`, `list` the same metadata page as `vault list`).
     Secret(SecretCmd),
+    /// Git sync backend (`init`/`config`/`pull`/`push`/`status`/`doctor`/`trust-host`).
+    Sync(SyncCmd),
     /// Print the built-in usage manual (same source as MCP `kb_man`).
     Skill,
     /// Deterministic search/index benchmark in a temporary directory.
@@ -465,6 +467,72 @@ pub enum VaultAgentSub {
     },
 }
 
+/// `grain sync ...`: optional git synchronization backend (`docs/architecture.md`
+/// §7.1). Only `status` and `doctor` accept `--json`; passing `--json` to a
+/// state-changing sync command is an unknown option (exit 2).
+#[derive(Debug, Clone, Args)]
+pub struct SyncCmd {
+    #[command(subcommand)]
+    pub command: SyncSub,
+}
+
+#[derive(Debug, Clone, Subcommand)]
+pub enum SyncSub {
+    /// Make the data directory the main repository (idempotent).
+    Init {
+        /// Remote URL (`git@host:repo`, `ssh://…`, `https://…`); required when no
+        /// remote is configured yet.
+        #[arg(long, value_name = "URL")]
+        remote: Option<String>,
+    },
+    /// Update any subset of the `sync.*` settings (appendix A ranges).
+    Config {
+        /// `sync.backend` (`none|git`; `none` stops the scheduler and never
+        /// spawns git).
+        #[arg(long, value_name = "BACKEND")]
+        backend: Option<String>,
+        /// `sync.auto`: enable/disable the periodic sync.
+        #[arg(long, value_name = "BOOL", value_parser = clap::builder::BoolishValueParser::new())]
+        auto: Option<bool>,
+        /// `sync.intervalMinutes` (1–10080).
+        #[arg(long, value_name = "MINUTES")]
+        interval: Option<i64>,
+        /// `sync.quietSeconds` (1–3600).
+        #[arg(long, value_name = "SECONDS")]
+        quiet: Option<i64>,
+        /// `sync.pullOnStart`.
+        #[arg(long = "pull-on-start", value_name = "BOOL", value_parser = clap::builder::BoolishValueParser::new())]
+        pull_on_start: Option<bool>,
+        /// `sync.opTimeoutSeconds` (1–3600).
+        #[arg(long = "op-timeout", value_name = "SECONDS")]
+        op_timeout: Option<i64>,
+    },
+    /// Pull from the configured remote (long task; never force).
+    Pull,
+    /// Push to the configured remote (non-fast-forward is `E_CONFLICT`).
+    Push,
+    /// Read-only sync status; never contacts the network.
+    Status {
+        #[arg(long)]
+        json: bool,
+    },
+    /// Read-only sync diagnostics; findings exit 3.
+    Doctor {
+        #[arg(long)]
+        json: bool,
+    },
+    /// Show the remote host key fingerprint and (with `--yes`) trust it.
+    #[command(name = "trust-host")]
+    TrustHost {
+        /// Write `.grain/known_hosts` after showing the fingerprint.
+        #[arg(long)]
+        yes: bool,
+        /// Replace an existing host key entry.
+        #[arg(long)]
+        force: bool,
+    },
+}
+
 #[derive(Debug, Clone, Args)]
 pub struct BenchCmd {
     /// 生成确定性语料的文档数（`--corpus` 只读模式忽略此项）。
@@ -592,7 +660,7 @@ fn exit_clap_error(error: clap::Error) -> ! {
             let _ = error.print();
             eprintln!();
             eprintln!(
-                "可用命令：notes, index, doctor, settings, daemon, mcp, drift, trash, disk, audit, vault, secret, skill, bench"
+                "可用命令：notes, index, doctor, settings, daemon, mcp, drift, trash, disk, audit, vault, secret, sync, skill, bench"
             );
             eprintln!("查看子命令选项：grain <命令> --help");
             std::process::exit(2);
@@ -855,6 +923,201 @@ mod tests {
         assert!(
             group_help.contains("不是防篡改日志"),
             "audit --help 应声明非防篡改限制：{group_help}"
+        );
+    }
+
+    // -----------------------------------------------------------------------
+    // `grain sync` command group (`docs/architecture.md` §7.1, task 6.2)
+    // -----------------------------------------------------------------------
+
+    fn parse_sync(args: &[&str]) -> Result<Entry, clap::Error> {
+        parse_entry_from(std::iter::once("grain").chain(args.iter().copied()))
+    }
+
+    #[test]
+    fn sync_read_only_commands_accept_json() {
+        for args in [
+            vec!["sync", "status", "--json"],
+            vec!["sync", "doctor", "--json"],
+        ] {
+            let entry = parse_sync(&args).unwrap_or_else(|error| panic!("{args:?}: {error}"));
+            assert_eq!(entry.mode, Mode::Run, "{args:?}");
+            assert!(crate::human::json_mode(&entry.cli.command), "{args:?}");
+        }
+        for args in [vec!["sync", "status"], vec!["sync", "doctor"]] {
+            let entry = parse_sync(&args).expect("parse");
+            assert!(!crate::human::json_mode(&entry.cli.command), "{args:?}");
+        }
+    }
+
+    #[test]
+    fn sync_write_commands_reject_json_mode() {
+        // `--json` is an unknown option on state-changing sync commands (exit 2).
+        for args in [
+            vec!["sync", "pull", "--json"],
+            vec!["sync", "push", "--json"],
+            vec![
+                "sync",
+                "init",
+                "--remote",
+                "git@example.test:repo.git",
+                "--json",
+            ],
+            vec!["sync", "config", "--auto", "false", "--json"],
+            vec!["sync", "trust-host", "--yes", "--json"],
+        ] {
+            let error = parse_sync(&args).expect_err("write command with --json must fail");
+            assert_eq!(
+                error.kind(),
+                clap::error::ErrorKind::UnknownArgument,
+                "{args:?}"
+            );
+            assert_eq!(error.exit_code(), 2, "{args:?}");
+        }
+    }
+
+    #[test]
+    fn sync_config_accepts_any_subset_and_rejects_bad_values() {
+        let entry = parse_sync(&[
+            "sync",
+            "config",
+            "--backend",
+            "git",
+            "--auto",
+            "true",
+            "--interval",
+            "30",
+            "--quiet",
+            "5",
+            "--pull-on-start",
+            "false",
+            "--op-timeout",
+            "120",
+        ])
+        .expect("parse full config");
+        assert_eq!(entry.mode, Mode::Run);
+        match &entry.cli.command {
+            Command::Sync(SyncCmd {
+                command:
+                    SyncSub::Config {
+                        backend,
+                        auto,
+                        interval,
+                        quiet,
+                        pull_on_start,
+                        op_timeout,
+                    },
+            }) => {
+                assert_eq!(backend.as_deref(), Some("git"));
+                assert_eq!(*auto, Some(true));
+                assert_eq!(*interval, Some(30));
+                assert_eq!(*quiet, Some(5));
+                assert_eq!(*pull_on_start, Some(false));
+                assert_eq!(*op_timeout, Some(120));
+            }
+            other => panic!("unexpected command: {other:?}"),
+        }
+        // Any subset is allowed (validation/ranges belong to the core, E_INVALID).
+        assert!(parse_sync(&["sync", "config", "--backend", "none"]).is_ok());
+        assert!(parse_sync(&["sync", "config", "--auto", "false"]).is_ok());
+        // A non-boolean value is a usage error (exit 2).
+        let error = parse_sync(&["sync", "config", "--auto", "maybe"]).unwrap_err();
+        assert_eq!(error.exit_code(), 2);
+    }
+
+    #[test]
+    fn sync_init_and_trust_host_flags_parse() {
+        let entry = parse_sync(&["sync", "init", "--remote", "ssh://git@example.test/r.git"])
+            .expect("init parse");
+        match &entry.cli.command {
+            Command::Sync(SyncCmd {
+                command: SyncSub::Init { remote },
+            }) => assert_eq!(remote.as_deref(), Some("ssh://git@example.test/r.git")),
+            other => panic!("unexpected command: {other:?}"),
+        }
+        // `--remote` is optional at the CLI layer; the handler decides whether it
+        // is required (E_INVALID when the backend is not configured).
+        assert!(parse_sync(&["sync", "init"]).is_ok());
+
+        let entry = parse_sync(&["sync", "trust-host", "--yes", "--force"]).expect("trust parse");
+        match &entry.cli.command {
+            Command::Sync(SyncCmd {
+                command: SyncSub::TrustHost { yes, force },
+            }) => {
+                assert!(*yes);
+                assert!(*force);
+            }
+            other => panic!("unexpected command: {other:?}"),
+        }
+        let entry = parse_sync(&["sync", "trust-host"]).expect("trust parse");
+        match &entry.cli.command {
+            Command::Sync(SyncCmd {
+                command: SyncSub::TrustHost { yes, force },
+            }) => {
+                assert!(!*yes);
+                assert!(!*force);
+            }
+            other => panic!("unexpected command: {other:?}"),
+        }
+    }
+
+    #[test]
+    fn sync_help_lists_the_documented_subcommands() {
+        let help = parse_sync(&["sync", "--help"])
+            .expect_err("--help is a clap DisplayHelp error")
+            .to_string();
+        for command in [
+            "init",
+            "config",
+            "pull",
+            "push",
+            "status",
+            "doctor",
+            "trust-host",
+        ] {
+            assert!(
+                help.contains(command),
+                "sync --help 应列出 {command}：{help}"
+            );
+        }
+        // No undocumented subcommands (e.g. `sync state`, `sync commit`).
+        for unsupported in ["state", "commit", "fetch", "log"] {
+            assert!(
+                parse_sync(&["sync", unsupported]).is_err(),
+                "sync {unsupported} must not exist"
+            );
+        }
+    }
+
+    /// Every `context.reason` literal produced by the CLI sync surface must come
+    /// from the documented sync reason table in `grain-core::sync::reasons`
+    /// (`docs/architecture.md` §7.5). This extends the core-side parity test to
+    /// the `grain-cli` literals (W2: `sync_busy` used to be an unregistered
+    /// server-only reason, so every surface now proves its literals).
+    #[test]
+    fn sync_cli_reason_literals_are_registered() {
+        let source = include_str!("commands/sync.rs");
+        let mut found = Vec::new();
+        for line in source.lines() {
+            for needle in ["io_reason(\"", "with_reason(\""] {
+                let mut rest = line;
+                while let Some(index) = rest.find(needle) {
+                    let after = &rest[index + needle.len()..];
+                    let Some(end) = after.find('"') else { break };
+                    let reason = &after[..end];
+                    rest = &after[end + 1..];
+                    assert!(
+                        grain_core::sync::reasons::is_registered(reason),
+                        "grain-cli 同步表面使用了未登记的 reason `{reason}`；\
+                         请登记到 sync/reasons.rs 与 docs/architecture.md §7.5"
+                    );
+                    found.push(reason.to_string());
+                }
+            }
+        }
+        assert!(
+            found.iter().any(|reason| reason == "confirmation_required"),
+            "扫描应覆盖 trust-host 的 reason 字面量：{found:?}"
         );
     }
 }

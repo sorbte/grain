@@ -1,0 +1,38 @@
+{
+  "platform": "windows+docker-linux",
+  "giteaImage": "<remote-image>",
+  "clientImage": "<client-image>",
+  "network": "grain-p2sync-net",
+  "cases": [
+    {
+      "case": "http_two_linux_clients_roundtrip",
+      "status": "pass",
+      "ms": 20503,
+      "detail": "HTTP roundtrip ok: A->B=notes/grain/From A.md B->A=notes/grain/From B.md"
+    },
+    {
+      "case": "ssh_real_remote_trusted_host_key",
+      "status": "pass",
+      "ms": 12342,
+      "detail": "SSH real remote ok: trust-host fingerprint SHA256 shown, known_hosts written, push/pull ok (notes/grain/Ssh Note.md)"
+    },
+    {
+      "case": "windows_linux_lf_sha256_identity",
+      "status": "pass",
+      "ms": 16601,
+      "detail": "LF/sha256 identity ok: sha256=53FC31A9B313BB5EA5F9794B2593F869C7D170B61F32F9DA29D973A5B5A3775D bytes=119 CR=0 (Windows file == Linux pulled file)"
+    },
+    {
+      "case": "real_remote_non_fast_forward_is_conflict_and_remote_unchanged",
+      "status": "pass",
+      "ms": 11826,
+      "detail": "non-fast-forward ok: B push exit=3 E_CONFLICT, remote unchanged (1c23d2d19c912ffcea6a9806b49f29f3d5cd1cbb\trefs/heads/main)"
+    }
+  ],
+  "passed": 4,
+  "failed": 0,
+  "imagesBefore": "<local-env-count>",
+  "volumesBefore": "<local-env-count>",
+  "environmentCountsNote": "imagesBefore/volumesBefore 是运行机器的本地环境计数（AGENTS §3），已替换为占位符；增量结论见 cleanup.json（最终尝试 0 新增）。",
+  "provenance": "本产物生成于本 change 的早期代码版本（最终代码修改之前），之后代码/测试有修改（verify 修复），未在最终代码上重跑。日志首行的 images +26 / volumes +138 是更早尝试造成的环境增量；最终尝试开始前的基线已包含它们，cleanup.json 的 0 增量只覆盖最终尝试。"
+}

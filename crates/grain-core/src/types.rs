@@ -518,6 +518,10 @@ pub struct RecoveryReport {
     pub intents_failed: usize,
     pub index_repaired: usize,
     pub objects_checked: usize,
+    /// Authority/index rows reconciled by the step-3 sync window convergence
+    /// (`§6.13.1`); `0` when no window was pending or it had not taken effect.
+    #[serde(default)]
+    pub sync_window_converged: usize,
     pub degraded: bool,
     #[serde(default)]
     pub reasons: Vec<String>,

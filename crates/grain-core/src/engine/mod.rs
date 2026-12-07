@@ -74,6 +74,9 @@ pub struct Engine {
     /// opened; audit-data damage is represented as a fail-closed `AuditStatus`
     /// on an `Ok` handle instead.
     pub(crate) audit: Option<AuditLog>,
+    /// Sync runtime view (`sync-state.json` window/last-run mirror plus the
+    /// daemon-owned scheduler view, §6.7/§7.4).
+    pub(crate) sync: crate::sync::SyncRuntime,
     pub(crate) state: Mutex<EngineState>,
     event_sink: parking_lot::RwLock<Option<EventSink>>,
 }
@@ -118,7 +121,12 @@ impl Engine {
         let objects = ObjectStore::new(data_dir.objects_dir(), settings.zstd_objects());
         let index = IndexManager::open(&data_dir, &settings)?;
         let vault = VaultManager::open_readonly(&data_dir, &settings)?;
-        Ok(Self {
+        // `sync-state.json` is runtime/resettable state (§5.1): a missing,
+        // corrupt or future-version file is logged and treated as empty instead
+        // of blocking startup (§6.7).
+        let loaded_sync = crate::sync::state::load(&data_dir.sync_state_path());
+        let sync = crate::sync::SyncRuntime::new(&loaded_sync.state);
+        let engine = Self {
             data_dir,
             settings,
             authority,
@@ -126,6 +134,7 @@ impl Engine {
             index,
             vault,
             audit,
+            sync,
             state: Mutex::new(EngineState {
                 lifecycle: HealthState::Starting,
                 index_ready: false,
@@ -136,7 +145,36 @@ impl Engine {
                 audit_failure,
             }),
             event_sink: parking_lot::RwLock::new(None),
-        })
+        };
+        // §5.11/§6.7: a corrupt or future-version `sync-state.json` is logged and
+        // treated as empty instead of silently pretending there was no warning.
+        for warning in &loaded_sync.warnings {
+            engine.emit_log_line(
+                &serde_json::json!({
+                    "v": 1,
+                    "ts": crate::layout::now_rfc3339(),
+                    "event": "sync.state_fallback",
+                    "warning": warning,
+                })
+                .to_string(),
+            );
+        }
+        Ok(engine)
+    }
+
+    /// Shared sync runtime state (window mirror, last run, scheduler view).
+    pub fn sync_runtime(&self) -> &crate::sync::SyncRuntime {
+        &self.sync
+    }
+
+    /// `§10.3`: while a persisted sync window cannot be converged, business
+    /// writes must fail with `E_BUSY` instead of silently accepting data. Reads
+    /// keep serving the current authority/old index generation.
+    pub(crate) fn ensure_sync_window_writable(&self) -> crate::error::Result<()> {
+        if self.sync_window_stuck() {
+            return Err(crate::sync::window_stuck_error());
+        }
+        Ok(())
     }
 
     /// Install the daemon's rotating log sink. Idempotent; the last sink wins.

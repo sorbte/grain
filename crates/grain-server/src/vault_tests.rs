@@ -646,7 +646,7 @@ fn vault_write_lock_rejects_mutations_during_maintenance_but_keeps_reads_and_sta
     let dir = TempDir::new().unwrap();
     let (data, _) = prepare_data(dir.path(), &[]);
     let engine = Arc::new(grain_core::engine::Engine::open(data.clone()).unwrap());
-    let writer = WriterHandle::spawn(engine.clone(), None).unwrap();
+    let writer = WriterHandle::spawn(engine.clone(), None, None).unwrap();
     let client = writer.client();
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()

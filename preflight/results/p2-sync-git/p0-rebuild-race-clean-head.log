@@ -1,0 +1,30 @@
+# Pre-existing P0 e2e timing race: reproduction on a CLEAN HEAD build
+# source: detached git worktree at HEAD c02348c (clean status, no change files applied)
+# binary: debug grain.exe built from that worktree
+# command: GRAIN_E2E_BIN=<clean-head-bin> cargo test -p grain --test e2e_acceptance crash_recovery_index_rebuild_interrupted -- --exact --nocapture
+# result: FAILED (left: Some(0), right: Some(3)) - same failure as the current working tree,
+#         so the race is pre-existing and not introduced by p2-sync-git.
+
+   Compiling grain v0.1.0 (<path>)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 39.92s
+     Running tests\e2e_acceptance.rs (<path>)
+
+running 1 test
+
+thread 'crash_recovery_index_rebuild_interrupted' (48264) panicked at crates\grain\tests\e2e_acceptance.rs:2578:9:
+assertion `left == right` failed: daemon 在重建中途被 kill 后 `index rebuild` 应以运行时错误退 3：stderr=正在重建索引（不阻塞读；未确认的外部修改会返回 E_CONFLICT，需要 --accept-external）…
+
+  left: Some(0)
+ right: Some(3)
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+E2E_CASE	crash_recovery_index_rebuild_interrupted	fail	33880	assertion `left == right` failed: daemon 在重建中途被 kill 后 `index rebuild` 应以运行时错误退 3：stderr=正在重建索引（不阻塞读；未确认的外部修改会返回 E_CONFLICT，需要 --accept-external）…   left: Some(0)  right: Some(3)
+test crash_recovery_index_rebuild_interrupted ... FAILED
+
+failures:
+
+failures:
+    crash_recovery_index_rebuild_interrupted
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 30 filtered out; finished in 33.88s
+
+error: test failed, to rerun pass `-p grain --test e2e_acceptance`

@@ -628,6 +628,9 @@ impl Engine {
         new_sha256: Option<&str>,
         old_sha256: Option<&str>,
     ) -> Result<IntentRecord> {
+        // §10.3: a stuck sync window freezes business writes (E_BUSY) until the
+        // window converges; every note/secret mutation starts here.
+        self.ensure_sync_window_writable()?;
         let timestamp = now_rfc3339();
         let intent = IntentRecord {
             id: new_id(),

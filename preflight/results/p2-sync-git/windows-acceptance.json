@@ -1,0 +1,152 @@
+{
+  "platform": "windows",
+  "startedAt": "2026-12-07T12:29:18.6329516Z",
+  "finishedAt": "2026-12-07T12:40:57.4763011Z",
+  "passed": 12,
+  "failed": 0,
+  "cases": [
+    {
+      "case": "periodic_sequence_commit_pull_push",
+      "status": "pass",
+      "ms": 79560,
+      "detail": "periodic: commit/fetch/pull/push observed; remoteCommits=3; scheduler.lastResult=ok; last=push/ok",
+      "platform": "windows"
+    },
+    {
+      "case": "periodic_skips_when_operation_in_flight",
+      "status": "pass",
+      "ms": 92303,
+      "detail": "single-flight: 周期 tick 在手动 pull 进行中 skip（skipped_busy）；手动 pull exit=0",
+      "platform": "windows"
+    },
+    {
+      "case": "stop_during_pull_is_recoverable",
+      "status": "pass",
+      "ms": 29648,
+      "detail": "stop mid-pull: daemon exited (stop=6139ms); windowBeforeRestart=True; restart recovered ready; writes commit ok",
+      "platform": "windows"
+    },
+    {
+      "case": "two_machine_sync_roundtrip",
+      "status": "pass",
+      "ms": 24366,
+      "detail": "A->B needleA ok; B->A needleB ok; remote=file:///<path>",
+      "platform": "windows"
+    },
+    {
+      "case": "startup_pull_does_not_block_ready",
+      "status": "pass",
+      "ms": 29663,
+      "detail": "daemon start (ready) 2572ms < pull 8000ms; last=pull/ok",
+      "platform": "windows"
+    },
+    {
+      "case": "crash_matrix_window_written",
+      "status": "pass",
+      "ms": 29996,
+      "detail": "point=pull.window_written; kill -9 (external), pullExit=3; recoveryMs=4607; phase=pre-effect (preHead==HEAD, window cleared); rowCount=0; window=cleared; searchHit=skipped; idempotentRows=0; order=intents<window",
+      "platform": "windows"
+    },
+    {
+      "case": "crash_matrix_after_pull",
+      "status": "pass",
+      "ms": 67899,
+      "detail": "point=pull.after_pull; kill -9 (external), pullExit=3; recoveryMs=30150; phase=post-effect (full convergence); rowCount=2000; window=cleared; searchHit=True; idempotentRows=2000; order=intents<window",
+      "platform": "windows"
+    },
+    {
+      "case": "crash_matrix_mid_converge",
+      "status": "pass",
+      "ms": 35985,
+      "detail": "point=pull.mid_converge; kill -9 (external), pullExit=3; recoveryMs=8207; phase=post-effect (full convergence); rowCount=300; window=cleared; searchHit=True; idempotentRows=300; order=intents<window",
+      "platform": "windows"
+    },
+    {
+      "case": "stuck_window_blocks_writes",
+      "status": "pass",
+      "ms": 29354,
+      "detail": "stuck: writes=E_BUSY doctor=sync.window_stuck read=ok; repair: window cleared",
+      "platform": "windows"
+    },
+    {
+      "case": "lf_byte_identity_same_platform",
+      "status": "pass",
+      "ms": 18642,
+      "detail": "sha256=EDDB515902F272AD224AD83A5F533B34703C31C175DE1A9F577114820456DC39 identical; CR bytes A=0 B=0; bytes=146",
+      "platform": "windows"
+    },
+    {
+      "case": "pull_50k_files_informational",
+      "status": "pass",
+      "ms": 848592,
+      "detail": "files=50000 generateMs=30114 pullMs=645210 daemonRssMb=104 rowCount=50000 (informational, not §9.1 budget)",
+      "platform": "windows"
+    },
+    {
+      "case": "pull_50k_crash_recovery",
+      "status": "pass",
+      "ms": 698745,
+      "detail": "reuse seeded remote: <path> 50k crash-recovery: files=50000 generateMs=0 recoveryMs=625941 daemonRssMb=112 rowCount=50000 windowPathCountAtKill=0 idempotentRows=50000 againRestartMs=4620 startCliExit=3 (informational, not §9.1 budget)",
+      "platform": "windows"
+    }
+  ],
+  "grainBin": "<grain-bin>",
+  "note": "Informational 50k run (if enabled) is not a §9.1 budget.",
+  "runs": [
+    {
+      "batch": 1,
+      "scope": "默认 10 例（acceptance.ps1 默认集合，最终代码）",
+      "cases": [
+        "periodic_sequence_commit_pull_push",
+        "periodic_skips_when_operation_in_flight",
+        "stop_during_pull_is_recoverable",
+        "two_machine_sync_roundtrip",
+        "startup_pull_does_not_block_ready",
+        "crash_matrix_window_written",
+        "crash_matrix_after_pull",
+        "crash_matrix_mid_converge",
+        "stuck_window_blocks_writes",
+        "lf_byte_identity_same_platform"
+      ],
+      "codeVersion": "本轮最终代码",
+      "startedAt": "2026-12-07T12:07:26Z",
+      "finishedAt": "2026-12-07T12:14:44Z",
+      "timestamps": "2026-12-07T12:07:26Z .. 2026-12-07T12:14:44Z",
+      "timestampsProvenance": "转录自上一版汇总记录（其 source 称为首次运行的 windows-acceptance.log；该日志已被 -Resume 续跑覆盖，留存文件无法独立复核）。时间跨度 438000 ms 与这 10 例 ms 合计 437416 ms 相差 584 ms；汇总脚本会机械重算 runs[].caseMsTotal 与 spanMs 供核对。",
+      "caseMsTotal": 437416,
+      "spanMs": 438000,
+      "source": "上一版汇总记录（称来自首次运行的 windows-acceptance.log E2E/SUMMARY；日志已被覆盖；用例结果保留在 acceptance.jsonl）"
+    },
+    {
+      "batch": 2,
+      "scope": "acceptance.ps1 -Include50k -Only pull_50k_files_informational -Resume（50k pull，最终代码）",
+      "cases": [
+        "pull_50k_files_informational"
+      ],
+      "codeVersion": "本轮最终代码",
+      "startedAt": "2026-12-07T12:14:52Z",
+      "finishedAt": null,
+      "timestamps": "2026-12-07T12:14:52Z 起，约 12:29Z 结束（推断）",
+      "timestampsProvenance": "推断值（非直接记录）：原始 windows-acceptance.log 已被批 3 覆盖；起始时间取上一版汇总的记录值（无法独立复核），结束时间由批 3 开始时间 12:29:18Z 与用例 ms=848592 反推",
+      "caseMsTotal": 848592,
+      "spanMs": null,
+      "source": "acceptance.jsonl 的 pull_50k_files_informational（用例自身耗时）+ 批 3 开始时间"
+    },
+    {
+      "batch": 3,
+      "scope": "acceptance.ps1 -Include50k -Only pull_50k_crash_recovery -Resume -SeedRemote（50k 崩溃恢复，最终代码）",
+      "cases": [
+        "pull_50k_crash_recovery"
+      ],
+      "codeVersion": "本轮最终代码",
+      "startedAt": "2026-12-07T12:29:18.6329516Z",
+      "finishedAt": "2026-12-07T12:40:57.4763011Z",
+      "timestamps": "2026-12-07T12:29:18.6329516Z .. 2026-12-07T12:40:57.4763011Z",
+      "timestampsProvenance": "windows-acceptance.log 的 SUMMARY startedAt/finishedAt（直接记录，汇总生成时会与日志再次交叉核对）",
+      "caseMsTotal": 698745,
+      "spanMs": 698843,
+      "source": "windows-acceptance.log 的 RESUME/E2E/SUMMARY"
+    }
+  ],
+  "provenance": "12/12 用例结果来自 acceptance.jsonl（各批 codeVersion 一致：本轮最终代码）；分 3 批运行：批 1：默认 10 例（acceptance.ps1 默认集合，最终代码）；批 2：acceptance.ps1 -Include50k -Only pull_50k_files_informational -Resume（50k pull，最终代码）；批 3：acceptance.ps1 -Include50k -Only pull_50k_crash_recovery -Resume -SeedRemote（50k 崩溃恢复，最终代码）。-Resume 续跑只替换被重跑的用例，acceptance.jsonl 保留其它批次结果。顶层 startedAt/finishedAt 取最后一批（批 3）的时间，只覆盖本次进程，不代表全部用例的时间范围；每例耗时见 cases[].ms。cases/passed/failed 由 acceptance.jsonl 机械汇总；runs 来自 windows-acceptance.runs.jsonl（每条记录的 timestampsProvenance 说明其时间来源）。顶层时间与用例结果已与 windows-acceptance.log 的 SUMMARY 交叉核对一致。本文件由 preflight/p2-sync-git/summarize-acceptance.ps1 生成，勿手改。"
+}

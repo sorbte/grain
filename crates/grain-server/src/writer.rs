@@ -81,7 +81,33 @@ pub(crate) enum WriteOp {
         title: String,
         credential: grain_core::vault::Credential,
     },
+    /// `sync init --remote <url>`: make the data directory the main repository.
+    SyncInit {
+        remote: Option<String>,
+    },
+    /// `sync config`: write any subset of the `sync.*` settings.
+    SyncConfig {
+        params: grain_core::sync::SyncConfigParams,
+    },
+    /// `sync fetch`: refresh `origin/<branch>` before the periodic pull
+    /// (`commit → fetch → pull --rebase --autostash → push`).
+    SyncFetch,
+    /// `sync pull`: long task; persists the window and recomputes the authority.
+    SyncPull,
+    /// `sync push`: never force; a rejected non-fast-forward is `E_CONFLICT`.
+    SyncPush,
+    /// `sync trust-host`: display the fingerprint / write `known_hosts` with
+    /// confirmation.
+    SyncTrust {
+        params: grain_core::sync::SyncTrustParams,
+    },
+    /// Quiet local commit (scheduler debounce; never pushes).
+    SyncCommit,
 }
+
+/// Notifier fired after a successful write to a tracked path so the daemon's
+/// sync scheduler can debounce the quiet local commit (`§6.7`).
+pub(crate) type WriteNotifier = tokio::sync::mpsc::UnboundedSender<()>;
 
 impl WriteOp {
     fn name(&self) -> &'static str {
@@ -105,11 +131,45 @@ impl WriteOp {
             WriteOp::VaultAgentRevoke { .. } => "vault.agent.revoke",
             WriteOp::SecretSet { .. } => "vault.set",
             WriteOp::SecretDelete { .. } => "vault.delete",
+            WriteOp::SyncInit { .. } => "sync.init",
+            WriteOp::SyncConfig { .. } => "sync.config",
+            WriteOp::SyncFetch => "sync.fetch",
+            WriteOp::SyncPull => "sync.pull",
+            WriteOp::SyncPush => "sync.push",
+            WriteOp::SyncTrust { .. } => "sync.trust",
+            WriteOp::SyncCommit => "sync.commit",
         }
     }
 
     fn holds_maintenance(&self) -> bool {
-        matches!(self, WriteOp::Rebuild { .. })
+        // Long/serialized sync operations hold the gate exactly like rebuild: the
+        // pull window owns the working tree while it runs (§6.7/§6.13.1).
+        matches!(
+            self,
+            WriteOp::Rebuild { .. }
+                | WriteOp::SyncInit { .. }
+                | WriteOp::SyncConfig { .. }
+                | WriteOp::SyncFetch
+                | WriteOp::SyncPull
+                | WriteOp::SyncPush
+                | WriteOp::SyncTrust { .. }
+                | WriteOp::SyncCommit
+        )
+    }
+
+    /// Writes that touch `notes/`/`secrets/` and therefore feed the quiet commit.
+    fn notifies_sync_scheduler(&self) -> bool {
+        matches!(
+            self,
+            WriteOp::Store(_)
+                | WriteOp::Update(_)
+                | WriteOp::Rename(_)
+                | WriteOp::Delete(_)
+                | WriteOp::SecretSet { .. }
+                | WriteOp::SecretDelete { .. }
+                | WriteOp::TrashRestore(_)
+                | WriteOp::DriftRestore { .. }
+        )
     }
 }
 
@@ -222,7 +282,11 @@ pub(crate) struct WriterHandle {
 
 impl WriterHandle {
     /// Spawn the dedicated writer thread bound to `engine`.
-    pub(crate) fn spawn(engine: Arc<Engine>, logger: Option<Arc<Logger>>) -> Result<Self> {
+    pub(crate) fn spawn(
+        engine: Arc<Engine>,
+        logger: Option<Arc<Logger>>,
+        notifier: Option<WriteNotifier>,
+    ) -> Result<Self> {
         let (tx, rx) = mpsc::channel(64);
         let maintenance = Arc::new(AtomicBool::new(false));
         let rejecting = Arc::new(AtomicBool::new(false));
@@ -236,6 +300,7 @@ impl WriterHandle {
                     logger,
                     thread_maintenance,
                     thread_rejecting,
+                    notifier,
                     rx,
                 )
             })
@@ -262,7 +327,7 @@ impl WriterHandle {
         let thread_rejecting = rejecting.clone();
         let join = std::thread::Builder::new()
             .name("grain-writer-test".to_string())
-            .spawn(move || writer_loop(None, None, thread_maintenance, thread_rejecting, rx))
+            .spawn(move || writer_loop(None, None, thread_maintenance, thread_rejecting, None, rx))
             .expect("spawn probe writer");
         Self {
             client: WriterClient {
@@ -336,6 +401,7 @@ fn writer_loop(
     logger: Option<Arc<Logger>>,
     maintenance: Arc<AtomicBool>,
     _rejecting: Arc<AtomicBool>,
+    notifier: Option<WriteNotifier>,
     mut rx: mpsc::Receiver<WriteJob>,
 ) {
     while let Some(job) = rx.blocking_recv() {
@@ -344,25 +410,42 @@ fn writer_loop(
                 let blocked = maintenance.load(Ordering::SeqCst)
                     || engine
                         .as_ref()
-                        .map(|engine| engine.maintenance_active())
+                        .map(|engine| engine.maintenance_active() || engine.sync_window_stuck())
                         .unwrap_or(false);
+                let notify = op.notifies_sync_scheduler();
                 let result = if blocked {
                     Err(busy_error())
                 } else {
                     execute(engine.as_ref(), &logger, op)
                 };
+                notify_if_tracked(&notifier, notify, &result);
                 let _ = reply.send(result);
             }
             WriteJob::Maintenance { op, reply } => {
                 let holds = op.holds_maintenance();
+                let notify = op.notifies_sync_scheduler();
                 let previous = maintenance.load(Ordering::SeqCst);
-                if holds {
-                    maintenance.store(true, Ordering::SeqCst);
-                }
-                let result = execute(engine.as_ref(), &logger, op);
-                if holds {
-                    maintenance.store(previous, Ordering::SeqCst);
-                }
+                // §10.3: business maintenance writes (index rebuild) are frozen
+                // while a sync window is stuck; sync/doctor operations still run so
+                // the repair path stays available.
+                let frozen = matches!(op, WriteOp::Rebuild { .. })
+                    && engine
+                        .as_ref()
+                        .map(|engine| engine.sync_window_stuck())
+                        .unwrap_or(false);
+                let result = if frozen {
+                    Err(busy_error())
+                } else {
+                    if holds {
+                        maintenance.store(true, Ordering::SeqCst);
+                    }
+                    let result = execute(engine.as_ref(), &logger, op);
+                    if holds {
+                        maintenance.store(previous, Ordering::SeqCst);
+                    }
+                    result
+                };
+                notify_if_tracked(&notifier, notify, &result);
                 let _ = reply.send(result);
             }
             WriteJob::Barrier(ack) => {
@@ -419,9 +502,20 @@ fn execute(
         match &result {
             Ok(_) => logger.info(format!("write {name} 完成 {elapsed}ms")),
             Err(error) => logger.error(format!(
-                "write {name} 失败 code={} reason={} {elapsed}ms",
+                "write {name} 失败 code={} reason={} {elapsed}ms detail={}",
                 error.code.as_str(),
-                error.reason().unwrap_or("-")
+                error.reason().unwrap_or("-"),
+                {
+                    let mut detail = error.message.replace('\n', " ");
+                    detail.truncate(
+                        detail
+                            .char_indices()
+                            .map(|(i, _)| i)
+                            .nth(240)
+                            .unwrap_or(detail.len()),
+                    );
+                    detail
+                }
             )),
         }
     }
@@ -435,6 +529,13 @@ fn execute_inner(engine: &Engine, op: WriteOp) -> Result<Value> {
         WriteOp::Rename(input) => to_value(engine.rename_note(input)?),
         WriteOp::Delete(path) => to_value(engine.delete_note(&path)?),
         WriteOp::SettingsSet { key, value } => engine.settings_set(&key, value),
+        WriteOp::SyncInit { remote } => to_value(engine.sync_init(remote.as_deref())?),
+        WriteOp::SyncConfig { params } => engine.sync_config(&params),
+        WriteOp::SyncFetch => to_value(engine.sync_fetch()?),
+        WriteOp::SyncPull => to_value(engine.sync_pull()?),
+        WriteOp::SyncPush => to_value(engine.sync_push()?),
+        WriteOp::SyncTrust { params } => to_value(engine.sync_trust_host(&params)?),
+        WriteOp::SyncCommit => to_value(engine.sync_commit_quiet()?),
         WriteOp::DriftRestore { ts, path } => {
             engine.drift_restore(&ts, &path)?;
             Ok(json!({ "ok": true }))
@@ -477,6 +578,17 @@ fn to_value<T: Serialize>(value: T) -> Result<Value> {
     serde_json::to_value(value).map_err(|error| {
         GrainError::io_reason("writer_encode", format!("序列化写结果失败: {error}"))
     })
+}
+
+fn notify_if_tracked(notifier: &Option<WriteNotifier>, tracked: bool, result: &Result<Value>) {
+    if !tracked || result.is_err() {
+        return;
+    }
+    if let Some(notifier) = notifier {
+        // Receiver gone means the scheduler is not running (sync disabled or
+        // shutdown): dropping the notification is correct.
+        let _ = notifier.send(());
+    }
 }
 
 pub(crate) fn busy_error() -> GrainError {

@@ -1,0 +1,16 @@
+{
+  "timestamp": "2026-12-07T11:34:37.2554001Z",
+  "containersLeftover": null,
+  "imagesCountBefore": "<local-env-count>",
+  "imagesCountAfter": "<local-env-count>",
+  "imagesAdded": 0,
+  "volumesCountBefore": "<local-env-count>",
+  "volumesCountAfter": "<local-env-count>",
+  "volumesAdded": 0,
+  "leftoverVolumes": 0,
+  "tempRoot": "<path>",
+  "cleanupScope": "仅覆盖本次最终代码重跑：本前缀容器、临时 network、临时数据目录已清理；绝对镜像/卷计数按 AGENTS §3 用占位符，仅保留增量。",
+  "provenance": "本轮最终代码重跑（当前工作树构建的 Windows 与 Linux grain 二进制）。",
+  "tempBytesBeforeDelete": 411850992.0,
+  "tempDeleted": true
+}

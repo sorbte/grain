@@ -559,7 +559,7 @@ CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT NOT NULL);
 | `token` | 32 字节随机数的 **64 个十六进制字符** | 首次成功启动生成，原子写、受限权限；轮换即失效（见 §8.4） |
 | `settings.json` | 见 §5.13 / 附录 A | 唯一配置来源（端口在此） |
 | `vault-state.json` | `{v,lockPending,updatedAt}` | `lockPending=true` 时禁止从钥匙串隐式恢复会话 |
-| `sync-state.json` | `{v,backend,lastRun,lastCommit,lastPullAt,lastPushAt,updatedAt,syncWindow?}` | `syncWindow={startedAt,preHead,paths}`；不含远端 URL/路径/明文 |
+| `sync-state.json` | `{v,backend,lastRun,lastCommit,lastPullAt,lastPushAt,updatedAt,syncWindow?}` | `syncWindow={startedAt,preHead,pathCount,paths}`：`paths` 仅 ≤100 条展示样本，`pathCount` 为完整受影响路径数；收敛集合在 pull 后与恢复时由 git 流式 diff `preHead..HEAD` 重算，**不依赖** persist 样本；不含远端 URL/路径哈希/明文 |
 | `known_hosts` | SSH 主机密钥 | 仅 `sync trust-host --yes` 写入 |
 
 原子写：同目录临时文件 + fsync + rename。**目录持久化**：Linux 上 rename 后 MUST `fsync` 父目录（`notes/`、`secrets/`、`objects/`、`.grain/` 控制文件、备份/分享输出目录）；若父目录 fsync 失败，操作 MUST 返回 `E_IO`，`context.reason=dir_fsync_failed`，不得报告成功；调用方按 §6.1 的写失败语义回滚/保留 intent，恢复状态机收敛。Windows 没有文档化的目录 fsync，只能尽力而为，必须明确掉电窗口：**进程崩溃一致，但主机掉电可能丢失最近 rename 的目录项**（用户已收到成功的写也可能丢，靠 §6.13 恢复与文件哈希判定）。Windows 用 `ReplaceFileW` 保留 ACL/属性并原子替换**已存在**文件（新文件用 `MoveFileExW`）；`ReplaceFileW` **不解决共享冲突**——目标被无 `FILE_SHARE_DELETE` 的句柄打开时仍 `ERROR_SHARING_VIOLATION`，因此读侧统一带 `FILE_SHARE_DELETE` 打开，写侧有界重试。`daemon.json` 缺失或损坏视为未运行；`token` 缺失时下次启动重新生成（旧客户端需重新读取）。日志轮转阈值与份数由 `daemon.logMaxBytes` / `daemon.logKeepFiles` 控制（见附录 A）。
@@ -798,7 +798,7 @@ CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT NOT NULL);
 - secrets 同样检测与还原（只搬密文字节，不解密）。
 - **原子还原**：临时文件 + fsync + rename；Windows 上目标被无 `FILE_SHARE_DELETE` 的句柄打开时 rename 会失败，按有界退避（默认 5 次，50–1000 ms）重试；仍失败则记录 `drift.restore_failed`、保留 intent `file_written` 并降级，由下次恢复收敛（§6.13）。
 - 自写抑制窗口结束 MUST 复核一次字节哈希，避免外部改动被抑制吞掉。
-- **同步窗口**：`sync pull` 前在 `sync-state.json` 写入 `syncWindow:{startedAt,preHead,paths}`，窗口内暂停漂移判定；pull 成功后按实际工作区重算权威（`written_by=sync`）并清除窗口。若窗口期崩溃，恢复流程按 §6.13 处理，不得把刚拉取的内容当外部改动还原。
+- **同步窗口**：`sync pull` 前在 `sync-state.json` 写入 `syncWindow:{startedAt,preHead,pathCount,paths}`（`pathCount` 为完整受影响数，`paths` 仅 ≤100 条展示样本），窗口内暂停漂移判定；pull 成功后按实际工作区重算权威（`written_by=sync`）并清除窗口。若窗口期崩溃，恢复流程按 §6.13 处理，不得把刚拉取的内容当外部改动还原。
 
 ### 6.4 检索
 
@@ -891,16 +891,24 @@ CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT NOT NULL);
 - 后端：`sync.backend=none`（默认）或 `git`；`none` 时不执行任何 git 子进程。
 - 主仓库根 = 数据目录；只跟踪根 `.gitignore`、`.gitattributes`、`notes/`、`secrets/`（含 `.vault/`）；`.grain/` 永不进仓库。`sync init` 幂等创建/补齐根 `.gitattributes`（`* text eol=lf`），不覆盖用户已有其它行。
 - 提交身份：每次 git 调用用环境变量注入固定身份（`GIT_AUTHOR_NAME/EMAIL`、`GIT_COMMITTER_NAME/EMAIL`，如 `Grain <grain@localhost>`），**不依赖也不写用户全局身份配置**；`git config`/`user.name` 缺失不会导致提交失败。
-- 字节一致性：每次 git 调用显式 `-c core.autocrlf=false -c core.eol=lf -c core.safecrlf=false -c core.quotepath=false`；数据目录根放 `.gitattributes`（内容 `* text eol=lf`），保证 Windows checkout 不改 LF。注意 git 仍会读用户全局 config（credential helper、`insteadOf` 等），**影响字节/凭据的项必须显式覆盖**；不允许依赖全局 `core.autocrlf`。
+- 字节一致性：每次 git 调用显式 `-c core.autocrlf=false -c core.eol=lf -c core.safecrlf=false -c core.quotepath=false`（Windows 另加 `-c core.longpaths=true`：Git for Windows 默认拒绝索引/检出超过 `MAX_PATH` 的受跟踪路径，长路径场景要求操作成功且不得传入 `\\?\` 前缀）；数据目录根放 `.gitattributes`（内容 `* text eol=lf`），保证 Windows checkout 不改 LF。注意 git 仍会读用户全局 config（credential helper、`insteadOf` 等），**影响字节/凭据的项必须显式覆盖**；不允许依赖全局 `core.autocrlf`。
 - 本地提交：受跟踪范围写入后静默 `sync.quietSeconds`（默认 60）执行一次 commit（只 commit、不 push），消息固定 `sync: local changes`；空改动不提交。
 - 启动：按 `sync.pullOnStart`（默认 true）异步 pull 一次，不阻塞就绪。
 - 周期：`sync.auto=true` 时按 `sync.intervalMinutes`（默认 180）执行"收拢提交 → fetch → pull --rebase --autostash → push"。
 - 冲突：`rebase --abort` 后返回 `E_CONFLICT` 交人处理；**永不** `push --force`、`reset --hard`、自动选边。
 - SSH：非交互（`GIT_TERMINAL_PROMPT=0`、`GIT_ASKPASS=`、`GIT_PAGER=cat`、`GIT_EDITOR=true`、`GIT_MERGE_AUTOEDIT=no`），固定 `GIT_SSH_COMMAND`（`BatchMode=yes`、`StrictHostKeyChecking=yes`、`UserKnownHostsFile=<data-dir>/.grain/known_hosts`；Windows 下路径用 `/` 或加引号，避免 shell 吞反斜杠）；主机密钥只来自 `.grain/known_hosts`；`sync trust-host` 展示指纹后 `--yes` 写入。**`.grain/known_hosts` 同时供 sync 与 share 的 git 子进程使用**；分享仓库的 git 调用复用本节的身份注入、超时、杀进程树与输出上限策略。
-- 子进程细节：stdin 置空（不继承终端）；stdout/stderr 各设 1 MiB 读取上限，超出截断并继续 drain；git 输出先脱敏再进日志；`%aI`/`%cI` 的时间必须按 RFC3339 解析后比较（git 2.34 输出 `+00:00`、2.55 输出 `Z`，禁止字符串比较）。
+- 子进程细节：stdin 置空（不继承终端）；stdout/stderr 各设 1 MiB 读取上限，超出截断并继续 drain；解析 stdout 前 MUST 检查截断标志（截断不得当作完整记录）；`sync status`/`sync doctor` 的 git 只读探测 MUST 设 `GIT_OPTIONAL_LOCKS=0`，避免与静默 commit 的 `git add` 抢 `index.lock`（写操作仍用正常加锁）；git 输出先脱敏再进日志；`%aI`/`%cI` 的时间必须按 RFC3339 解析后比较（git 2.34 输出 `+00:00`、2.55 输出 `Z`，禁止字符串比较）。
 - 单操作上限 `sync.opTimeoutSeconds`（默认 300 s，1–3600）；超时终止整个进程树（Windows Job Object / Linux 进程组），不能只杀直接子进程（git 的 ssh/pager 孙进程会残留并拖住 `wait`）。
 - **杀树竞态**：Windows 上 `CreateProcess` 与 `AssignProcessToJobObject` 之间 git 可能已 fork 孙进程；必须用 `CREATE_SUSPENDED` 创建 → assign 到 Job（`KILL_ON_JOB_CLOSE`）→ 恢复主线程，或超时后按 Job 归属 + 进程树枚举补杀；Linux 用 `setpgid` + `kill(-pgid, SIGKILL)`。P0 需用“assign 前已 fork 孙进程”的用例验证。
-- **pull 的崩溃安全**：pull 前在 `sync-state.json` 写 `syncWindow:{startedAt,preHead,paths}` 并持久化；窗口内暂停漂移判定。成功后按工作区字节重算权威（`written_by=sync`），并同步补 Tantivy doc 与 `notes_scan` 行（§6.13.1），再清除窗口。崩溃恢复见 §6.13。
+- **pull 的崩溃安全**：pull 前在 `sync-state.json` 写 `syncWindow:{startedAt,preHead,pathCount,paths}`（`pathCount` 为完整受影响数、`paths` 仅 ≤100 条展示样本）并持久化；窗口内暂停漂移判定。成功后按工作区字节重算权威（`written_by=sync`），并同步补 Tantivy doc 与 `notes_scan` 行（§6.13.1），再清除窗口。崩溃恢复见 §6.13；收敛集合始终用流式 diff 从 `preHead..HEAD` 重算，不依赖持久化样本（执行细节见下）。
+- **执行细节（p2-sync-git 定稿，不改变上述语义）**：
+  - **写锁与维护门**：`sync init/config/pull/push/trust-host` 与静默 commit 全部经 daemon 单 writer 的维护队列串行执行（与 `index rebuild`/`backup import` 同一通道）；`sync pull`/`sync push` 全程持写锁 + 维护门，窗口存在期间业务写返回 `E_BUSY`（与 §6.5/§10.4 同语义），读继续使用当前权威/旧索引代际。调度器与手动命令共用同一队列，因此单飞与“忙时跳过”由队列 + 调度器标志共同保证，不并发启动两个 git 子进程。
+  - **`syncWindow` 的来源与刷新**：pull 前先原子写 `syncWindow{startedAt,preHead,pathCount:0,paths:[]}`（受影响集合尚不可知）；pull 成功后用**流式路径清单**从 `<preHead>..HEAD` 重算完整受影响集合（空仓库 `preHead=null` 时用 `ls-files -z`；禁用 rename 推断，改名按旧缺失/新存在各一次，§6.13.1），把 `pathCount`（完整数量）与 ≤100 条 `paths` 样本写回窗口，再按**完整集合**逐路径收敛，最后清窗口。启动恢复同样用流式 diff **重新计算**完整集合、逐路径收敛，绝不使用持久化样本做收敛输入。`preHead == HEAD` 时清窗口且不改任何行。`sync status` 展示 `pathCount` + 样本（§7.4）。流式超限 `paths_overflow`、重算/收敛/index 提交的**任何失败**都保留窗口并置 `stuck=true`（业务写 `E_BUSY`，doctor 报 `sync.window_stuck`）。`preHead` 在尚无提交的空仓库为 `null`，与“无 HEAD”比较视为相等。
+  - **诊断输出 vs 机器可读输出（p2-sync-git 计划修正）**：git 子进程的 **诊断** stdout/stderr 仍各自限量 1 MiB、超限截断后继续 drain 丢弃，结果只用于错误分类/日志且**截断后不得当作完整记录解析**（日志前脱敏）。用于收敛的**路径清单**（`git status --porcelain -z`、`git diff --name-only -z`、`git ls-files -z`）改走独立的**流式通道**：stdout 逐块（8 KiB）读取、按 NUL 切分并增量累积路径，不进入 1 MiB 诊断缓冲、也不保留原始 stdout，因此 5 万级路径不受诊断上限影响；stderr 仍按 1 MiB 截断（仅诊断）。流式通道文档化上限：**≤200000 个路径、累计路径字节 ≤64 MiB、单路径 ≤4096 字节**（累计/单路径按路径本身字节计，`status` 的 `XY ` 前缀不计）；任一上限超出 → `E_IO`（`context.reason: paths_overflow`），**丢弃已收集的部分结果**，并在**写任何权威/索引变更之前**失败（pull 场景窗口保留并由 §6.13.1 恢复收敛给出可操作提示）；`sync doctor`/`sync status` 的可操作条件沿用 §10.3/§7.7。超时语义不变：`sync.opTimeoutSeconds` 到期杀整棵进程树（§6.7 上文）。
+  - **`secrets/.vault/**` 变化**：pull 改变该目录下字节时，失效内存 vault 会话并只读重读 `secrets/.vault/meta.json`（不解锁、不阻塞 notes/index，§6.6）；元数据损坏按 §10.3 让 vault 操作报 `E_IO`，notes/index 继续可用。
+  - **`sync-state.json` 损坏或高版本**：该文件属于 §5.1 的“运行期/可重置”状态；缺失按空状态处理，解析失败或 `v > 1` 记日志后按空状态继续，**不**阻塞启动也不得因此失败；所有写入走 §5.11 的原子写（同目录临时文件 + fsync + rename，Linux 写后 fsync `.grain/`）。
+  - **失败与恢复**：pull 失败（冲突/超时/IO）先按 §6.7 冲突规则做安全中止（`rebase --abort`，绝不 `reset --hard`/`force`），再按 `preHead == HEAD` 判定清窗口；git 仓库不可用则保留窗口并置 `stuck`，写命令 `E_BUSY`、`sync doctor` 报 `sync.window_stuck`（§10.3）。窗口持久化必须在 git 子进程启动之前完成（§10.1 `sync pull` 中途行）。
+  - **空仓库初始化**：`sync init` 在**尚无提交**的仓库上把未出生分支统一为 `main`（保证两台机器创建的仓库同名分支，否则 pull 找不到远端分支），并为 `.gitignore`/`.gitattributes` 创建一次初始提交（消息同静默提交 `sync: local changes`）。否则第二台机器 `sync init` 生成的同名未跟踪文件会让首次 `pull` 以 “untracked working tree files would be overwritten by merge” 中止。已有提交的仓库只补配置与远端，不改分支、不自动提交。
 
 ### 6.8 备份导出与导入
 
@@ -984,7 +992,7 @@ CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT NOT NULL);
 
 1. **整理索引代际**：若 `current` 缺失或指向的目录不可用，标记"索引需构建"。
 2. **扫描 `intents`**（按 `created_at` 升序，逐条收敛，见下表）。
-3. **同步窗口**：若 `sync-state.json` 存在未清除的 `syncWindow`，按 §6.7/§6.13.1 的规则判定前滚或放弃，然后清除窗口。
+3. **同步窗口**：若 `sync-state.json` 存在未清除的 `syncWindow`，按 §6.7/§6.13.1 的规则用流式 diff 从 `preHead..HEAD` **重算完整收敛集合**（不依赖持久化样本）并逐路径收敛，失败置 `stuck` 保留窗口，成功后清除窗口。
 4. **备份现场**：扫描 `backup-restore/*/journal.json` 与 `backup-restore/*/curation-pending.json`；前者按 `phase` 前滚/回滚 replace，后者视为合法待梳理现场、跳过清理。
 5. **分享出站现场**：扫描 `shares/outbound/*/repo`、`.tmp-*`、`.prev-*`。判据：先比 `grain-share.json.version` 与登记 `version`；版本相同但 `rotate-key` 刚发生（版本不递增）时再比 `keyId`——manifest 的 `keyId` 等于登记 `keyId` 或属于 `retiredKeyIds` 即视为一致。一致 → 保留并删 `.prev-*`/`.tmp-*`；不一致 → 恢复 `.prev-*` 并删 `.tmp-*`，回滚后新 key 文件若无人引用由 GC 处理。登记缺失时按 §5.13 从仓库清单对账补登记。扫描不完整时不得删除任何目录，只报告。
 6. **合并现场**：扫描 `shares/staging/*/*/merge.journal`，只报告（写 `health.json` 与日志），不自动前滚。
@@ -1119,6 +1127,7 @@ CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT NOT NULL);
 - `--json` 只注册在只读命令上（`bench --json` 例外：它只输出报告，不写用户数据）；写命令传入 `--json` 按未知选项退 2。`secret set`/`secret delete`/`vault set`/`vault delete` 是写命令，不注册 `--json`。
 - `secret get` 与 `vault get` 是同一个读取面的两个命令名；`secret list` 与 `vault list` 是同一个列表面。明文只写 stdout；CLI 明文读取一律经 IPC `vault.get`/`vault.resolve`（daemon 在返回明文前完成审计 fail-closed），审计通道为 `cli`。
 - `secret set` 的 stdin payload 与落盘载荷同格式（`{"v":1,"fields":[{"key":"...","value":"..."}]}`），CLI 先做结构/限额校验、daemon 再做权威校验；缺少 `--fields-stdin` 或 stdin 为空 → `E_INVALID` 退 2。
+- `sync config` 的选项到附录 A 键的映射（任意子集、一次写入）：`--backend`→`sync.backend`、`--auto`→`sync.auto`、`--interval`→`sync.intervalMinutes`、`--quiet`→`sync.quietSeconds`、`--pull-on-start`→`sync.pullOnStart`、`--op-timeout`→`sync.opTimeoutSeconds`。非法值沿用附录 A 的范围返回 `E_INVALID` 并指出字段（退出 2），合法值即时生效（`--backend none` 立即停止调度且此后不 spawn git）。`sync init --remote <url>` 隐式持久化 `sync.backend=git` + remote；`sync trust-host` 从已配置 remote 解析 host（§7.1 无位置参数，§7.4 `sync.trust` 的参数保留 `host`）；CLI MUST 先取得并展示指纹，再加 `--yes` 调一次 `sync.trust{confirm:true}` 写入；未确认的 `sync.trust` 返回 `E_INVALID`（`reason=confirmation_required`），`--force` 只替换目标主机的条目、保留其它主机条目。
 - 未注册命令退 2 并列出可用命令。
 - `bench` 在临时目录生成语料、使用临时数据目录，不触碰用户数据；默认执行一次 2000 篇档位，`--docs` 可指定 10000/50000。
 - `bench --corpus <dir>`（P0 收尾新增、当前 change 扩展的 CLI 契约）以**只读**方式使用**非合成语料**——operator 提供的语料，或 AI 收集的公开可访问文章/文档（公开语料 manifest 记录公开 URL/许可/抓取时间/sha256，内容不入库）——构建同一设计 schema 的测量；不复制语料、不提交仓库、不记录正文或绝对路径，报告记录语料来源类别/来源与许可说明/字节数/文档数。语料路径缺失/不可读/非目录在测量开始前返回 `E_INVALID`。非合成语料结果与合成语料结果分别记录，不得互相替代。
@@ -1243,6 +1252,47 @@ CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT NOT NULL);
 | `audit.summary` | `{since?}` | `{total,byChannel,byOp,lastAt}`（空日志 `lastAt=null`；`since` 非法 `E_INVALID`；CLI 不暴露 `--since`；只读） |
 
 - 未注册方法 → `E_UNSUPPORTED`。
+- **`sync.*` 方法与字段级形状**（`p2-sync-git` 定稿；`§7.7` 顶层字段形态以本节为准，未知字段读取端忽略）：
+  - `sync.status`（只读、不联网）返回：
+
+    ```json
+    {
+      "backend": "none|git",
+      "repo": {
+        "configured": false,
+        "remote": false,
+        "branch": null,
+        "head": null,
+        "dirty": false,
+        "pendingCommits": 0
+      },
+      "settings": {
+        "auto": true,
+        "intervalMinutes": 180,
+        "quietSeconds": 60,
+        "pullOnStart": true,
+        "opTimeoutSeconds": 300
+      },
+      "scheduler": {
+        "enabled": false,
+        "running": false,
+        "nextRunAt": null,
+        "lastRunAt": null,
+        "lastResult": null
+      },
+      "pending": {
+        "stuck": false,
+        "window": null
+      },
+      "last": null,
+      "git": { "available": false, "version": null }
+    }
+    ```
+
+    - `pending.window` 为 `null` 或 `{startedAt, preHead, pathCount, paths}`：`startedAt`/`preHead` 为 RFC3339/提交哈希（空仓库 `preHead:null`），`paths` 最多 100 条样本、总数见 `pathCount`。
+    - `last` 为 `null` 或 `{at, op:"pull|push|commit|fetch", result:"ok|conflict|error|skipped", reason:null|string}`；`reason` 键始终存在（无 reason 时为 `null`）；`op="fetch"` 来自周期任务显式的 fetch 步骤（§6.7），不会作为 CLI 子命令暴露；`repo.branch`/`repo.head` 在未初始化/空仓库为 `null`。
+    - 规则：`remote` 只给布尔，远端 URL（含 userinfo/凭据）**不输出**；`backend=none` 返回 `repo.configured=false` 且**不 spawn git**（`git.available=false`、`version=null`，不得为探测版本启动子进程）；`git.available=false` 时 `version=null`。
+  - `sync.init{remote}` → `{ok:true,backend:"git"}`；`sync.config{任意子集}` → `{ok:true,settings}`（只回显 `sync.*` 有效值）；`sync.pull`/`sync.push` → `{ok:true,result}`（`result` 为本次操作的结构化摘要，含 `op/result/at` 与受影响计数）；`sync.doctor` → `{ok,issues,checkedAt,durationMs,summary}`（issue code 见 §7.7）；`sync.trust` → `{host,fingerprint,written}`（未确认时 `E_INVALID`，见 §7.4 参数 `{host,force?,confirm?}`）。
 - 长任务（重建、备份、分享、合并）不设全局请求超时；客户端按需设置。
 - `ipc.mode` 控制本机通道：`auto`（默认）= Linux 用 AF_UNIX、Windows 用 `127.0.0.1` + Bearer；`socket` 在 Linux 强制 AF_UNIX（失败即启动失败）、在 Windows 不支持（启动失败并给出可操作原因）；`http` 强制回环 HTTP + Bearer。启动日志与 `daemon.json.ipcMode` 记录实际通道。
 - `share.*` 参数：`share.create{selection:{projects?,tags?,since?,withSecrets?},out?,remote?}`、`share.update{snapshotId,message?}`、`share.list{}`、`share.status{snapshotId}`、`share.delete{snapshotId,remote?,confirm?}`、`share.export{snapshotId,out,format?:zip\|dir,embedKey?,confirm?}`、`share.rotate{snapshotId}`、`share.key.show{snapshotId?\|keyId?}`、`share.key.export{snapshotId?\|keyId?,out,confirm?}`、`share.key.import{stagingId,file}`、`share.pull{source,kind?}`、`share.importFile{files,group?}`、`share.verify{stagingId}`、`share.staging.list{}`、`share.staging.inspect{stagingId}`、`share.clean{stagingId}`、`share.review{stagingId}`、`share.merge{stagingId,mode:"decisions"\|"curated"\|"force",decisions?,force?,dryRun?,keepStaging?,confirm?}`。
@@ -1269,6 +1319,7 @@ CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT NOT NULL);
 - 消息格式：`错误 [E_XXX]: <可操作中文消息>`，必要时附 `提示：<修正方式>`。
 - 不回显 token、密钥、明文、完整 argv、堆栈。
 - 检索零命中的 `E_NOT_FOUND` 额外带 `data.context.reason`：`no_results`（完整执行且确实没有）、`index_stale`（索引不完整）、`fallback_skipped`（兜底未执行）、`fallback_truncated`（兜底被截断）；文案规则见 §6.4，只有 `no_results` 才允许"知识库没有"。
+- 同步（`sync.*`）**不新增错误码**，只用上表既有码：参数/未配置/未确认信任 `E_INVALID`（`data.context.reason` 取 `remote_missing|detached_head|no_commits|not_ssh_remote|host_key_changed|confirmation_required|sync_not_configured`）；rebase 冲突与非快进 push `E_CONFLICT`（`data.items` 给出冲突路径；`non_fast_forward`）；git 不存在、超时、IO 失败、诊断输出截断标志、路径清单超限、收敛失败、SSH 工具失败 `E_IO`（`data.context.reason` 取 `git_unavailable|timeout|git_failed|git_spawn|paths_overflow|sync_converge|sync_read|sync_state_encode|sync_result_decode|index|dir_fsync_failed|ssh_unavailable|ssh_keyscan_failed|ssh_fingerprint_failed|ssh_tool_io|ssh_tool_failed|known_hosts_read`；`paths_overflow` 即 §6.7 流式路径清单上限，丢弃部分结果、未应用收敛；`sync_converge` 表示窗口收敛失败并置 stuck）；窗口卡住/维护中/同步单飞忙时 `E_BUSY`（`window_stuck|maintenance|sync_busy`；`sync_busy` = 已有手动/调度同步操作在进行且单飞 gate 等待超时，区别于 `window_stuck` 的“窗口未收敛”）；未登记 IPC 方法 `E_UNSUPPORTED`。诊断 stdout/stderr 被截断本身是内部标志，**不再**作为 `context.reason`；旧的 output_truncated reason 已移除，不得再产生。`§7.6` 退出码不变。
 
 ### 7.6 退出码
 
@@ -1302,8 +1353,8 @@ CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT NOT NULL);
 | `vault list` | `{entries:[{path,title,created,updated}],total,limit,offset}` |
 | `vault get` | `{entry:{path,title,created,updated,fields:[{key,value}]}}` |
 | `vault agent list` | `{agents:[{label,fingerprint,createdAt}]}` |
-| `sync status` | `{backend,repo,settings,scheduler,pending,last,git}` |
-| `sync doctor` | `{ok,issues,checkedAt,durationMs,summary}` |
+| `sync status` | `{backend,repo,settings,scheduler,pending,last,git}`（字段级形状见 §7.4；`remote` 只给布尔、不输出 URL） |
+| `sync doctor` | `{ok,issues,checkedAt,durationMs,summary}`（issue code 固定集合见下） |
 | `share list` | `{snapshots:[{snapshotId,version,keyId,remote?,dir,updatedAt,keyExported}]}` |
 | `share status` | `{snapshot:{...},diff:{added,modified,removed},secretsPayloadsCompared,keyBackup}` |
 | `share key show` | `{key:{keyId,fingerprint,createdAt,snapshotId?,keyExportedAt?,exported,references:{outbound,staging}}}` |
@@ -1320,6 +1371,7 @@ CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT NOT NULL);
 | `bench` | 见 §9.3 的基准 JSON schema v1 |
 
 - `audit tail`/`audit summary` 是只读命令：JSON 形状固定为上表字段，不新增"篡改证明/完整性"字段（§5.7）；扫描范围含损坏 → `E_IO`（退出码 3），非法 `limit` → `E_INVALID`（退出码 2）；`audit summary` 人类输出固定声明「审计不是防篡改日志：同用户进程可改写；哈希链只能发现截断/删除。」。
+- **`sync doctor` 固定 issue code 集合**（`p2-sync-git` 定稿，只增不替换，不新增其他 code）：`sync.not_configured`（`sync.backend=none`，同步未启用）、`sync.remote_missing`（`backend=git` 但没有远端）、`sync.git_unavailable`（`backend=git` 但找不到 git 可执行文件）、`sync.window_stuck`（持久化 `syncWindow` 存在且未收敛：无论原因是仓库不可用/HEAD 不可读、`paths_overflow`、I/O 或完整性/索引提交失败，见 §6.13.1；业务写同时返回 `E_BUSY`）、`sync.known_hosts_missing`（SSH 远端但 `.grain/known_hosts` 缺失或为空）、`sync.eol_risk`（`.gitattributes` 缺失或缺少 `* text eol=lf` 且仓库已有提交）。发现任一 issue 退出 3，干净退出 0；报告只读，不联网、不改文件。`doctor check` 也复用同一组 code，但只在 `backend=git` 且发现真实缺陷（窗口卡住/git 不可用/远端缺失/known_hosts 缺失/eol_risk）时报告，不把 `backend=none` 当成问题（否则默认安装的 `doctor check` 会从健康变成退出 3）。
 
 ---
 

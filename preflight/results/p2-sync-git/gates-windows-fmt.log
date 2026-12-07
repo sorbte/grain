@@ -1,0 +1,5 @@
+# p2-sync-git gate: cargo fmt --all --check (Windows 11 x64, final code)
+# provenance: final-code re-run in the apply session; build cache/toolchain are local details and are not recorded.
+# generated: 2026-12-07T12:45:08.0885256Z
+
+FMT_EXIT=0

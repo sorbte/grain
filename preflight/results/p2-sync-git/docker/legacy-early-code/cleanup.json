@@ -1,0 +1,16 @@
+{
+  "timestamp": "2026-12-07T06:32:05.9772714Z",
+  "containersLeftover": null,
+  "imagesCountBefore": "<local-env-count>",
+  "imagesCountAfter": "<local-env-count>",
+  "imagesAdded": 0,
+  "volumesCountBefore": "<local-env-count>",
+  "volumesCountAfter": "<local-env-count>",
+  "volumesAdded": 0,
+  "tempRoot": "<path>",
+  "tempBytesBeforeDelete": 411864303.0,
+  "tempDeleted": true,
+  "environmentCountsNote": "镜像/卷 before/after 为运行机器的本地环境计数（AGENTS §3），已替换为占位符；增量结论 imagesAdded=0 / volumesAdded=0 保留。",
+  "cleanupScope": "本清理证明只覆盖日志中最后一次尝试的清理（日志末行 `cleanup ok … images +0, volumes +0`）；日志首行 `images +26, volumes +138` 属于更早尝试，其清理发生在那次尝试结束时、最终尝试开始之前，不构成本次清理的结论。",
+  "provenance": "运行于本 change 的早期代码版本（最终代码修改之前），未在最终代码上重跑。"
+}

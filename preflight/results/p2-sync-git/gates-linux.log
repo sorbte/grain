@@ -1,0 +1,117 @@
+# p2-sync-git gate: Linux x64 (WSL Ubuntu-22.04; ext4 data dirs; final-code re-run)
+# generated 2026-12-07T11:50:53Z
+
+## fmt
+FMT_EXIT=0
+
+## clippy
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 4.62s
+CLIPPY_EXIT=0
+
+## build grain
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 1.61s
+BUILD_EXIT=0
+
+## sync tests
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.75s
+     Running unittests src/lib.rs (<path>)
+
+running 53 tests
+test sync::git::tests::name_only_tokens_dedup_and_sort ... ok
+test sync::git::tests::status_porcelain_tokens_are_parsed ... ok
+test sync::git::tests::redaction_removes_url_userinfo_and_credential_assignments ... ok
+test sync::git::tests::streamed_path_list_rejects_oversized_single_path ... ok
+test sync::git::tests::streamed_path_list_status_prefix_is_not_counted_as_path_bytes ... ok
+test sync::git::tests::unmerged_tokens_are_selected ... ok
+test sync::git::tests::streamed_path_list_collects_sixty_thousand_paths_past_the_diagnostic_cap ... ok
+test sync::reasons::tests::reason_literals_are_all_registered ... ok
+test sync::reasons::tests::reason_table_matches_architecture ... ok
+test sync::git::tests::streamed_path_list_rejects_too_many_paths_without_partial_result ... ok
+test sync::tests::corrupt_sync_state_does_not_block_engine_open ... ok
+test sync::git::tests::streamed_path_list_rejects_cumulative_bytes_without_partial_result ... ok
+test sync::tests::corrupt_sync_state_fallback_is_logged_as_an_event ... ok
+test sync::tests::doctor_codes_and_commit_message_are_stable ... ok
+test sync::tests::doctor_reports_git_unavailable ... ok
+test sync::tests::doctor_reports_missing_known_hosts_for_ssh_remote ... ok
+test sync::tests::doctor_reports_remote_and_eol_findings_for_enabled_backend ... ok
+test sync::tests::doctor_reports_stable_codes_and_clean_state ... ok
+test sync::tests::git_discovery_and_command_discipline_match_architecture ... ok
+test sync::tests::git_output_is_redacted_before_logging ... ok
+test sync::tests::missing_git_program_reports_git_unavailable ... ok
+test sync::tests::none_backend_never_spawns_git ... ok
+test sync::tests::oversized_git_output_is_capped_drained_and_flagged ... ok
+test sync::tests::pull_brings_files_and_recomputes_authority_from_workspace ... ok
+test sync::tests::pull_changes_vault_metadata_without_blocking_notes ... ok
+test sync::tests::pull_git_spawn_failure_keeps_window_stuck_and_freezes_writes ... ok
+test sync::tests::pull_paths_overflow_fails_before_convergence_and_keeps_window ... ok
+test sync::tests::pull_rebase_conflict_is_e_conflict_and_leaves_remote_unchanged ... ok
+test sync::tests::pull_recomputes_authority_and_index_for_fifty_notes ... ok
+test sync::tests::pull_ssh_host_key_failure_points_at_trust_host ... ok
+test sync::tests::pull_timeout_is_e_io_timeout_and_kills_the_tree ... ok
+test sync::tests::push_rejects_non_fast_forward_without_rewriting_remote ... ok
+test sync::tests::quiet_commit_batches_writes_and_never_pushes ... ok
+test sync::tests::read_only_git_probes_set_git_optional_locks ... ok
+test sync::tests::read_only_probes_run_concurrently_with_quiet_commit ... ok
+test sync::tests::recovery_paths_overflow_marks_stuck_and_blocks_writes ... ok
+test sync::tests::status_last_reason_is_null_and_op_enumeration_documents_fetch ... ok
+test sync::tests::status_shape_matches_architecture ... ok
+test sync::tests::status_works_offline_with_unreachable_remote ... ok
+test sync::tests::streamed_path_list_overflow_is_e_io_paths_overflow ... ok
+test sync::tests::streamed_path_lists_collect_fifty_thousand_changes ... ok
+test sync::tests::sync_config_writes_subset_and_rejects_out_of_range ... ok
+test sync::tests::sync_init_is_idempotent_and_preserves_user_attributes ... ok
+test sync::tests::sync_init_without_remote_is_a_usage_error_and_creates_nothing ... ok
+test sync::tests::sync_state_missing_corrupt_high_version_fall_back_to_empty ... ok
+test sync::tests::sync_state_round_trip_is_byte_stable ... ok
+test sync::tests::timeout_kills_the_grandchild_process ... ok
+test sync::tests::truncated_git_stdout_is_never_parsed_as_a_complete_record ... ok
+test sync::tests::trust_host_requires_confirmation_and_writes_once ... ok
+test sync::tests::watcher_drops_drift_while_window_exists ... ok
+test sync::tests::window_convergence_handles_effective_and_ineffective_pulls ... ok
+test sync::tests::window_persists_path_count_and_bounded_sample ... ok
+test sync::tests::window_recovery_recomputes_full_affected_set_not_sample ... ok
+
+test result: ok. 53 passed; 0 failed; 0 ignored; 0 measured; 518 filtered out; finished in 133.66s
+
+SYNC_EXIT=0
+
+## e2e
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.62s
+     Running tests/e2e_acceptance.rs (<path>)
+
+running 31 tests
+test acceptance7_secrets_chain ... ok
+test audit_append_p95_and_fail_closed_probe ... ok
+test audit_child_append_worker ... ok
+test audit_fail_closed_ipc_doctor_and_notes_availability ... ok
+test audit_fail_closed_secrets ... ok
+test audit_hard_kill_during_append_is_recoverable ... ok
+test audit_missing_current_continues_from_last_segment ... ok
+test audit_rotation_crash_restart_keeps_fsynced_rows ... ok
+test audit_startup_repair_and_read_queries ... ok
+test bench_tolerance_multiplier_contract ... ok
+test cli_contract_exit_codes_and_json_stdout ... ok
+test cli_secret_flow ... ok
+test crash_recovery_drift_restore_interrupted ... ok
+test crash_recovery_index_rebuild_interrupted ... ok
+test crash_recovery_mid_write_kill_has_unique_result ... ok
+test crash_recovery_restart_and_second_instance_lock ... ok
+test crash_recovery_sqlite_wal_and_shm_residue ... ok
+test crash_recovery_trash_restore_after_kill ... ok
+test daemon_lifecycle_start_health_record_stop ... ok
+test daemon_start_fails_fast_when_child_exits_before_ready ... ok
+test degraded_startup_reconcile_timeout_write_busy_read_old_and_restart ... ok
+test index_rebuild_conflict_and_accept_external ... ok
+test linux_permission_errors_are_actionable ... ok
+test mcp_http_8mib_round_trip_and_limits ... ok
+test mcp_http_secret_agent_gate ... ok
+test mcp_http_tools_auth_version_and_crud ... ok
+test non_ascii_data_dir_and_long_paths ... ok
+test stdio_proxy_mirrors_http_and_exits_zero ... ok
+test stdio_secret_authorization ... ok
+test watch_drift_restore_and_evidence ... ok
+test windows_non_ascii_notes_and_doctor ... ok
+
+test result: ok. 31 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 198.05s
+
+E2E_EXIT=0

@@ -1,0 +1,44 @@
+# p2-sync-git -- Windows 11 x64 gate summary (generated from the raw logs; final-code re-run)
+
+## provenance
+- 由本轮最终代码的 gate 日志程序化抽取（fmt / clippy 等价方式 / all-targets / sync 过滤）；
+- 构建缓存目录、toolchain 与本地路径按 AGENTS §3 不写入（日志中为 <path>）。
+
+## exits
+- cargo fmt --all --check: exit 0
+- cargo clippy --workspace --all-targets (-D warnings, documented wrapper equivalent): exit 0
+- cargo test --all-targets --no-fail-fast: exit 101 (见下；唯一失败为既有 P0 计时竞态)
+- cargo test -p grain-core --lib sync::: exit 0
+
+## per-target test results
+- Running unittests src\main.rs (<path>)
+- running 0 tests
+- test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+- Running tests\e2e_acceptance.rs (<path>)
+- running 31 tests
+- test result: FAILED. 30 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 52.84s
+- Running tests\vault_cli_e2e.rs (<path>)
+- running 2 tests
+- test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 9.06s
+- Running unittests src\lib.rs (<path>)
+- running 0 tests
+- test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+- Running unittests src\lib.rs (<path>)
+- running 58 tests
+- test result: ok. 58 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.07s
+- Running tests\cli_contract.rs (<path>)
+- running 20 tests
+- test result: ok. 16 passed; 0 failed; 4 ignored; 0 measured; 0 filtered out; finished in 0.08s
+- Running unittests src\lib.rs (<path>)
+- running 578 tests
+- test result: ok. 577 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 174.56s
+- Running unittests src\lib.rs (<path>)
+- running 73 tests
+- test result: ok. 71 passed; 0 failed; 2 ignored; 0 measured; 0 filtered out; finished in 19.91s
+
+## failures
+- test crash_recovery_index_rebuild_interrupted ... FAILED
+- 该用例为既有 P0 计时竞态（clean HEAD 构建同样失败，见 p0-rebuild-race-clean-head.log），非本 change 引入；不修、不标通过。
+
+## sync filter detail
+- test result: ok. 56 passed; 0 failed; 0 ignored; 0 measured; 522 filtered out; finished in 152.49s

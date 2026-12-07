@@ -81,6 +81,14 @@ pub(crate) fn json_mode(command: &Command) -> bool {
             SecretSub::List { json, .. } | SecretSub::Get { json, .. } => *json,
             SecretSub::Set { .. } | SecretSub::Delete { .. } => false,
         },
+        Command::Sync(cmd) => match &cmd.command {
+            crate::SyncSub::Status { json } | crate::SyncSub::Doctor { json } => *json,
+            crate::SyncSub::Init { .. }
+            | crate::SyncSub::Config { .. }
+            | crate::SyncSub::Pull
+            | crate::SyncSub::Push
+            | crate::SyncSub::TrustHost { .. } => false,
+        },
         Command::Skill | Command::Bench(_) => false,
     }
 }

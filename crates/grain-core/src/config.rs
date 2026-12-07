@@ -444,6 +444,43 @@ impl Settings {
     pub fn daemon_log_keep_files(&self) -> usize {
         self.get_usize("daemon.logKeepFiles")
     }
+
+    // -----------------------------------------------------------------------
+    // `sync.*` accessors (`docs/architecture.md` §6.7, appendix A). The settings
+    // were registered with the P0 config skeleton; these are the documented
+    // typed accessors the sync backend and its contract tests use.
+    // -----------------------------------------------------------------------
+
+    /// `sync.backend` (`none|git`).
+    pub fn sync_backend(&self) -> String {
+        self.get_string("sync.backend")
+    }
+
+    /// `sync.auto`: periodic sync enabled.
+    pub fn sync_auto(&self) -> bool {
+        self.get_bool("sync.auto")
+    }
+
+    /// `sync.intervalMinutes` (1–10080).
+    pub fn sync_interval_minutes(&self) -> u64 {
+        self.get_u64("sync.intervalMinutes")
+    }
+
+    /// `sync.quietSeconds` (1–3600): debounce before the quiet local commit.
+    pub fn sync_quiet_seconds(&self) -> u64 {
+        self.get_u64("sync.quietSeconds")
+    }
+
+    /// `sync.pullOnStart`: one asynchronous pull at daemon startup.
+    pub fn sync_pull_on_start(&self) -> bool {
+        self.get_bool("sync.pullOnStart")
+    }
+
+    /// `sync.opTimeoutSeconds` (1–3600): per-git-operation deadline (kills the
+    /// whole process tree).
+    pub fn sync_op_timeout_seconds(&self) -> u64 {
+        self.get_u64("sync.opTimeoutSeconds")
+    }
 }
 
 #[cfg(test)]
@@ -598,5 +635,54 @@ mod tests {
                 "missing effective value for {key}"
             );
         }
+    }
+
+    /// `sync.*` typed accessors (`docs/architecture.md` §6.7, appendix A):
+    /// defaults and range validation are part of the sync contract.
+    #[test]
+    fn sync_accessors_expose_documented_defaults() {
+        let settings = Settings::new();
+        assert_eq!(settings.sync_backend(), "none");
+        assert!(settings.sync_auto());
+        assert_eq!(settings.sync_interval_minutes(), 180);
+        assert_eq!(settings.sync_quiet_seconds(), 60);
+        assert!(settings.sync_pull_on_start());
+        assert_eq!(settings.sync_op_timeout_seconds(), 300);
+    }
+
+    #[test]
+    fn sync_accessors_validate_ranges_and_enum() {
+        let mut settings = Settings::new();
+        settings.set("sync.backend", json!("git")).unwrap();
+        assert_eq!(settings.sync_backend(), "git");
+
+        for (key, value) in [
+            ("sync.intervalMinutes", json!(0)),
+            ("sync.intervalMinutes", json!(10081)),
+            ("sync.quietSeconds", json!(0)),
+            ("sync.quietSeconds", json!(3601)),
+            ("sync.opTimeoutSeconds", json!(0)),
+            ("sync.opTimeoutSeconds", json!(3601)),
+            ("sync.auto", json!("yes")),
+            ("sync.pullOnStart", json!(1)),
+            ("sync.backend", json!("svn")),
+        ] {
+            let error = settings.set(key, value).unwrap_err();
+            assert_eq!(error.code, ErrorCode::Invalid, "{key}");
+            assert_eq!(
+                error.context().and_then(|context| context.field.as_deref()),
+                Some(key),
+                "{key} 的 E_INVALID 必须指出字段"
+            );
+        }
+
+        // Bounds are inclusive.
+        settings.set("sync.intervalMinutes", json!(1)).unwrap();
+        settings.set("sync.intervalMinutes", json!(10080)).unwrap();
+        settings.set("sync.quietSeconds", json!(3600)).unwrap();
+        settings.set("sync.opTimeoutSeconds", json!(1)).unwrap();
+        assert_eq!(settings.sync_interval_minutes(), 10080);
+        assert_eq!(settings.sync_quiet_seconds(), 3600);
+        assert_eq!(settings.sync_op_timeout_seconds(), 1);
     }
 }

@@ -1308,7 +1308,8 @@ mod tests {
         engine.set_lifecycle(grain_core::types::HealthState::Ready);
         let logger =
             Arc::new(Logger::open(&data.daemon_log_path(), 1024 * 1024, 2).expect("logger"));
-        let writer = WriterHandle::spawn(engine.clone(), Some(logger.clone())).expect("writer");
+        let writer =
+            WriterHandle::spawn(engine.clone(), Some(logger.clone()), None).expect("writer");
         let tokens = Arc::new(TokenManager::load_or_create(&data).expect("token"));
         let state = DaemonState::for_test(engine, writer.client(), tokens, logger, data);
         (dir, state, writer)
@@ -1719,7 +1720,8 @@ mod tests {
 
         let logger =
             Arc::new(Logger::open(&data.daemon_log_path(), 1024 * 1024, 2).expect("open logger"));
-        let writer = WriterHandle::spawn(engine.clone(), Some(logger.clone())).expect("writer");
+        let writer =
+            WriterHandle::spawn(engine.clone(), Some(logger.clone()), None).expect("writer");
         let tokens = Arc::new(TokenManager::load_or_create(&data).expect("token"));
         let state = DaemonState::for_test(
             engine.clone(),

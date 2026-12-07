@@ -85,6 +85,9 @@ impl Engine {
     /// Unaccepted drift returns `E_CONFLICT` with the affected paths and no
     /// rebuild (`§6.5` step 2).
     pub fn rebuild_index(&self, accept_external: bool) -> Result<RebuildResult> {
+        // §10.3/local-daemon: a stuck sync window freezes writes including the
+        // index rebuild; reads keep using the old generation.
+        self.ensure_sync_window_writable()?;
         if self.maintenance_active() {
             return Err(GrainError::busy("已有维护任务进行中，请稍后重试"));
         }

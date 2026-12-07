@@ -24,6 +24,7 @@ use tokio::sync::watch as tokio_watch;
 use crate::http;
 use crate::ipc;
 use crate::logging::Logger;
+use crate::sync_scheduler::{self, SyncScheduler};
 use crate::token::TokenManager;
 use crate::writer::{WriterClient, WriterHandle};
 
@@ -41,6 +42,9 @@ pub(crate) struct DaemonState {
     pub(crate) started_at: String,
     /// Set as soon as shutdown begins so `/mcp` answers `503 E_BUSY`.
     pub(crate) shutting_down: Arc<AtomicBool>,
+    /// Single-flight gate shared by the sync scheduler and manual CLI/IPC sync
+    /// operations (`§6.7`: one git operation at a time, busy runs skip).
+    pub(crate) sync_gate: Arc<tokio::sync::Mutex<()>>,
     shutdown: tokio_watch::Sender<bool>,
 }
 
@@ -208,6 +212,7 @@ impl DaemonState {
             pid: std::process::id(),
             started_at: now_rfc3339(),
             shutting_down: Arc::new(AtomicBool::new(false)),
+            sync_gate: Arc::new(tokio::sync::Mutex::new(())),
             shutdown,
         })
     }
@@ -484,7 +489,8 @@ fn run(data_dir: Option<PathBuf>) -> Result<()> {
         let logger = logger.clone();
         engine.set_event_sink(Arc::new(move |line: &str| logger.event_line(line)));
     }
-    let writer = WriterHandle::spawn(engine.clone(), Some(logger.clone()))?;
+    let (sync_notifier, sync_writes) = sync_scheduler::notifier_channel();
+    let writer = WriterHandle::spawn(engine.clone(), Some(logger.clone()), Some(sync_notifier))?;
     writer.begin_maintenance();
     timing.mark("engine");
     logger.info("authority 已打开；writer 线程就绪（启动维护门已上锁）");
@@ -516,7 +522,14 @@ fn run(data_dir: Option<PathBuf>) -> Result<()> {
         socket_path: None,
         daemon_json_written: false,
     };
-    let result = run_body(&mut lifecycle, engine, tokens, settings, &mut timing);
+    let result = run_body(
+        &mut lifecycle,
+        engine,
+        tokens,
+        settings,
+        sync_writes,
+        &mut timing,
+    );
     if result.is_err() {
         lifecycle.cleanup_after_failure();
     }
@@ -530,6 +543,7 @@ fn run_body(
     engine: Arc<Engine>,
     tokens: Arc<TokenManager>,
     settings: Settings,
+    sync_writes: tokio::sync::mpsc::UnboundedReceiver<()>,
     timing: &mut StartupTiming,
 ) -> Result<()> {
     let data = lifecycle.data_dir.clone();
@@ -635,6 +649,7 @@ fn run_body(
         pid,
         started_at: now_rfc3339(),
         shutting_down: Arc::new(AtomicBool::new(false)),
+        sync_gate: Arc::new(tokio::sync::Mutex::new(())),
         shutdown: shutdown_tx,
     });
 
@@ -745,6 +760,25 @@ fn run_body(
         logger.warn("降级模式下跳过启动对账与文件监听");
     }
 
+    // §6.7/local-daemon: the sync scheduler runs inside the daemon only after
+    // `ready` (the startup pull is asynchronous and must not delay readiness). A
+    // `none` backend starts no task and spawns no git subprocess.
+    let sync_scheduler = if degraded.is_none() && !engine.is_degraded() {
+        Some(SyncScheduler::start(
+            runtime.handle(),
+            engine.clone(),
+            state.writer.clone(),
+            state.sync_gate.clone(),
+            settings.clone(),
+            sync_writes,
+            shutdown_rx.clone(),
+            logger.clone(),
+        ))
+    } else {
+        logger.warn("降级模式下不启动同步调度器");
+        None
+    };
+
     // Wait for Ctrl-C or `daemon.stop` (IPC).
     runtime.block_on(async {
         let mut shutdown_waiter = shutdown_rx.clone();
@@ -776,6 +810,12 @@ fn run_body(
         .await;
         ipc_task.abort();
     });
+    // Stop scheduling before the writer drains; an in-flight operation is waited
+    // for (within its own op budget) so a clean stop leaves no window behind.
+    if let Some(scheduler) = sync_scheduler {
+        runtime.block_on(async { scheduler.stop(Duration::from_secs(10)).await });
+        logger.info("同步调度器已停止");
+    }
     if let Some(mut handle) = watch_handle.take() {
         handle.stop();
         logger.info("文件监听已停止");

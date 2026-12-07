@@ -574,6 +574,34 @@ impl VaultManager {
         })
     }
 
+    /// Apply an external change to `secrets/.vault/**` (a git pull, §6.7/D4).
+    ///
+    /// Invalidates the in-memory session (the old DEK must not be used against
+    /// new metadata) and re-reads `meta.json` read-only. Never unlocks, never
+    /// writes, never creates the `secrets/` skeleton: notes/index operations keep
+    /// working while vault operations follow the documented `E_AUTH`/`E_IO`
+    /// behavior (`§10.3` for corrupt metadata).
+    pub fn reload_after_external_change(&self) {
+        let (meta, meta_error) = match format::read_meta(&self.data_dir) {
+            Ok(meta) => (meta, None),
+            Err(error) => (None, Some(error)),
+        };
+        // Missing/unreadable `vault-state.json` still means lockPending=true.
+        let lock_pending = match format::read_vault_state(&self.data_dir) {
+            Ok(Some(state)) => state.lock_pending,
+            Ok(None) | Err(_) => true,
+        };
+        let mut state = self.state.lock();
+        state.lock_generation = state.lock_generation.wrapping_add(1);
+        state.meta = meta.clone();
+        state.meta_error = meta_error;
+        state.vault = if meta.is_some() || state.meta_error.is_some() {
+            VaultState::Locked { lock_pending }
+        } else {
+            VaultState::NoVault
+        };
+    }
+
     /// `vault list`: plaintext frontmatter metadata of `secrets/*.md`, no unlock
     /// needed, no user skeleton created, no write lock, path-ascending.
     pub fn list(&self, limit: Option<usize>, offset: Option<usize>) -> Result<VaultList> {

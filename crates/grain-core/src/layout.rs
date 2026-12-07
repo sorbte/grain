@@ -252,11 +252,65 @@ impl DataDir {
     pub fn has_user_skeleton(&self) -> bool {
         self.notes_dir().is_dir() && self.secrets_dir().is_dir()
     }
+
+    /// Idempotently ensure the root `.gitattributes` contains exactly the
+    /// documented `* text eol=lf` line (`§5.1`/`§6.7` `sync init`).
+    ///
+    /// The user's other lines and their order are preserved; the entry is only
+    /// appended when no line already declares LF checkout. The write goes through
+    /// the atomic platform layer so a crash cannot leave a half-written file.
+    pub fn ensure_gitattributes(&self) -> Result<()> {
+        let path = self.root.join(".gitattributes");
+        let mut content = match std::fs::read_to_string(&path) {
+            Ok(content) => content,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => String::new(),
+            Err(error) => {
+                return Err(GrainError::io_reason(
+                    "gitattributes_read",
+                    format!("读取 .gitattributes 失败 {}：{error}", path.display()),
+                ))
+            }
+        };
+        if gitattributes_forces_lf(&content) {
+            return Ok(());
+        }
+        if !content.is_empty() && !content.ends_with('\n') {
+            content.push('\n');
+        }
+        content.push_str(GITATTRIBUTES_LF_ENTRY);
+        content.push('\n');
+        platform::atomic_write(&path, content.as_bytes())
+    }
 }
 
 /// The `.gitignore` line that keeps the rebuildable/private `.grain/` metadata
 /// out of git (§5.1).
 const GITIGNORE_GRAIN_ENTRY: &str = ".grain/";
+
+/// The documented `.gitattributes` line that keeps LF bytes on checkout (§6.7).
+const GITATTRIBUTES_LF_ENTRY: &str = "* text eol=lf";
+
+/// Whether `content` already forces LF checkout with the documented entry.
+///
+/// Accepts any line declaring `text` + `eol=lf` (e.g. `* text eol=lf` plus
+/// extra attributes); comments and unrelated rules do not count.
+fn gitattributes_forces_lf(content: &str) -> bool {
+    content.lines().any(|line| {
+        let line = line.trim();
+        if line.is_empty() || line.starts_with('#') {
+            return false;
+        }
+        let mut parts = line.split_whitespace();
+        let Some(pattern) = parts.next() else {
+            return false;
+        };
+        if pattern != "*" {
+            return false;
+        }
+        let rest: Vec<&str> = parts.collect();
+        rest.contains(&"text") && rest.contains(&"eol=lf")
+    })
+}
 
 /// Whether `content` already contains a line equivalent to `.grain/`.
 ///

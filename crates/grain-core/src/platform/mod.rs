@@ -21,6 +21,8 @@ use std::time::Duration;
 use crate::constants::{FS_RETRY_ATTEMPTS, FS_RETRY_MAX_MS, FS_RETRY_MIN_MS};
 use crate::error::{GrainError, Result};
 
+pub mod process;
+
 /// The pid is recorded past the locked region so `E_LOCKED` can report the
 /// holder pid without acquiring the lock (`§4.4`). Byte 0 is the lock range;
 /// bytes 8.. hold `<pid>\n`.

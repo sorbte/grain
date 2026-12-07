@@ -112,9 +112,57 @@ pub fn run(engine: &Engine) -> Result<RecoveryReport> {
         }
     }
 
-    // 3. Sync window: P0 has no sync implementation, so an on-disk window can
-    //    only be reported, never silently cleared (§6.13.1).
-    reasons.extend(sync_window_notes(engine));
+    // Ordering evidence (§6.13): pending intents are converged **before** the sync
+    // window, so a pull convergence never re-registers bytes while an unfinished
+    // write intent is still being rolled forward. Both markers are stable log
+    // events used by the crash e2e assertion.
+    engine.emit_log_line(
+        &json!({
+            "v": 1,
+            "ts": now_rfc3339(),
+            "event": "recovery.intents_done",
+            "converged": report.intents_converged,
+            "failed": report.intents_failed,
+        })
+        .to_string(),
+    );
+
+    // 3. Sync window convergence (§6.7/§6.13.1): an unfinished pull is converged
+    //    per path from the workspace before the watcher starts. `preHead == HEAD`
+    //    clears the window without touching any row; git unavailable keeps the
+    //    window + `stuck` and degrades the daemon so writes return E_BUSY.
+    match engine.sync_converge_window() {
+        Ok(None) => {}
+        Ok(Some(outcome)) => {
+            if !outcome.index_ok {
+                reasons.push("sync_window_index_pending".to_string());
+            }
+            if outcome.existing > 0 || outcome.removed > 0 {
+                reasons.push(format!(
+                    "sync_window_converged:{}",
+                    outcome.existing + outcome.removed
+                ));
+            }
+            if outcome.vault_reloaded {
+                reasons.push("sync_window_vault_reloaded".to_string());
+            }
+            report.sync_window_converged = outcome.existing + outcome.removed;
+        }
+        Err(error) => {
+            reasons.push(format!("sync_window_stuck:{}", watch::short_reason(&error)));
+            engine.mark_degraded("sync.window_stuck");
+        }
+    }
+
+    engine.emit_log_line(
+        &json!({
+            "v": 1,
+            "ts": now_rfc3339(),
+            "event": "recovery.sync_window_done",
+            "converged": report.sync_window_converged,
+        })
+        .to_string(),
+    );
 
     // 4-6. Backup/share/merge (P2/P3) sites: explicitly skipped, never reported
     //      as fabricated success.
@@ -1134,37 +1182,6 @@ fn retry_pending_restores(engine: &Engine) -> Result<usize> {
 // ---------------------------------------------------------------------------
 // Skip notes for P0-absent sites
 // ---------------------------------------------------------------------------
-
-fn sync_window_notes(engine: &Engine) -> Vec<String> {
-    let path = engine.data_dir().sync_state_path();
-    let bytes = match fs::read(&path) {
-        Ok(bytes) => bytes,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Vec::new(),
-        Err(_) => {
-            engine.mark_degraded("sync.state_unreadable");
-            return vec!["sync_state_unreadable".to_string()];
-        }
-    };
-    let value = match serde_json::from_slice::<serde_json::Value>(&bytes) {
-        Ok(value) => value,
-        Err(_) => {
-            engine.mark_degraded("sync.state_corrupt");
-            return vec!["sync_state_corrupt".to_string()];
-        }
-    };
-    let has_window = value
-        .get("syncWindow")
-        .map(|window| !window.is_null())
-        .unwrap_or(false);
-    if has_window {
-        // §6.13.1: without a usable git repository the window stays and writes
-        // are blocked; P0 never fabricates a convergence it cannot prove.
-        engine.mark_degraded("sync.window_stuck");
-        vec!["sync_window_stuck_p0".to_string()]
-    } else {
-        Vec::new()
-    }
-}
 
 fn p2_site_notes(data_dir: &DataDir) -> Vec<String> {
     let mut notes = Vec::new();

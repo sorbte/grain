@@ -33,6 +33,7 @@ use crate::{
 mod audit;
 mod daemon;
 mod secret;
+mod sync;
 mod vault;
 
 // IPC method names used by the CLI. Kept as constants so a contract test can
@@ -69,9 +70,16 @@ const M_VAULT_PASSWD: &str = "vault.passwd";
 const M_VAULT_AGENT_CREATE: &str = "vault.agent.create";
 const M_VAULT_AGENT_LIST: &str = "vault.agent.list";
 const M_VAULT_AGENT_REVOKE: &str = "vault.agent.revoke";
+const M_SYNC_STATUS: &str = "sync.status";
+const M_SYNC_INIT: &str = "sync.init";
+const M_SYNC_CONFIG: &str = "sync.config";
+const M_SYNC_PULL: &str = "sync.pull";
+const M_SYNC_PUSH: &str = "sync.push";
+const M_SYNC_DOCTOR: &str = "sync.doctor";
+const M_SYNC_TRUST: &str = "sync.trust";
 
 #[cfg(test)]
-const ALL_METHODS: [&str; 32] = [
+const ALL_METHODS: [&str; 39] = [
     M_NOTES_LIST,
     M_NOTES_GET,
     M_NOTES_SEARCH,
@@ -104,6 +112,13 @@ const ALL_METHODS: [&str; 32] = [
     M_VAULT_AGENT_CREATE,
     M_VAULT_AGENT_LIST,
     M_VAULT_AGENT_REVOKE,
+    M_SYNC_STATUS,
+    M_SYNC_INIT,
+    M_SYNC_CONFIG,
+    M_SYNC_PULL,
+    M_SYNC_PUSH,
+    M_SYNC_DOCTOR,
+    M_SYNC_TRUST,
 ];
 
 /// Execute an ordinary command and return the documented exit code.
@@ -207,6 +222,10 @@ fn dispatch(cli: &Cli) -> Result<i32> {
         Command::Secret(cmd) => {
             let data_dir = resolve_data_dir(cli)?;
             secret::run(&data_dir, &cmd.command)
+        }
+        Command::Sync(cmd) => {
+            let data_dir = resolve_data_dir(cli)?;
+            sync::run(&data_dir, &cmd.command)
         }
     }
 }

@@ -369,6 +369,12 @@ pub fn check(engine: &Engine, deep: bool, perf: bool, fix_acl: bool) -> Result<D
         check_audit_deep(engine, &mut issues);
     }
 
+    // --- Sync backend (read-only, §6.7/§7.7) ---------------------------------
+    // Only real defects of an *enabled* backend are findings: `sync.backend=none`
+    // is the default install and must keep `doctor check` healthy (`sync doctor`
+    // reports the not-configured state instead).
+    issues.extend(crate::sync::ops::doctor_check_findings(engine));
+
     // --- Deep object sampling ------------------------------------------------
     if deep {
         let sample_started = Instant::now();
