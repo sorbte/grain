@@ -222,7 +222,13 @@ pub(crate) fn format_index_status(status: &IndexStatus) -> String {
 }
 
 /// Multi-line human summary for `disk usage`.
+///
+/// Shows the effective quota limits next to the measured bytes and marks
+/// over-limit categories with the documented remediation command. Healthy
+/// output stays concise (no markers, no commands). The numbers come from the
+/// same `quota` object serialized by `--json` so the two cannot disagree.
 pub(crate) fn format_disk_usage(usage: &DiskUsage) -> String {
+    let quota = &usage.quota;
     let mut out = String::new();
     out.push_str(&format!("dataDir: {}\n", usage.data_dir));
     out.push_str(&format!("notes: {}\n", format_bytes(usage.notes)));
@@ -231,18 +237,60 @@ pub(crate) fn format_disk_usage(usage: &DiskUsage) -> String {
     out.push_str(&format!("objects: {}\n", format_bytes(usage.objects)));
     out.push_str(&format!("index: {}\n", format_bytes(usage.index)));
     out.push_str(&format!("audit: {}\n", format_bytes(usage.audit)));
-    out.push_str(&format!("drift: {}\n", format_bytes(usage.drift)));
-    out.push_str(&format!("trash: {}\n", format_bytes(usage.trash)));
+    out.push_str(&format!(
+        "drift: {} / {}（keepDays={}）{}\n",
+        format_bytes(usage.drift),
+        format_bytes(quota.drift.max_bytes),
+        quota.drift.keep_days,
+        limit_marker(quota.drift.over, "over limit — 运行 grain drift purge")
+    ));
+    out.push_str(&format!(
+        "trash: {} / {}（keepDays={}）{}\n",
+        format_bytes(usage.trash),
+        format_bytes(quota.trash.max_bytes),
+        quota.trash.keep_days,
+        limit_marker(quota.trash.over, "over limit — 运行 grain trash purge")
+    ));
     out.push_str(&format!("shares: {}\n", format_bytes(usage.shares)));
-    out.push_str(&format!("backup: {}\n", format_bytes(usage.backup)));
-    out.push_str(&format!("freeBytes: {}\n", format_bytes(usage.free_bytes)));
+    out.push_str(&format!(
+        "backup: {}（备份限额：maxBytes={}，partMaxBytes={}，maxParts={}）\n",
+        format_bytes(usage.backup),
+        format_bytes(quota.backup.max_bytes),
+        format_bytes(quota.backup.part_max_bytes),
+        quota.backup.max_parts
+    ));
+    let free_note = if usage.free_bytes == 0 {
+        "（无法查询剩余空间或磁盘已满）"
+    } else {
+        ""
+    };
+    out.push_str(&format!(
+        "freeBytes: {} / minFreeBytes={}{}{}\n",
+        format_bytes(usage.free_bytes),
+        format_bytes(quota.storage.min_free_bytes),
+        free_note,
+        limit_marker(
+            quota.storage.below,
+            "below limit — 释放磁盘空间或调低 storage.minFreeBytes"
+        )
+    ));
     out
+}
+
+/// ` over limit`/` below limit` suffix, empty when healthy.
+fn limit_marker(active: bool, text: &str) -> String {
+    if active {
+        format!(" {text}")
+    } else {
+        String::new()
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use clap::Parser;
+    use grain_core::storage::quota::{BackupLimits, CategoryQuota, QuotaReport, StorageQuota};
     use grain_core::types::{IndexHealthState, SearchHit, SearchResult, SubstringScan};
 
     fn cli(args: &[&str]) -> crate::Cli {
@@ -382,6 +430,128 @@ mod tests {
         let text = format_disk_usage(&usage);
         assert!(text.contains("dataDir: C:\\Grain"));
         assert!(text.contains("notes: 1.0 KiB"));
+    }
+
+    const KIB: u64 = 1024;
+    const MIB: u64 = 1024 * KIB;
+    const GIB: u64 = 1024 * MIB;
+
+    fn quota(trash: CategoryQuota, drift: CategoryQuota, storage: StorageQuota) -> QuotaReport {
+        QuotaReport {
+            trash,
+            drift,
+            storage,
+            backup: BackupLimits {
+                max_bytes: 128 * GIB,
+                part_max_bytes: 2 * GIB,
+                max_parts: 64,
+            },
+        }
+    }
+
+    #[test]
+    fn disk_usage_human_healthy_stays_concise() {
+        let usage = DiskUsage {
+            data_dir: "C:\\Grain".into(),
+            trash: 1024,
+            free_bytes: 100 * GIB,
+            quota: quota(
+                CategoryQuota::measure(1024, GIB, 30),
+                CategoryQuota::measure(0, 512 * MIB, 30),
+                StorageQuota::measure(Some(100 * GIB), 256 * MIB, 7),
+            ),
+            ..DiskUsage::default()
+        };
+        let text = format_disk_usage(&usage);
+        assert!(text.contains("drift: 0 B / 512.0 MiB（keepDays=30）"));
+        assert!(text.contains("trash: 1.0 KiB / 1.0 GiB（keepDays=30）"));
+        assert!(text.contains("freeBytes: 100.0 GiB / minFreeBytes=256.0 MiB"));
+        assert!(text.contains("backup: 0 B（备份限额：maxBytes=128.0 GiB"));
+        assert!(
+            !text.contains("over limit"),
+            "healthy output must not mark over: {text}"
+        );
+        assert!(
+            !text.contains("below limit"),
+            "healthy output must not mark below: {text}"
+        );
+        assert!(!text.contains("grain trash purge"));
+        assert!(!text.contains("grain drift purge"));
+    }
+
+    #[test]
+    fn disk_usage_human_marks_over_limit_with_remediation() {
+        let usage = DiskUsage {
+            data_dir: "C:\\Grain".into(),
+            drift: GIB,
+            trash: 2 * GIB,
+            free_bytes: 100 * GIB,
+            quota: quota(
+                CategoryQuota::measure(2 * GIB, GIB, 30),
+                CategoryQuota::measure(GIB, 512 * MIB, 30),
+                StorageQuota::measure(Some(100 * GIB), 256 * MIB, 7),
+            ),
+            ..DiskUsage::default()
+        };
+        let text = format_disk_usage(&usage);
+        assert!(
+            text.contains(
+                "trash: 2.0 GiB / 1.0 GiB（keepDays=30） over limit — 运行 grain trash purge"
+            ),
+            "{text}"
+        );
+        assert!(
+            text.contains(
+                "drift: 1.0 GiB / 512.0 MiB（keepDays=30） over limit — 运行 grain drift purge"
+            ),
+            "{text}"
+        );
+        assert!(!text.contains("below limit"));
+    }
+
+    #[test]
+    fn disk_usage_human_marks_low_free_space() {
+        let usage = DiskUsage {
+            data_dir: "C:\\Grain".into(),
+            free_bytes: 100 * MIB,
+            quota: quota(
+                CategoryQuota::measure(0, GIB, 30),
+                CategoryQuota::measure(0, 512 * MIB, 30),
+                StorageQuota::measure(Some(100 * MIB), 256 * MIB, 7),
+            ),
+            ..DiskUsage::default()
+        };
+        let text = format_disk_usage(&usage);
+        assert!(
+            text.contains(
+                "freeBytes: 100.0 MiB / minFreeBytes=256.0 MiB below limit — 释放磁盘空间或调低 storage.minFreeBytes"
+            ),
+            "{text}"
+        );
+        assert!(!text.contains("over limit"));
+    }
+
+    #[test]
+    fn disk_usage_human_marks_zero_free_space_as_unknown() {
+        let usage = DiskUsage {
+            data_dir: "C:\\Grain".into(),
+            free_bytes: 0,
+            quota: quota(
+                CategoryQuota::measure(0, GIB, 30),
+                CategoryQuota::measure(0, 512 * MIB, 30),
+                StorageQuota::measure(None, 256 * MIB, 7),
+            ),
+            ..DiskUsage::default()
+        };
+        let text = format_disk_usage(&usage);
+        assert!(
+            text.contains("freeBytes: 0 B / minFreeBytes=256.0 MiB（无法查询剩余空间或磁盘已满）"),
+            "{text}"
+        );
+        assert!(
+            !text.contains("below limit"),
+            "unknown must not be reported as below"
+        );
     }
 
     #[test]

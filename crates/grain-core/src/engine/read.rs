@@ -11,6 +11,7 @@ use crate::constants::{
 };
 use crate::error::{ErrorContext, GrainError, Result};
 use crate::search::SearchOutcome;
+use crate::storage::quota::QuotaReport;
 use crate::types::{
     DiskUsage, Domain, HealthState, IndexHealthState, IndexStatus, ListQuery, ListResult, Note,
     SearchQuery, SearchResult, SuggestedAction, TrashItem, TrashList,
@@ -196,7 +197,10 @@ impl Engine {
         })
     }
 
-    /// `disk usage`: per-category byte counts plus free space.
+    /// `disk usage`: per-category byte counts plus free space and the additive
+    /// `quota` object (`§7.7`). The quota reuses the byte counts computed here
+    /// (no second directory walk) and reads the effective settings so a
+    /// `settings set` is visible immediately.
     pub fn disk_usage(&self) -> Result<DiskUsage> {
         let root = self.data_dir.root();
         let authority_bytes = file_size(self.data_dir.authority_db_path())
@@ -212,6 +216,11 @@ impl Engine {
             .and_then(|total| self.authority.list_trash(total.max(1), 0).ok())
             .map(|(rows, _)| rows.into_iter().map(|record| record.size).sum())
             .unwrap_or(0);
+        let drift_bytes = dir_size(&self.data_dir.drift_dir());
+        // Existing `freeBytes` contract keeps `0` on a failed probe; the quota
+        // judgement receives `None` so "unknown" is not reported as "below".
+        let free_bytes = fs2::available_space(root).ok();
+        let settings = self.effective_settings();
         Ok(DiskUsage {
             data_dir: self.data_dir.display(),
             notes: dir_size(&self.data_dir.notes_dir()),
@@ -220,11 +229,12 @@ impl Engine {
             objects: dir_size(&self.data_dir.objects_dir()),
             index: dir_size(&self.data_dir.index_dir()),
             audit: audit_bytes,
-            drift: dir_size(&self.data_dir.drift_dir()),
+            drift: drift_bytes,
             trash: trash_bytes,
             shares: dir_size(&self.data_dir.shares_dir()),
             backup: dir_size(&self.data_dir.backup_dir()),
-            free_bytes: fs2::available_space(root).unwrap_or(0),
+            free_bytes: free_bytes.unwrap_or(0),
+            quota: QuotaReport::collect(&settings, trash_bytes, drift_bytes, free_bytes),
         })
     }
 }
@@ -295,11 +305,28 @@ mod tests {
     use crate::index::{BuiltWith, IndexDoc, IndexHealth};
     use crate::layout::{now_rfc3339, DataDir};
     use crate::types::{ListQuery, SearchQuery, StoreInput};
+    use serde_json::json;
     use tempfile::TempDir;
 
     fn engine() -> (TempDir, Engine) {
         let dir = tempfile::tempdir().unwrap();
         let data = DataDir::resolve_with(Some(dir.path()), None, None).unwrap();
+        let engine = Engine::open(data).unwrap();
+        (dir, engine)
+    }
+
+    /// Engine opened with a persisted `settings.json` (quota values are read
+    /// from the effective settings, not the startup snapshot).
+    fn engine_with_settings(mutate: impl FnOnce(&mut Settings)) -> (TempDir, Engine) {
+        let dir = tempfile::tempdir().unwrap();
+        let data = DataDir::resolve_with(Some(dir.path()), None, None).unwrap();
+        // Create `.grain/` with private permissions before `Settings::save`
+        // (a plain `create_dir_all` would leave it 0755 on Linux and the engine
+        // correctly refuses to open a non-private data directory).
+        data.ensure_runtime().unwrap();
+        let mut settings = Settings::new();
+        mutate(&mut settings);
+        settings.save(&data.settings_path()).unwrap();
         let engine = Engine::open(data).unwrap();
         (dir, engine)
     }
@@ -833,6 +860,93 @@ mod tests {
         let usage = engine.disk_usage().unwrap();
         assert!(!usage.data_dir.is_empty());
         assert!(usage.free_bytes > 0);
+    }
+
+    /// `p2-disk-quota` 2.3: the additive `quota` object reuses the byte counts
+    /// already computed by `disk_usage` (trash rows / drift dir / free probe),
+    /// keeps the 12 old JSON fields unchanged and follows the effective
+    /// settings.
+    #[test]
+    fn disk_usage_quota_reuses_counts_and_keeps_old_fields() {
+        let (_dir, engine) = engine_with_settings(|settings| {
+            settings.set("trash.maxBytes", json!(1)).unwrap();
+            settings.set("drift.maxBytes", json!(1)).unwrap();
+            settings.set("storage.minFreeBytes", json!(0)).unwrap();
+        });
+        let path = engine
+            .store_note(StoreInput {
+                title: "配额测试".to_string(),
+                project: "grain".to_string(),
+                keywords: vec!["配额".to_string()],
+                body: "quota body".to_string(),
+                ..Default::default()
+            })
+            .unwrap()
+            .path;
+        engine.delete_note(&path).unwrap();
+        let drift_file = engine
+            .data_dir()
+            .drift_dir()
+            .join("20260101T000000Z")
+            .join("notes")
+            .join("a.md");
+        std::fs::create_dir_all(drift_file.parent().unwrap()).unwrap();
+        std::fs::write(&drift_file, b"0123456789").unwrap();
+
+        let usage = engine.disk_usage().unwrap();
+        let json = serde_json::to_value(&usage).unwrap();
+        for field in [
+            "dataDir",
+            "notes",
+            "secrets",
+            "authority",
+            "objects",
+            "index",
+            "audit",
+            "drift",
+            "trash",
+            "shares",
+            "backup",
+            "freeBytes",
+        ] {
+            assert!(json.get(field).is_some(), "disk usage 缺少既有字段 {field}");
+        }
+        assert_eq!(
+            json.as_object().unwrap().len(),
+            13,
+            "既有 12 字段 + 只增的 quota"
+        );
+        assert_eq!(json["quota"]["trash"]["usedBytes"], json!(usage.trash));
+        assert_eq!(json["quota"]["drift"]["usedBytes"], json!(usage.drift));
+        assert_eq!(
+            json["quota"]["storage"]["freeBytes"],
+            json!(usage.free_bytes)
+        );
+
+        assert!(usage.trash > 0);
+        assert_eq!(usage.quota.trash.used_bytes, usage.trash);
+        assert_eq!(usage.quota.trash.max_bytes, 1);
+        assert!(usage.quota.trash.over, "trash bytes > trash.maxBytes=1");
+        assert_eq!(usage.quota.drift.used_bytes, 10);
+        assert!(usage.quota.drift.over, "drift bytes > drift.maxBytes=1");
+        assert_eq!(usage.quota.storage.min_free_bytes, 0);
+        assert!(!usage.quota.storage.below, "minFreeBytes=0 disables below");
+        assert_eq!(usage.quota.backup.max_bytes, 128 * 1024 * 1024 * 1024);
+        assert_eq!(usage.quota.backup.part_max_bytes, 2 * 1024 * 1024 * 1024);
+        assert_eq!(usage.quota.backup.max_parts, 64);
+        assert!(usage.quota.is_over());
+
+        // Effective settings: changing the persisted file is visible immediately
+        // (the daemon does not need a restart for `disk usage`).
+        let mut settings = Settings::load(&engine.data_dir().settings_path()).unwrap();
+        settings.set("trash.maxBytes", json!(0)).unwrap();
+        settings.set("drift.maxBytes", json!(0)).unwrap();
+        settings.save(&engine.data_dir().settings_path()).unwrap();
+        let updated = engine.disk_usage().unwrap();
+        assert_eq!(updated.quota.trash.max_bytes, 0);
+        assert!(!updated.quota.trash.over);
+        assert!(!updated.quota.drift.over);
+        assert!(!updated.quota.is_over());
     }
 
     #[test]

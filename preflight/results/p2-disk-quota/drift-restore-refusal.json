@@ -1,0 +1,4 @@
+exitCode=3
+---stdout---
+---stderr---
+错误 [E_IO]: 磁盘剩余空间不足：可用 301690376192 字节 < storage.minFreeBytes=1099511627776 字节；请释放磁盘空间或调低 storage.minFreeBytes（grain settings set storage.minFreeBytes）

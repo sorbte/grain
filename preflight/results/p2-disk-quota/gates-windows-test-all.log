@@ -1,0 +1,933 @@
+# gate: cargo test --all-targets (Windows 11 x64, final code after round-4 apply fixes)
+#
+# Round-4 apply fix covered: the new e2e case now waits for volatile disk-usage byte fields to stabilize
+# before requiring the FULL IPC/CLI object equality (no field normalization), plus the previous rounds-2/3 fixes.
+# Every target was run individually (unit targets + cli_contract + vault_cli_e2e + e2e_acceptance);
+# integration targets serial (--test-threads=1). The default parallel `cargo test --all-targets` invocation
+# is not retried because of the pre-existing environment hang documented in the round-1 gate log.
+#
+# Note on TEMP: this execution environment restricts writes to the system temp directory; the gate used a
+# workspace-local, owner-only temp directory via TEMP/TMP (environment setting, not repo content).
+# Per-target exit codes are in gates-windows-summary.txt; no test failed.
+
+===== per-target runs =====
+
+   Compiling grain-core v0.1.0 (<path>)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 6.84s
+     Running unittests src\lib.rs (target\debug\build\grain-core/c452e8f9603a6676\out\grain_core-c452e8f9603a6676.exe)
+
+running 602 tests
+test audit::format::tests::missing_fields_are_unparseable ... ok
+test audit::format::tests::channel_agent_label_is_a_slug ... ok
+test audit::format::tests::unknown_version_is_a_parse_problem ... ok
+test audit::format::tests::entry_validation_rejects_unsafe_paths ... ok
+test audit::format::tests::unsupported_event_version_is_rejected ... ok
+test audit::rotator::tests::stale_ordinals_beyond_retention_do_not_hide_normal_rotation ... ok
+test audit::rotator::tests::contiguous_sets_are_normal ... ok
+test audit::rotator::tests::single_hole_with_suffix_resumes ... ok
+test audit::rotator::tests::multiple_holes_are_anomalies ... ok
+test audit::format::tests::stable_format_vector ... ok
+test audit::format::tests::wire_line_has_exactly_the_documented_fields ... ok
+test audit::format::tests::parse_round_trips_wire_line ... ok
+test audit::tests::empty_log_tail_and_summary ... ok
+test audit::tests::invalid_entries_are_rejected_before_any_write ... ok
+test audit::tests::numbering_hole_alone_is_not_corruption ... ok
+test audit::tests::open_and_append_create_only_runtime_files ... ok
+test audit::tests::old_damage_outside_the_tail_window_does_not_break_tail ... ok
+test audit::tests::file_without_any_newline_is_truncated_to_zero ... ok
+test audit::tests::audit_file_is_private_on_both_platforms ... ok
+test audit::tests::disk_full_write_failure_maps_to_disk_full_reason ... ok
+test audit::tests::append_writes_newline_terminated_chained_records ... ok
+test audit::tests::deleted_line_is_reported_as_a_chain_gap ... ok
+test audit::tests::injected_write_failure_reports_io_without_partial_line ... ok
+test audit::tests::injected_file_sync_failure_rolls_back_to_last_complete_line ... ok
+test audit::tests::mid_file_damage_is_not_truncated_and_fails_closed ... ok
+test audit::tests::complete_record_without_newline_is_preserved ... ok
+test audit::tests::rename_no_overwrite_refuses_an_existing_destination ... ok
+test audit::tests::partial_tail_is_truncated_and_reported ... ok
+test audit::tests::summary_aggregates_by_channel_and_op ... ok
+test audit::tests::ambiguous_rotation_state_preserves_files_and_reports_anomaly ... ok
+test audit::tests::repair_sync_failure_keeps_audit_fail_closed ... ok
+test audit::tests::summary_since_filters_and_rejects_invalid_timestamps ... ok
+test audit::tests::rollback_failure_sets_fail_closed_until_restart_repairs ... ok
+test audit::tests::repair_is_idempotent ... ok
+test audit::tests::missing_current_is_recreated_from_the_last_segment_hash ... ok
+test audit::tests::tail_returns_the_most_recent_records_in_order ... ok
+test audit::tests::concurrent_appends_form_a_single_chain ... ok
+test audit::tests::unsupported_format_version_is_rejected_without_writing ... ok
+test audit::tests::rotation_exactly_at_the_threshold_does_not_rotate ... ok
+test authority::tests::new_id_is_random_and_non_empty ... ok
+test audit::tests::tampered_record_is_detected_and_later_records_stay_readable ... ok
+test audit::tests::unknown_version_line_is_damage_and_not_counted ... ok
+test audit::tests::read_only_queries_do_not_mutate_audit_files ... ok
+test audit::tests::rotation_moves_current_to_one_and_keeps_the_chain ... ok
+test bench::tests::baseline_comparison_flags_only_over_tolerance ... ok
+test audit::tests::plaintext_is_not_returned_when_append_fails ... ok
+test authority::tests::commit_write_commits_files_and_intent_state_atomically ... ok
+test bench::tests::corpus_is_deterministic_and_has_query_samples ... ok
+test authority::tests::files_crud_and_ordered_scan ... ok
+test bench::tests::corpus_invalid_paths_fail_with_e_invalid_before_measurement ... ok
+test audit::tests::rotation_keep_one_evicts_the_previous_segment ... ok
+test authority::tests::files_under_filters_and_escapes_like_wildcards ... ok
+test authority::tests::incompatible_schema_version_is_refused ... ok
+test audit::tests::retention_evicts_oldest_first_and_never_overwrites ... ok
+test authority::tests::integrity_check_detects_bad_version_metadata ... ok
+test config::tests::all_defaults_are_effective ... ok
+test config::tests::backup_accessors_expose_documented_defaults ... ok
+test config::tests::backup_accessors_validate_ranges_inclusively ... ok
+test config::tests::every_known_key_has_a_valid_default ... ok
+test config::tests::invalid_document_version_is_unsupported ... ok
+test config::tests::missing_file_means_defaults ... ok
+test config::tests::setting_keys_match_setting_defs_and_appendix_a ... ok
+test config::tests::sync_accessors_expose_documented_defaults ... ok
+test config::tests::sync_accessors_validate_ranges_and_enum ... ok
+test config::tests::unknown_keys_are_preserved_and_known_keys_validated ... ok
+test constants::tests::frontmatter_order_is_fixed ... ok
+test constants::tests::limits_match_architecture ... ok
+test constants::tests::p1_tool_surface_is_exactly_fourteen ... ok
+test constants::tests::protocol_version_is_the_stateless_revision ... ok
+test constants::tests::secret_format_limits_match_architecture ... ok
+test authority::tests::intents_are_ordered_and_state_updates_are_visible ... ok
+test audit::tests::tail_spans_segments_in_chronological_order ... ok
+test config::tests::save_and_reload_round_trip ... ok
+test authority::tests::trash_listing_paging_and_purge ... ok
+test authority::tests::note_paths_returns_notes_domain_only_in_path_order ... ok
+test authority::tests::trash_registration_is_idempotent_and_trash_and_remove_is_two_step ... ok
+test authority::tests::schema_is_initialized_and_reopens_cleanly ... ok
+test audit::tests::interrupted_rotation_resumes_without_losing_fsynced_rows ... ok
+test doctor::tests::audit_damage_is_reported_and_doctor_does_not_touch_it ... ok
+test doctor::tests::audit_numbering_hole_alone_is_not_a_finding ... ok
+test doctor::tests::audit_rotation_anomaly_is_a_deep_finding ... ok
+test doctor::tests::deep_check_reports_corrupt_objects ... ok
+test doctor::tests::doctor_repair_hints_name_executable_commands ... ok
+test doctor::tests::drift_over_limit_is_reported_and_read_only ... ok
+test bench::tests::corpus_mode_accepts_plain_markdown_directory ... ok
+test bench::tests::legacy_reports_without_provenance_fields_deserialize ... ok
+test bench::tests::corpus_mode_is_read_only_and_reports_provenance ... ok
+test doctor::tests::fix_acl_failure_reports_finding_and_exit_3 ... ok
+test bench::tests::bench_runs_in_temp_dir_and_emits_schema_v1_json ... ok
+test doctor::tests::fix_acl_replaces_broad_dacl_and_verifies ... ok
+test doctor::tests::free_space_check_disabled_by_zero_reports_nothing ... ok
+test engine::audit::tests::audit_queries_are_read_only_and_shaped_for_ipc ... ok
+test engine::audit::tests::engine_opens_with_settings_and_exposes_limits ... ok
+test doctor::tests::free_space_low_is_reported_and_read_only ... ok
+test engine::audit::tests::plaintext_probe_follows_append_fail_closed ... ok
+test engine::audit::tests::startup_repair_is_announced_once_to_daemon_log ... ok
+test doctor::tests::unfinished_intents_and_recent_failures_are_reported ... ok
+test doctor::tests::vault_doctor_does_not_probe_the_keyring ... ok
+test doctor::tests::drift_limit_zero_or_within_limit_reports_nothing ... ok
+test doctor::tests::healthy_vault_reports_ok_and_is_read_only ... ok
+test engine::maintenance::tests::drift_pending_self_heals_and_health_recovers ... ok
+test bench::tests::tolerance_is_a_validated_multiplier ... ok
+test engine::maintenance::tests::drift_last_at_tracks_evidence_and_resets_on_purge ... ok
+test engine::maintenance::tests::corrupt_object_refuses_restore_and_degrades ... ok
+test engine::maintenance::tests::drift_purge_retention_and_list_pagination ... ok
+test doctor::tests::vault_doctor_healthy_vault_is_ok_and_read_only ... ok
+test engine::maintenance::tests::drift_restore_conflicts_when_target_exists_and_writes_when_absent ... ok
+test engine::maintenance::tests::reconcile_is_skipped_while_the_maintenance_gate_is_held ... ok
+test bench::tests::corpus_provenance_defaults_and_overrides_are_recorded ... ok
+test engine::maintenance::tests::reconcile_fast_scan_classifies_and_restores_external_changes ... ok
+test engine::maintenance::tests::reconcile_restores_missing_files_and_reports_unregistered_ones ... ok
+test engine::maintenance::tests::drift_restore_indexes_normalized_project_and_tags ... ok
+test engine::maintenance::tests::trash_max_bytes_zero_disables_capacity_eviction ... ok
+test engine::maintenance::tests::trash_purge_respects_age_and_capacity ... ok
+test engine::maintenance::tests::recovery_index_repair_normalizes_project_and_tags ... ok
+test engine::maintenance::tests::drift_restore_respects_the_write_space_precheck ... ok
+test doctor::tests::vault_doctor_reports_corrupt_agent_material_without_touching_it ... ok
+test engine::maintenance::tests::self_write_intent_suppresses_drift_then_rechecks ... ok
+test engine::read::tests::disk_usage_totals_are_present ... ok
+test engine::maintenance::tests::repeated_restore_failures_keep_pending_and_never_report_recovered ... ok
+test engine::read::tests::get_note_returns_missing_not_found ... ok
+test engine::read::tests::disk_usage_quota_reuses_counts_and_keeps_old_fields ... ok
+test engine::maintenance::tests::purge_uses_effective_settings_without_engine_restart ... ok
+test engine::read::tests::notes_row_count_only_counts_notes_domain ... ok
+test engine::maintenance::tests::unregistered_count_falls_after_file_and_directory_deletion ... ok
+test engine::read::tests::list_authority_fallback_marks_object_integrity_degraded ... ok
+test engine::read::tests::get_note_object_integrity_degrades_health ... ok
+test engine::maintenance::tests::startup_reconcile_scans_authority_and_working_tree ... ok
+test engine::read::tests::out_of_range_limits_are_rejected_with_e_invalid ... ok
+test engine::maintenance::tests::unregistered_logs_are_aggregated_per_scan ... ok
+test engine::read::tests::list_without_index_falls_back_to_authority_and_marks_stale ... ok
+test engine::read::tests::accept_external_normalizes_project_and_tags_for_list_and_search ... ok
+test doctor::tests::vault_doctor_reports_corrupt_metadata_without_overwriting ... ok
+test engine::read::tests::list_from_index_sorts_and_pages ... ok
+test engine::read::tests::list_marks_index_stale_when_health_is_pending ... ok
+test engine::read::tests::status_shape_matches_contract ... ok
+test engine::read::tests::trash_list_paginates ... ok
+test engine::rebuild::tests::conflict_error_samples_at_most_twenty_but_reports_full_count ... ok
+test engine::read::tests::store_then_get_round_trips_through_authority_objects ... ok
+test engine::read::tests::search_notes_detailed_reports_skipped_fallback ... ok
+test engine::read::tests::search_notes_detailed_reports_real_completeness_fields ... ok
+test engine::read::tests::search_fallback_finds_literal_emoji_and_reports_scanned ... ok
+test engine::read::tests::search_never_mode_reports_fallback_skipped_for_literal_query ... ok
+test engine::read::tests::search_hits_carry_snippet_and_scores_but_not_total_duplication ... ok
+test engine::read::tests::search_and_list_apply_project_exact_and_tags_any_filters ... ok
+test doctor::tests::vault_doctor_reports_lock_pending_and_missing_wraps ... ok
+test engine::rebuild::tests::working_tree_scan_scope_is_notes_recursive_and_secrets_top_level ... ok
+test engine::read::tests::search_snippet_object_integrity_degrades_without_failing_the_search ... ok
+test engine::read::tests::search_notes_detailed_returns_hits_with_real_completeness ... ok
+test engine::maintenance::tests::windows_held_handle_restore_keeps_pending_then_recovery_heals ... ok
+test engine::secrets::tests::audit_fail_closed_returns_no_plaintext_but_list_still_works ... ok
+test engine::rebuild::tests::rebuild_on_empty_repository_creates_usable_generation ... ok
+test engine::rebuild::tests::failed_rebuild_keeps_previous_generation_and_records_degraded_health ... ok
+test engine::secrets::tests::get_future_block_version_is_unsupported ... ok
+test doctor::tests::vault_doctor_reports_residual_wraps_without_meta ... ok
+test engine::secrets::tests::delete_requires_decryption_and_restore_round_trips ... ok
+test engine::secrets::tests::get_returns_authoritative_content_ignoring_disk_edits_and_writes_audit ... ok
+test engine::secrets::tests::list_object_damage_is_fail_closed_and_never_silently_skipped ... ok
+test engine::rebuild::tests::rebuild_builds_generation_and_status_ok ... ok
+test engine::secrets::tests::get_error_matrix ... ok
+test engine::read::tests::search_zero_hit_reasons_are_honest ... ok
+test engine::tests::engine_is_send_and_sync ... ok
+test engine::rebuild::tests::rebuild_conflicts_on_unregistered_file_then_accepts ... ok
+test engine::secrets::tests::list_reads_authoritative_metadata_and_paginates_without_unlock_or_audit ... ok
+test engine::tests::health_starts_in_starting_state ... ok
+test engine::secrets::tests::resolve_partial_success_audits_each_resolved_ref ... ok
+test engine::secrets::tests::secret_set_respects_the_write_space_precheck ... ok
+test engine::rebuild::tests::rebuild_conflicts_on_external_delete_then_trashes ... ok
+test engine::write::tests::delete_missing_and_restore_unknown_return_not_found ... ok
+test engine::write::tests::concurrent_writes_are_all_rejected_without_residue ... ok
+test engine::write::tests::body_crlf_is_normalized_and_bom_is_not_emitted ... ok
+test engine::write::tests::delete_moves_to_trash_and_restore_brings_it_back ... ok
+test engine::write::tests::failed_file_write_leaves_no_side_effects ... ok
+test engine::secrets::tests::set_replaces_same_title_preserving_created_and_registers_old_trash ... ok
+test engine::write::tests::delete_removes_only_the_target_file_and_keeps_siblings ... ok
+test engine::secrets::tests::plaintext_isolation_across_disk_logs_audit_index_and_responses ... ok
+test engine::secrets::tests::set_slug_collision_uses_deterministic_suffix_and_never_overwrites ... ok
+test engine::write::tests::oversized_body_is_rejected_without_side_effects ... ok
+test engine::write::tests::rename_missing_source_returns_not_found ... ok
+test engine::write::tests::index_failure_keeps_the_write_and_reports_stale ... ok
+test engine::rebuild::tests::rebuild_conflicts_on_external_change_then_accepts ... ok
+test engine::write::tests::engine_and_authority_reopen_without_acl_damage ... ok
+test engine::secrets::tests::set_invalid_payload_is_rejected_before_any_write ... ok
+test engine::write::tests::pending_intent_from_authority_committed_is_left_for_recovery ... ok
+test engine::write::tests::keywords_keep_original_case_while_tags_are_normalized ... ok
+test engine::write::tests::settings_round_trip_and_validation ... ok
+test engine::write::tests::store_invalid_input_has_no_side_effects ... ok
+test engine::write::tests::rename_moves_path_rewrites_frontmatter_and_removes_old_file ... ok
+test engine::secrets::tests::set_writes_authority_object_and_file_without_touching_the_index ... ok
+test engine::write::tests::failed_object_write_rolls_the_file_back ... ok
+test engine::write::tests::rename_target_conflict_returns_conflict_without_auto_suffix ... ok
+test engine::write::tests::store_does_not_clobber_unregistered_external_file ... ok
+test engine::write::tests::rename_that_keeps_the_slug_rewrites_the_same_path ... ok
+test engine::write::tests::restore_conflicts_when_target_is_occupied ... ok
+test error::tests::error_code_exit_codes_match_contract ... ok
+test error::tests::error_codes_are_stable_and_round_trip ... ok
+test error::tests::error_json_shape_is_stable ... ok
+test error::tests::locked_error_carries_pid_context ... ok
+test error::tests::search_reason_messages_are_honest ... ok
+test index::tests::corrupt_pointer_marks_index_corrupt ... ok
+test engine::write::tests::store_then_read_back_returns_original_content ... ok
+test engine::write::tests::write_precheck_probe_failure_is_logged_and_allowed ... ok
+test engine::write::tests::store_auto_suffixes_case_and_nfc_collisions ... ok
+test engine::write::tests::write_precheck_rejects_store_with_e_io_disk_full_and_no_residue ... ok
+test engine::write::tests::update_missing_note_returns_not_found_and_invalid_body_is_rejected ... ok
+test index::tests::index_schema_matches_design ... ok
+test engine::write::tests::update_changes_title_body_and_refreshes_updated_without_moving_path ... ok
+test index::tests::initial_open_is_pending_and_current_is_none ... ok
+test engine::write::tests::write_path_intents_are_cleared_or_left_only_for_index_repair ... ok
+test engine::write::tests::update_preserves_unknown_frontmatter_keys ... ok
+test ipc_client::tests::absent_daemon_record_means_not_running ... ok
+test engine::write::tests::zero_min_free_bytes_skips_the_precheck ... ok
+test ipc_client::tests::daemon_record_round_trips_camel_case_fields ... ok
+test ipc_client::tests::ipc_record_round_trips_and_rejects_future_version ... ok
+test ipc_client::tests::ipc_socket_path_is_under_grain_dir ... ok
+test ipc_client::tests::stop_is_idempotent_when_not_running ... ok
+test layout::tests::cli_data_dir_wins_and_relative_path_resolves_against_cwd ... ok
+test layout::tests::date_helpers_are_well_formed ... ok
+test layout::tests::default_uses_home_directory ... ok
+test ipc_client::tests::token_is_trimmed ... ok
+test layout::tests::gitignore_comment_and_unrelated_patterns_do_not_count ... ok
+test layout::tests::gitignore_equivalent_entries_are_not_duplicated ... ok
+test layout::tests::gitignore_is_created_when_missing ... ok
+test layout::tests::gitignore_missing_final_newline_gets_separator ... ok
+test layout::tests::grain_home_must_be_absolute ... ok
+test layout::tests::relative_path_normalization_rejects_traversal ... ok
+test layout::tests::runtime_creation_does_not_create_user_skeleton ... ok
+test layout::tests::gitignore_preserves_user_content_and_appends_once ... ok
+test manual::tests::manual_mentions_all_p0_tools_and_honest_reasons ... ok
+test notes::frontmatter::tests::bom_and_crlf_are_tolerated ... ok
+test notes::frontmatter::tests::empty_frontmatter_block_is_tolerated ... ok
+test notes::frontmatter::tests::extra_blank_lines_before_body_are_preserved_after_the_separator ... ok
+test notes::frontmatter::tests::invalid_utf8_is_replaced_with_warning ... ok
+test notes::frontmatter::tests::invalid_yaml_returns_body_after_block_with_warning ... ok
+test notes::frontmatter::tests::missing_frontmatter_returns_body_with_warning ... ok
+test notes::frontmatter::tests::missing_required_fields_are_reported_as_warnings ... ok
+test notes::frontmatter::tests::render_then_parse_round_trips ... ok
+test notes::frontmatter::tests::render_uses_fixed_field_order_and_flow_arrays ... ok
+test notes::frontmatter::tests::scalar_values_are_quoted_when_required ... ok
+test notes::frontmatter::tests::unclosed_frontmatter_returns_whole_document_with_warning ... ok
+test notes::frontmatter::tests::unknown_keys_are_preserved_in_order_after_known_fields ... ok
+test engine::secrets::tests::delete_crash_states_converge ... ok
+test notes::tests::collision_key_ignores_case_and_nfc_form ... ok
+test notes::tests::dates_are_normalized_to_utc_calendar_day ... ok
+test notes::tests::frontmatter_round_trip_preserves_unknown_keys ... ok
+test notes::tests::keywords_keep_original_text_while_tags_are_lowercased ... ok
+test notes::tests::list_normalization_is_nfkc_lowercase_and_dedupes_in_order ... ok
+test notes::tests::normalize_path_handles_nfc_and_dot_segments ... ok
+test notes::tests::note_path_matrix_accepts_safe_paths ... ok
+test notes::tests::note_path_matrix_rejects_unsafe_paths ... ok
+test notes::tests::note_rel_path_and_suffix_use_the_same_slug_rule ... ok
+test notes::tests::project_normalization_is_nfkc_lowercase_and_whitelisted ... ok
+test notes::tests::slugify_preserves_case_and_strips_unsafe_characters ... ok
+test notes::tests::slugify_rejects_windows_reserved_names ... ok
+test notes::tests::slugify_truncates_to_120_utf8_bytes_on_char_boundary ... ok
+test notes::tests::store_input_validation_covers_required_fields_and_limits ... ok
+test notes::tests::title_limits_and_control_characters_are_enforced ... ok
+test notes::tests::update_and_rename_validation_reject_empty_changes ... ok
+test notes::tests::body_limits_and_control_characters_are_enforced ... ok
+test layout::tests::user_skeleton_keeps_existing_gitignore_content ... ok
+test objects::tests::invalid_sha_is_rejected_without_touching_the_filesystem ... ok
+test objects::tests::missing_object_returns_io_object_integrity ... ok
+test engine::write::tests::store_emits_commit_timing_event ... ok
+test objects::tests::object_with_bad_header_is_rejected ... ok
+test objects::tests::gc_keeps_referenced_and_fresh_unreferenced_objects ... ok
+test objects::tests::corrupt_object_returns_io_object_integrity ... ok
+test platform::process::tests::spawn_and_kill_tree_reaps_the_child ... ok
+test objects::tests::put_is_content_addressed_and_dedupes ... ok
+test objects::tests::total_bytes_and_sha256_file_are_consistent ... ok
+test platform::tests::acquire_lock_restricts_lock_file_permissions ... ok
+test objects::tests::zstd_objects_round_trip_and_keep_raw_size ... ok
+test platform::tests::fsync_dir_failure_is_best_effort_ok ... ok
+test platform::tests::fsync_dir_succeeds_on_directory ... ok
+test index::tests::generation_build_activate_and_pointer ... ok
+test platform::tests::atomic_write_replaces_existing_content ... ok
+test platform::tests::private_dir_permissions_are_enforced ... ok
+test platform::tests::remove_is_idempotent ... ok
+test platform::tests::atomic_write_succeeds_while_target_open_with_share_delete ... ok
+test platform::tests::lock_is_exclusive_within_process_and_reports_pid ... ok
+test index::tests::scan_sidecar_substring_and_budget ... ok
+test platform::tests::long_private_path_creation_and_acl_verification_work ... ok
+test platform::tests::replace_file_against_non_sharing_handle_is_sharing_violation ... ok
+test platform::tests::trim_allocator_after_large_body_is_idempotent_and_platform_safe ... ok
+test platform::tests::atomic_write_preserves_existing_target_creation_time ... ok
+test platform::tests::tune_process_allocator_is_idempotent_and_platform_safe ... ok
+test index::tests::delete_document_removes_doc_and_scan_row ... ok
+test platform::tests::verify_private_missing_path_is_e_io ... ok
+test ipc_client::tests::wait_until_ready_reports_actionable_timeout ... ok
+test platform::tests::replace_with_retry_installs_new_target ... ok
+test platform::tests::windows_reset_private_dacl_injected_failure_is_e_io_then_recovers ... ok
+test platform::tests::windows_reset_private_dacl_repairs_explicit_broad_ace ... ok
+test platform::tests::windows_reset_private_dacl_missing_path_is_e_io ... ok
+test platform::tests::windows_reset_private_dacl_repairs_null_dacl ... ok
+test platform::tests::windows_reset_private_dacl_repairs_sensitive_file ... ok
+test protocol::tests::audit_methods_and_shapes_follow_the_contract ... ok
+test protocol::tests::error_payload_preserves_stable_code ... ok
+test protocol::tests::param_deserialization_reports_invalid_field ... ok
+test protocol::tests::request_round_trips_without_params ... ok
+test protocol::tests::unknown_method_maps_to_unsupported ... ok
+test platform::tests::replace_with_retry_replaces_existing_target ... ok
+test platform::tests::windows_reset_private_dacl_repairs_inherited_broad_acl ... ok
+test platform::tests::windows_verify_private_accepts_hardened_paths ... ok
+test platform::tests::windows_verify_private_rejects_broad_dacl ... ok
+test platform::tests::windows_verify_private_rejects_null_dacl ... ok
+test platform::tests::windows_verify_private_rejects_inherited_broad_acl ... ok
+test index::tests::health_json_contract_fields_round_trip ... ok
+test index::tests::incremental_upsert_is_immediately_searchable_without_duplicates ... ok
+test index::tests::failed_activation_keeps_previous_generation ... ok
+test engine::write::tests::write_precheck_rejects_update_rename_restore_without_side_effects ... ok
+test engine::secrets::tests::set_crash_states_converge_idempotently_without_index_writes ... ok
+test recovery::tests::corrupt_object_sampling_degrades_health ... ok
+test platform::tests::windows_held_handle_bounded_retry_returns_e_io_then_recovers ... ok
+test recovery::tests::failed_intent_is_logged_then_cleared ... ok
+test recovery::tests::generation_build_failure_degrades_and_leaves_no_partial_generation ... ok
+test recovery::tests::accept_external_prepared_hash_mismatch_clears_intent_and_keeps_bytes ... ok
+test recovery::tests::delete_prepared_finishes_trash_registration_and_index_deletion ... ok
+test recovery::tests::failed_intents_of_every_kind_are_logged_then_cleared ... ok
+test bench::tests::corpus_provenance_rejects_invalid_or_incomplete_flags ... ok
+test recovery::tests::fresh_vault_recovery_builds_an_empty_index_generation ... ok
+test recovery::tests::accept_external_file_written_commits_disk_bytes ... ok
+test recovery::tests::accept_external_prepared_adopts_matching_external_bytes ... ok
+test recovery::tests::delete_authority_committed_finishes_index_cleanup_once ... ok
+test recovery::tests::delete_file_written_finishes_trash_and_index_cleanup_once ... ok
+test index::tests::previous_generation_is_kept_and_older_ones_pruned ... ok
+test recovery::tests::recovery_is_the_single_entry_point_during_maintenance ... ok
+test recovery::tests::pending_drift_restore_is_retried_on_recovery ... ok
+test recovery::tests::pending_restore_evidence_failure_does_not_overwrite_target ... ok
+test recovery::tests::intents_converge_before_reconciliation_runs ... ok
+test recovery::tests::missing_generation_is_rebuilt_streaming_from_authority_rows ... ok
+test recovery::tests::rename_file_written_commits_new_row_and_removes_old_file ... ok
+test recovery::tests::restore_prepared_target_conflict_keeps_bytes_and_degrades ... ok
+test recovery::tests::unknown_intent_state_keeps_site_and_degrades ... ok
+test recovery::tests::rename_prepared_target_hash_mismatch_is_logged_and_degrades ... ok
+test search::tests::index_doc_normalizes_filter_values_and_keeps_display_text ... ok
+test recovery::tests::restore_file_written_completes_authority_index_and_trash_cleanup ... ok
+test search::tests::literal_fallback_trigger_matrix ... ok
+test search::tests::nfkc_collapse_ws_uses_one_whole_string_nfkc_pass ... ok
+test search::tests::normalize_scan_text_keeps_field_boundaries_after_borrow_rewrite ... ok
+test search::tests::preprocess_cjk_bigrams ... ok
+test search::tests::preprocess_identifiers_and_nfkc ... ok
+test search::tests::preprocess_respects_built_with_flags ... ok
+test search::tests::preprocess_text_matches_flattened_preprocess ... ok
+test recovery::tests::rename_prepared_without_target_file_keeps_old_authority_and_clears_intent ... ok
+test search::tests::query_construction_never_panics_for_one_term_phrases ... ok
+test search::tests::query_validation_bounds ... ok
+test search::tests::scan_text_joins_normalized_fields_with_newlines ... ok
+test recovery::tests::restore_authority_committed_repairs_index_and_removes_trash ... ok
+test recovery::tests::restore_prepared_writes_object_and_removes_trash ... ok
+test search::tests::snippet_normalizes_full_width_and_case ... ok
+test search::tests::zero_hit_payload_serializes_real_fields_for_mcp ... ok
+test search::tests::zero_hit_reason_comes_from_real_completeness_state ... ok
+test secrets::aad::tests::aad_domain_is_main_v1 ... ok
+test search::tests::snippet_locates_first_term_and_is_bounded ... ok
+test secrets::aad::tests::aad_is_the_documented_string ... ok
+test secrets::aad::tests::opening_under_a_different_path_or_vault_is_integrity_failure ... ok
+test secrets::aad::tests::paths_normalize_to_one_aad_as_documented ... ok
+test secrets::aad::tests::seal_uses_a_fresh_nonce_every_time ... ok
+test secrets::aad::tests::unsafe_paths_are_rejected ... ok
+test secrets::aad::tests::wrong_credential_is_auth_not_integrity ... ok
+test secrets::contracts::tests::audit_is_fail_closed_before_plaintext ... ok
+test secrets::contracts::tests::every_vault_access_error_maps_to_the_documented_surface ... ok
+test secrets::contracts::tests::fake_seal_uses_fresh_nonces_and_binds_aad ... ok
+test secrets::contracts::tests::from_error_classifies_landed_vault_errors ... ok
+test secrets::contracts::tests::map_vault_error_passes_through_caller_validation_and_integrity ... ok
+test secrets::contracts::tests::missing_vault_and_invalid_credentials_map_to_auth_without_reason ... ok
+test secrets::contracts::tests::trait_is_object_safe_and_fake_implements_it ... ok
+test secrets::aad::tests::containment_rejects_escape_and_accepts_missing_files ... ok
+test secrets::contracts::tests::vault_id_adapter_reports_missing_vault_as_auth ... ok
+test secrets::payload::tests::duplicate_keys_are_invalid ... ok
+test secrets::payload::tests::field_key_regex_boundaries ... ok
+test secrets::payload::tests::fields_must_be_non_empty_and_ordered_by_input ... ok
+test secrets::payload::tests::field_value_limit_boundary ... ok
+test secrets::payload::tests::limits_match_the_landed_vault_contract ... ok
+test secrets::payload::tests::malformed_and_non_utf8_json_are_integrity_failures ... ok
+test secrets::payload::tests::parsed_schema_violations_keep_their_codes ... ok
+test secrets::payload::tests::valid_payload_preserves_field_order ... ok
+test secrets::payload::tests::version_rules ... ok
+test secrets::payload::tests::verdicts_match_the_landed_vault_validation ... ok
+test secrets::refs::tests::control_characters_are_rejected ... ok
+test secrets::refs::tests::error_value_is_the_offending_index ... ok
+test secrets::refs::tests::errors_never_echo_ref_text ... ok
+test secrets::refs::tests::invalid_field_names_are_rejected ... ok
+test secrets::refs::tests::invalid_titles_are_rejected ... ok
+test secrets::refs::tests::order_and_duplicates_are_preserved ... ok
+test secrets::refs::tests::parses_title_and_title_field_refs ... ok
+test secrets::refs::tests::ref_count_boundaries ... ok
+test secrets::payload::tests::whole_payload_limit_boundary ... ok
+test secrets::refs::tests::splits_on_the_first_hash_only ... ok
+test secrets::service::tests::read_channel_parsing_defaults_and_rejects_other_values ... ok
+test secrets::service::tests::wire_shapes_match_the_documented_contract ... ok
+test secrets::shell::tests::invalid_base64_and_wrong_nonce_tag_lengths_are_integrity ... ok
+test secrets::shell::tests::block_shape_damage_is_integrity ... ok
+test secrets::shell::tests::metadata_is_normalized_on_write ... ok
+test secrets::shell::tests::missing_frontmatter_or_required_fields_is_integrity ... ok
+test secrets::shell::tests::non_utf8_entry_bytes_are_integrity ... ok
+test secrets::shell::tests::render_revalidates_mutated_metadata ... ok
+test secrets::shell::tests::parser_tolerates_bom_and_crlf ... ok
+test secrets::shell::tests::unknown_block_version_zero_is_integrity ... ok
+test secrets::shell::tests::round_trip_is_canonical_and_contains_no_plaintext_field_values ... ok
+test secrets::shell::tests::write_path_rejects_invalid_metadata ... ok
+test secrets::shell::tests::unsupported_block_version_is_unsupported ... ok
+test secrets::slug::tests::casefold_collisions_are_identical_on_both_platforms ... ok
+test secrets::slug::tests::nfc_and_nfd_titles_are_the_same_title_and_path ... ok
+test secrets::slug::tests::different_titles_with_the_same_slug_get_deterministic_suffixes ... ok
+test secrets::slug::tests::path_is_deterministic_and_title_normalized ... ok
+test secrets::slug::tests::same_title_maps_to_the_same_file_and_replaces ... ok
+test secrets::slug::tests::trailing_dot_and_space_matrix_yields_valid_paths ... ok
+test secrets::slug::tests::windows_reserved_names_are_escaped ... ok
+test storage::quota::tests::code_constants_match_docs_architecture ... ok
+test storage::quota::tests::equal_to_the_threshold_is_within_limit ... ok
+test storage::quota::tests::exceeding_the_threshold_is_flagged ... ok
+test storage::quota::tests::failed_free_space_probe_reports_zero_without_below ... ok
+test storage::quota::tests::is_over_ignores_backup_limits ... ok
+test storage::quota::tests::quota_json_field_names_match_the_documented_constants ... ok
+test storage::quota::tests::write_space_verdict_covers_zero_eq_over_and_unknown ... ok
+test storage::quota::tests::zero_limits_are_never_over_or_below ... ok
+test sync::git::tests::name_only_tokens_dedup_and_sort ... ok
+test sync::git::tests::redaction_removes_url_userinfo_and_credential_assignments ... ok
+test sync::git::tests::status_porcelain_tokens_are_parsed ... ok
+test secrets::slug::tests::suffix_range_exhaustion_is_conflict ... ok
+test sync::git::tests::streamed_path_list_collects_sixty_thousand_paths_past_the_diagnostic_cap ... ok
+test sync::git::tests::streamed_path_list_rejects_oversized_single_path ... ok
+test sync::git::tests::streamed_path_list_rejects_too_many_paths_without_partial_result ... ok
+test sync::git::tests::streamed_path_list_status_prefix_is_not_counted_as_path_bytes ... ok
+test sync::git::tests::unmerged_tokens_are_selected ... ok
+test sync::reasons::tests::reason_literals_are_all_registered ... ok
+test sync::reasons::tests::reason_table_matches_architecture ... ok
+test sync::git::tests::streamed_path_list_rejects_cumulative_bytes_without_partial_result ... ok
+test recovery::tests::rename_authority_committed_repairs_index_and_removes_old_file ... ok
+test recovery::tests::write_file_written_rollback_without_old_object_keeps_intent_and_degrades ... ok
+test recovery::tests::write_authority_committed_repairs_missing_index_and_becomes_searchable ... ok
+test recovery::tests::rename_prepared_forward_commits_target_and_drops_old_row_and_file ... ok
+test recovery::tests::write_file_written_forward_is_idempotent ... ok
+test recovery::tests::write_prepared_secrets_commits_authority_without_search_doc ... ok
+test recovery::tests::write_prepared_without_matching_file_clears_intent_without_side_effects ... ok
+test search::tests::cjk_phrase_semantics_and_two_char_term ... ok
+test recovery::tests::write_file_written_mismatch_rolls_back_to_old_object ... ok
+test search::tests::list_from_index_sorts_by_path_and_pages ... ok
+test recovery::tests::write_prepared_forward_commits_object_authority_and_index_once ... ok
+test sync::tests::corrupt_sync_state_does_not_block_engine_open ... ok
+test search::tests::project_exact_and_tags_any_match_filters ... ok
+test search::tests::separator_identifier_and_camel_queries_match ... ok
+test sync::tests::corrupt_sync_state_fallback_is_logged_as_an_event ... ok
+test sync::tests::doctor_codes_and_commit_message_are_stable ... ok
+test engine::maintenance::tests::startup_reconcile_parallel_path_preserves_serial_semantics ... ok
+test sync::tests::doctor_reports_git_unavailable ... ok
+test sync::tests::doctor_reports_missing_known_hosts_for_ssh_remote ... ok
+test sync::tests::doctor_reports_remote_and_eol_findings_for_enabled_backend ... ok
+test sync::tests::doctor_reports_stable_codes_and_clean_state ... ok
+test sync::tests::git_discovery_and_command_discipline_match_architecture ... ok
+test sync::tests::git_output_is_redacted_before_logging ... ok
+test sync::tests::long_data_dir_cwd_is_passed_without_verbatim_prefix ... ok
+test sync::tests::long_note_path_round_trips_without_verbatim_prefix ... ok
+test sync::tests::long_tracked_path_is_committed_by_real_git ... ok
+test sync::tests::missing_git_program_reports_git_unavailable ... ok
+test sync::tests::none_backend_never_spawns_git ... ok
+test sync::tests::oversized_git_output_is_capped_drained_and_flagged ... ok
+test sync::tests::pull_brings_files_and_recomputes_authority_from_workspace ... ok
+test sync::tests::pull_git_spawn_failure_keeps_window_stuck_and_freezes_writes ... ok
+test sync::tests::pull_changes_vault_metadata_without_blocking_notes ... ok
+test sync::tests::pull_paths_overflow_fails_before_convergence_and_keeps_window ... ok
+test sync::tests::pull_rebase_conflict_is_e_conflict_and_leaves_remote_unchanged ... ok
+test sync::tests::pull_recomputes_authority_and_index_for_fifty_notes ... ok
+test sync::tests::pull_ssh_host_key_failure_points_at_trust_host has been running for over 60 seconds
+test sync::tests::pull_ssh_host_key_failure_points_at_trust_host ... ok
+test sync::tests::pull_timeout_is_e_io_timeout_and_kills_the_tree has been running for over 60 seconds
+test sync::tests::push_rejects_non_fast_forward_without_rewriting_remote has been running for over 60 seconds
+test sync::tests::quiet_commit_batches_writes_and_never_pushes has been running for over 60 seconds
+test sync::tests::read_only_git_probes_set_git_optional_locks has been running for over 60 seconds
+test sync::tests::read_only_probes_run_concurrently_with_quiet_commit has been running for over 60 seconds
+test sync::tests::pull_timeout_is_e_io_timeout_and_kills_the_tree ... ok
+test sync::tests::recovery_paths_overflow_marks_stuck_and_blocks_writes has been running for over 60 seconds
+test sync::tests::status_last_reason_is_null_and_op_enumeration_documents_fetch has been running for over 60 seconds
+test sync::tests::status_shape_matches_architecture has been running for over 60 seconds
+test sync::tests::status_works_offline_with_unreachable_remote has been running for over 60 seconds
+test sync::tests::push_rejects_non_fast_forward_without_rewriting_remote ... ok
+test sync::tests::quiet_commit_batches_writes_and_never_pushes ... ok
+test sync::tests::streamed_path_list_overflow_is_e_io_paths_overflow has been running for over 60 seconds
+test sync::tests::streamed_path_lists_collect_fifty_thousand_changes has been running for over 60 seconds
+test sync::tests::read_only_git_probes_set_git_optional_locks ... ok
+test sync::tests::sync_config_writes_subset_and_rejects_out_of_range has been running for over 60 seconds
+test sync::tests::read_only_probes_run_concurrently_with_quiet_commit ... ok
+test sync::tests::recovery_paths_overflow_marks_stuck_and_blocks_writes ... ok
+test sync::tests::status_last_reason_is_null_and_op_enumeration_documents_fetch ... ok
+test sync::tests::sync_init_is_idempotent_and_preserves_user_attributes has been running for over 60 seconds
+test sync::tests::status_shape_matches_architecture ... ok
+test types::tests::disk_usage_old_json_without_quota_deserializes_to_default ... ok
+test types::tests::list_and_search_limits_are_clamped ... ok
+test types::tests::note_json_uses_camel_case_contract_fields ... ok
+test types::tests::status_json_is_camel_case ... ok
+test types::tests::store_outcome_omits_absent_index_stale ... ok
+test vault::agent::tests::agent_dir_env_override_is_applied ... ok
+test vault::agent::tests::authorization_code_and_keyfile_constants_stay_documented ... ok
+test vault::agent::tests::corrupt_materials_are_skipped_and_treated_as_invalid ... ok
+test vault::agent::tests::create_list_and_revoke_work_without_exposing_the_code ... ok
+test vault::agent::tests::data_dir_key_is_deterministic_and_path_derived ... ok
+test vault::agent::tests::data_directory_contains_no_agent_material ... ok
+test vault::agent::tests::per_label_throttle_locks_only_that_label ... ok
+test vault::agent::tests::verify_agent_accepts_only_valid_material ... ok
+test vault::entry::tests::containment_rejects_symlink_escape ... ok
+test vault::entry::tests::copy_to_another_path_fails_and_reseal_is_the_only_rename_path ... ok
+test vault::entry::tests::encoded_block_round_trips_through_the_markdown_fence ... ok
+test vault::entry::tests::entry_aad_is_domain_separated_by_vault_and_path ... ok
+test vault::entry::tests::entry_paths_are_normalized_and_scoped_to_secrets_md ... ok
+test vault::entry::tests::every_write_uses_a_fresh_nonce_and_ciphertext ... ok
+test vault::entry::tests::path_mismatch_is_an_integrity_failure_without_plaintext ... ok
+test vault::entry::tests::payload_limits_are_enforced ... ok
+test vault::entry::tests::round_trip_returns_the_ordered_fields ... ok
+test vault::entry::tests::unsupported_versions_fail_without_plaintext ... ok
+test vault::entry::tests::vault_mismatch_and_tampering_are_integrity_failures ... ok
+test vault::format::tests::atomic_write_leaves_no_temp_files_behind ... ok
+test vault::format::tests::keyfile_is_generated_once_with_the_expected_size ... ok
+test vault::format::tests::meta_round_trips_and_unknown_fields_are_ignored ... ok
+test vault::format::tests::meta_write_never_overwrites_an_existing_file ... ok
+test vault::format::tests::residual_wraps_are_cleared_only_explicitly ... ok
+test vault::format::tests::truncated_file_is_e_io_while_type_errors_are_e_invalid ... ok
+test vault::format::tests::unsupported_version_is_e_unsupported_and_file_untouched ... ok
+test vault::format::tests::vault_state_corruption_is_classified ... ok
+test vault::format::tests::vault_state_round_trips_and_preserves_unknown_keys ... ok
+test vault::format::tests::wrap_round_trips_and_checks_metadata ... ok
+test vault::format::tests::wrap_type_and_kdf_must_match ... ok
+test vault::format::tests::wrap_unknown_fields_are_ignored_and_corruption_is_classified ... ok
+test vault::kdf::tests::hkdf_fields_are_validated_and_derivation_is_deterministic ... ok
+test vault::kdf::tests::over_limit_params_are_rejected_without_calling_argon2 ... ok
+test vault::kdf::tests::production_argon2id_derives_and_is_deterministic ... ok
+test vault::kdf::tests::production_parameters_are_the_documented_ones ... ok
+test vault::kdf::tests::raw_variants_copy_the_material_unchanged ... ok
+test vault::kdf::tests::single_flight_serializes_concurrent_derivations ... ok
+test vault::kdf::tests::valid_recorded_params_are_honored ... ok
+test vault::keyring::tests::cache_username_is_scoped_by_data_dir_key ... ok
+test vault::keyring::tests::cached_session_round_trips_and_validates ... ok
+test vault::keyring::tests::fake_backend_available_round_trips_and_probes ... ok
+test vault::keyring::tests::fake_backend_fault_injection_is_configurable ... ok
+test vault::keyring::tests::fake_backend_unavailable_degrades_without_panicking ... ok
+test vault::keyring::tests::system_backend_real_probe_evidence ... ignored, touches the real OS keyring; run explicitly for P1 evidence
+test vault::keys::tests::every_credential_type_unwraps_the_same_dek ... ok
+test vault::keys::tests::multiple_wraps_of_one_type_share_the_dek ... ok
+test vault::keys::tests::recorded_kdf_limits_are_validated_before_derivation ... ok
+test vault::keys::tests::wrap_type_must_match_the_kdf_variant ... ok
+test vault::keys::tests::wrapped_dek_parts_have_the_documented_sizes ... ok
+test vault::keys::tests::wrong_kek_and_tampered_wrap_are_auth_failures ... ok
+test vault::password::tests::common_weak_passwords_are_rejected_case_insensitively ... ok
+test vault::password::tests::exactly_twelve_code_points_are_accepted ... ok
+test vault::password::tests::low_entropy_warns_but_does_not_block ... ok
+test vault::password::tests::short_password_is_rejected_without_echoing_it ... ok
+test vault::password::tests::twelve_code_points_are_not_truncated ... ok
+test vault::session::tests::agent_throttle_is_per_label_and_unknown_labels_have_no_bucket ... ok
+test vault::session::tests::failure_throttle_locks_after_the_configured_attempts ... ok
+test vault::session::tests::manual_clock_drives_ttl_and_lockouts ... ok
+test vault::session::tests::session_debug_never_prints_the_dek ... ok
+test vault::session::tests::session_ttl_expires_and_persistent_session_does_not ... ok
+test vault::tests::agent_create_list_revoke_and_use_without_a_session ... ok
+test vault::tests::agent_materials_are_outside_the_data_directory ... ok
+test vault::tests::agent_unknown_fingerprint_does_not_create_a_bucket ... ok
+test vault::tests::cached_dek_for_a_replaced_or_expired_session_is_discarded ... ok
+test vault::tests::entry_operations_reject_paths_outside_secrets ... ok
+test vault::tests::init_creates_exactly_one_vault_and_never_starts_a_session ... ok
+test vault::tests::init_is_conflict_and_never_overwrites ... ok
+test vault::tests::init_rejects_short_and_weak_passwords_without_writing ... ok
+test vault::tests::init_retry_after_residual_wraps_ignores_the_stale_dek ... ok
+test sync::tests::status_works_offline_with_unreachable_remote ... ok
+test vault::tests::keyring_probe_is_cached_for_the_process ... ok
+test vault::tests::interrupted_passwd_leaves_both_passwords_usable ... ok
+test vault::tests::keyring_restore_is_lazy_and_not_done_at_startup ... ok
+test vault::tests::list_without_a_vault_is_an_empty_success_and_creates_nothing ... ok
+test vault::tests::list_reads_plaintext_metadata_without_unlock_and_keeps_the_tree_unchanged ... ok
+test vault::tests::lock_keyring_delete_failure_keeps_lock_pending ... ok
+test vault::tests::open_readonly_creates_nothing_and_reports_no_vault ... ok
+test vault::tests::lock_writes_pending_then_clears_and_deletes_the_cache ... ok
+test vault::tests::passwd_keeps_entry_ciphertext_and_other_wraps_byte_identical ... ok
+test vault::tests::passwd_requires_an_unlocked_session_and_validates_the_password ... ok
+test sync::tests::streamed_path_list_overflow_is_e_io_paths_overflow ... ok
+test vault::tests::session_ttl_expires_and_access_never_renews_it ... ok
+test vault::tests::persistent_session_is_explicit_and_requires_the_keyring ... ok
+test vault::tests::shutdown_clears_the_dek_without_deleting_the_keyring_entry ... ok
+test vault::tests::unlock_missing_vault_is_not_found_and_writes_nothing ... ok
+test vault::tests::status_reports_corrupt_metadata_as_io_without_overwriting ... ok
+test vault::tests::recovering_a_copied_data_directory_works_with_every_credential ... ok
+test vault::tests::unlock_recovery_code_ignores_hyphens_spaces_and_case ... ok
+test vault::tests::unlock_throttle_locks_after_five_failures_and_restart_clears_it ... ok
+test vault::tests::unlock_with_keyfile_generates_it_once_and_reads_it_back ... ok
+test vault::tests::unlock_wrong_password_fails_without_a_session_or_leakage ... ok
+test vault::tests::unlock_tries_every_wrap_of_the_same_type ... ok
+test watch::drift::tests::evidence_paths_outside_the_managed_scope_are_rejected ... ok
+test vault::tests::unreadable_state_file_fails_closed_and_blocks_keyring_restore ... ok
+test watch::drift::tests::batch_is_shared_and_never_overwrites_previous_evidence ... ok
+test watch::drift::tests::purge_respects_age_and_capacity_and_refuses_incomplete_scans ... ok
+test watch::drift::tests::stamps_are_strict ... ok
+test watch::tests::access_events_are_ignored_by_the_watcher ... ok
+test watch::tests::fallback_plan_only_switches_a_native_backend_on_limit_errors ... ok
+test watch::tests::ignore_rules_match_architecture ... ok
+test watch::drift::tests::pending_restores_round_trip ... ok
+test watch::drift::tests::scan_show_and_read_round_trip ... ok
+test watch::tests::intent_failure_log_tail_is_parsed_without_content ... ok
+test watch::tests::scan_ignores_editor_files_and_symlinks ... ok
+test watch::tests::watch_handle_stop_is_idempotent_and_polling_flag_is_stable ... ok
+test watch::tests::watch_limit_errors_select_the_polling_fallback ... ok
+test sync::tests::streamed_path_lists_collect_fifty_thousand_changes ... ok
+test watch::tests::polling_backend_detects_and_restores_external_changes ... ok
+test watch::tests::rapid_writes_to_the_same_path_are_debounced_into_one_reconcile ... ok
+test watch::tests::watcher_detects_new_subdirectory_and_markdown_file ... ok
+test watch::tests::watcher_restores_external_modification_and_evidences_it ... ok
+test watch::tests::watcher_restores_deleted_registered_file ... ok
+test sync::tests::sync_config_writes_subset_and_rejects_out_of_range ... ok
+test watch::tests::watcher_restores_renamed_registered_file_and_does_not_adopt_target ... ok
+test sync::tests::sync_init_is_idempotent_and_preserves_user_attributes ... ok
+test sync::tests::sync_init_without_remote_is_a_usage_error_and_creates_nothing has been running for over 60 seconds
+test sync::tests::sync_init_without_remote_is_a_usage_error_and_creates_nothing ... ok
+test sync::tests::sync_state_missing_corrupt_high_version_fall_back_to_empty ... ok
+test sync::tests::sync_state_round_trip_is_byte_stable ... ok
+test sync::tests::timeout_kills_the_grandchild_process ... ok
+test sync::tests::truncated_git_stdout_is_never_parsed_as_a_complete_record ... ok
+test sync::tests::trust_host_requires_confirmation_and_writes_once ... ok
+test sync::tests::watcher_drops_drift_while_window_exists ... ok
+test sync::tests::window_convergence_handles_effective_and_ineffective_pulls ... ok
+test sync::tests::window_persists_path_count_and_bounded_sample ... ok
+test sync::tests::window_recovery_recomputes_full_affected_set_not_sample ... ok
+
+test result: ok. 601 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 172.52s
+
+CORE_EXIT=0
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.35s
+     Running unittests src\lib.rs (target\debug\build\grain-cli/f3ecf969708e3f10\out\grain_cli-f3ecf969708e3f10.exe)
+
+running 62 tests
+test commands::audit::tests::invalid_limits_are_rejected_before_ipc ... ok
+test commands::daemon::tests::background_command_uses_same_data_dir_and_foreground ... ok
+test commands::audit::tests::non_tamper_statement_is_the_documented_wording ... ok
+test commands::daemon::tests::degraded_repair_hint_names_existing_p0_commands ... ok
+test commands::secret::tests::payload_validation_rejects_malformed_stdin_shapes ... ok
+test commands::tests::every_cli_ipc_method_is_registered_by_the_daemon ... ok
+test commands::tests::configured_port_defaults_to_47821 ... ok
+test commands::tests::known_incomplete_reason_never_claims_absence ... ok
+test commands::tests::known_search_reasons_pass_through ... ok
+test commands::daemon::tests::log_tail_handles_non_ascii_and_missing_files ... ok
+test commands::daemon::tests::log_file_collection_ignores_unrelated_files ... ok
+Grain P0 浣跨敤鎵嬪唽
+=================
+
+Grain 鏄湰鍦颁紭鍏堢殑涓汉鐭ヨ瘑搴擄細Markdown锛坣otes/<project>/<slug>.md锛夋槸鍞竴浜嬪疄婧愶紝
+甯搁┗ daemon 鏄敮涓€鍐欒€呫€備汉鍙锛汚I 閫氳繃 MCP 鍐欏叆銆?
+
+涓€銆佸惎鍔ㄤ笌鐘舵€?
+  grain daemon start | ensure | status | stop | restart | logs | set-port <n>
+  grain doctor check [--deep] [--perf] [--fix-acl]
+  grain index status [--json]
+  grain settings get [key] [--json] / settings set <key> <value>
+  grain mcp info [--json] / mcp rotate-token
+
+浜屻€佽鍐欙紙AI 閫氳繃 MCP锛汣LI 鍙锛?
+  grain notes list [--project P] [--tags a,b] [--limit N] [--offset N] [--json]
+  grain notes get <path> [--json]
+  grain notes search <query> [--project P] [--tags a,b] [--limit N] [--json]
+
+  MCP 宸ュ叿锛堜粎 8 涓級锛歬b_search, kb_get, kb_list, kb_store, kb_update,
+  kb_delete, kb_rename, kb_man銆傚啓宸ュ叿缁忓悓涓€鍗曞啓鑰呰矾寰勩€?
+
+涓夈€佺瑪璁版牸寮?
+  frontmatter 蹇呭～锛歵itle, project, keywords锛涘彲閫夛細type, tags, created, updated銆?
+  姝ｆ枃 鈮? MiB锛屾嫆缁濋櫎 \n \t \r 澶栫殑鎺у埗瀛楃锛圽r 瑙勮寖鍖栦负 \n锛夛紱title 鈮?00 瀛楃锛?
+  tags/keywords 鈮?2 椤广€佹瘡椤?鈮?00 瀛楃锛沺roject 鐧藉悕鍗曪紙瀛楁瘝鏁板瓧 -_ 涓?CJK锛夈€?
+  鍐欏叆鑷姩琛?created/updated锛沰b_update 涓嶆敼璺緞锛沰b_rename 鍚屾椂鏀硅矾寰勪笌 frontmatter銆?
+  鍐呭鍐欏叆璺緞鍐茬獊鑷姩杩藉姞 -2..-999锛涙樉寮?rename 鐩爣瀛樺湪杩斿洖 E_CONFLICT銆?
+
+鍥涖€佹绱?
+  涓昏矾寰?Tantivy锛圕JK 閲嶅彔 bigram銆丄SCII 璇?camelCase/鍒嗛殧绗︽媶鍒嗐€佸瓧娈垫潈閲?5/4/1锛?
+  project 绮剧‘銆乼ags any-match锛夈€傞浂鍛戒腑杩斿洖 E_NOT_FOUND 骞跺尯鍒嗐€?
+  reason=no_results          绱㈠紩涓?stale 涓斿厹搴曞畬鏁存墽琛岋紝鎵嶆彁绀衡€滅煡璇嗗簱娌℃湁鈥?
+  reason=index_stale          绱㈠紩涓嶅畬鏁达紝妫€绱㈠彲鑳芥紡妫€
+  reason=fallback_skipped     瀛楅潰鍏滃簳鏈墽琛岋紙閰嶇疆鎴栬妯★級
+  reason=fallback_truncated   瀛楅潰鍏滃簳琚绠楁埅鏂?
+
+浜斻€佹仮澶嶄笌娓呯悊
+  grain index rebuild [--accept-external]   婕傜Щ鏈‘璁ゆ椂 E_CONFLICT
+  grain drift list | show <ts> | restore <ts> <path> | purge [--older-than D]
+  grain trash list | restore <id> | purge [--older-than D]
+  grain disk usage [--json]
+  grain audit tail [--limit N] [--json] / audit summary [--json]   瀹¤鍙鏌ヨ
+  瀹¤涓嶆槸闃茬鏀规棩蹇楋細鍚岀敤鎴疯繘绋嬪彲鏀瑰啓锛涘搱甯岄摼鍙兘鍙戠幇鎴柇/鍒犻櫎銆?
+  grain bench [--docs N] [--corpus DIR] [--corpus-source-kind synthetic|public|operator]
+              [--corpus-source-label TEXT] [--corpus-license-note TEXT]
+              [--out FILE] [--baseline FILE] [--tolerance X] [--json]
+
+鍏€侀敊璇笌閫€鍑虹爜
+  E_INVALID(2) E_NOT_FOUND(3锛涙绱㈤浂鍛戒腑涓?1) E_CONFLICT(3) E_AUTH(3)
+  E_BUSY(3) E_IO(3) E_UNSUPPORTED(3) E_LOCKED(3)
+  stdout 鍙斁缁撴灉锛岃瘖鏂蛋 stderr锛?-json 鎴愬姛杈撳嚭涓€涓?JSON 瀵硅薄銆?
+
+涓冦€丮CP 浼犺緭
+  浠?2026-07-28 stateless锛欻TTP POST /mcp锛圔earer锛涘惈 MCP-Protocol-Version銆?
+  Mcp-Method銆丮cp-Name 澶达級涓?`grain mcp stdio`锛圢DJSON锛宻tdout 鍙厑璁稿崗璁抚锛夈€?
+  鏃х増鏈鎴风浼氳鎷掔粷锛屼笉鍋?session 鍏煎銆?
+test commands::tests::invalid_write_inputs_exit_two_without_a_daemon ... ok
+test commands::tests::bench_foreground_and_stdio_are_not_handled_by_execute ... ok
+test commands::secret::tests::secret_set_never_registers_a_json_flag ... ok
+test commands::vault::tests::empty_stdin_secret_is_invalid ... ok
+test commands::tests::setting_values_parse_as_json_when_possible ... ok
+test commands::tests::unknown_search_reason_never_claims_absence ... ok
+test commands::tests::skill_is_printed_locally_without_a_daemon ... ok
+test commands::tests::settings_responses_are_parsed_tolerantly ... ok
+test commands::vault::tests::relative_cli_paths_are_resolved_to_absolute ... ok
+test commands::vault::tests::stdin_secret_keeps_internal_and_trailing_spaces_but_strips_line_ending ... ok
+test human::tests::bytes_are_rendered_with_binary_units ... ok
+test human::tests::disk_usage_human_marks_low_free_space ... ok
+test human::tests::disk_usage_human_healthy_stays_concise ... ok
+test human::tests::disk_usage_human_marks_over_limit_with_remediation ... ok
+test human::tests::disk_usage_human_marks_zero_free_space_as_unknown ... ok
+test human::tests::disk_usage_rendering_lists_categories ... ok
+test commands::daemon::tests::startup_stdio_log_is_included_in_daemon_logs ... ok
+test commands::daemon::tests::startup_failure_message_includes_log_tail_and_hint ... ok
+test human::tests::index_status_rendering_mentions_state_and_repair_command ... ok
+test commands::secret::tests::secret_read_commands_accept_json_and_field ... ok
+test commands::daemon::tests::start_timeout_uses_settings_default ... ok
+test human::tests::one_line_collapses_whitespace ... ok
+test human::tests::values_render_strings_verbatim_and_others_as_json ... ok
+test human::tests::zero_hit_reason_follows_completeness_flags ... ok
+test human::tests::suggested_action_hints_are_actionable ... ok
+test human::tests::note_markdown_uses_the_shared_frontmatter_serializer ... ok
+test human::tests::search_hit_rendering_uses_single_line_snippets ... ok
+test output::tests::conflict_items_do_not_change_the_exit_code ... ok
+test output::tests::exit_codes_follow_the_contract ... ok
+test output::tests::error_json_shape_is_serialized_for_stderr ... ok
+test human::tests::search_detection_is_exact ... ok
+test tests::sync_cli_reason_literals_are_registered ... ok
+test tests::audit_help_states_the_audit_is_not_tamper_proof ... ok
+test tests::bench_help_names_multiplier_and_default_120 ... ok
+test commands::daemon::tests::log_tail_reads_last_lines_and_rotation ... ok
+test tests::bench_corpus_option_is_forwarded_and_documented ... ok
+test tests::bench_corpus_provenance_flags_are_forwarded_and_documented ... ok
+test tests::sync_config_accepts_any_subset_and_rejects_bad_values ... ok
+test tests::sync_init_and_trust_host_flags_parse ... ok
+test tests::sync_read_only_commands_accept_json ... ok
+test tests::bench_tolerance_defaults_to_120_multiplier ... ok
+test tests::vault_agent_subcommands_parse ... ok
+test tests::sync_help_lists_the_documented_subcommands ... ok
+test tests::audit_read_only_commands_accept_json_and_limit ... ok
+test tests::sync_write_commands_reject_json_mode ... ok
+test tests::vault_write_commands_do_not_accept_json ... ok
+test tests::vault_read_only_commands_accept_json ... ok
+test tests::vault_write_commands_require_stdin_flags_and_valid_credentials_for_parse ... ok
+test human::tests::json_mode_only_for_documented_read_only_commands ... ok
+test commands::daemon::tests::log_tail_drops_partial_first_line_when_seeked ... ok
+test commands::daemon::tests::wait_ready_aborts_immediately_when_child_exited_before_ready ... ok
+
+test result: ok. 62 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.06s
+
+CLI_LIB_EXIT=0
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.45s
+     Running unittests src\lib.rs (target\debug\build\grain-server/af27763816f91b07\out\grain_server-af27763816f91b07.exe)
+
+running 73 tests
+test e2e_tests::daemon_child ... ignored, spawned by the parent e2e test as a separate process
+test daemon::tests::startup_error_exit_codes_are_stable ... ok
+test daemon::tests::startup_reconcile_test_delay_is_debug_only_and_parses_env ... ok
+test e2e_tests::stdio_child ... ignored, spawned by the parent e2e test as a separate process
+test daemon::tests::startup_timing_is_not_emitted_for_degraded_startup ... ok
+test daemon::tests::startup_timing_event_is_structured_ordered_and_monotonic ... ok
+test daemon::tests::daemon_json_records_pid_null_on_exit_state ... ok
+test http::tests::health_type_is_serializable_without_secret_fields ... ok
+test daemon::tests::daemon_json_uses_camel_case_fields ... ok
+test http::tests::bearer_authorized_accepts_case_insensitive_scheme_and_rejects_others ... ok
+test http::tests::unauthorized_response_is_401_with_www_authenticate ... ok
+test http::tests::version_gate_returns_400_and_unsupported_payload ... ok
+test http::tests::stopping_mcp_rejects_missing_and_invalid_tokens_with_401 ... ok
+test ipc::tests::auth_requires_the_handshake_method ... ok
+test ipc::tests::error_response_preserves_stable_code_for_invalid_params ... ok
+test ipc::tests::line_reader_enforces_limit_and_handles_eof ... ok
+test ipc::tests::page_params_are_normalized ... ok
+test ipc::tests::sync_ipc_methods_and_shapes_match_architecture ... ok
+test ipc::tests::sync_surface_reasons_are_registered ... ok
+test ipc::tests::unknown_method_response_is_unsupported ... ok
+test http::tests::stopping_mcp_returns_503_for_authenticated_request ... ok
+test logging::tests::timestamp_is_well_formed ... ok
+test logging::tests::tokens_and_bodies_are_redacted ... ok
+test mcp::tests::agent_key_header_normalization_follows_the_documented_forms ... ok
+test mcp::tests::argument_validation_rejects_malformed_inputs ... ok
+test mcp::tests::body_validation_rejects_control_characters_and_oversize ... ok
+test mcp::tests::completion_helper_marks_tool_errors_as_is_error ... ok
+test daemon::tests::startup_reconcile_failure_does_not_report_ready ... ok
+test http::tests::version_gate_runs_after_auth_when_not_stopping ... ok
+test daemon::tests::startup_reconcile_within_budget_completes_and_keeps_ready ... ok
+test mcp::tests::path_validation_rejects_traversal_and_absolute_paths ... ok
+test mcp::tests::secret_mutation_arguments_are_validated_before_any_data_access ... ok
+test mcp::tests::success_result_carries_text_and_structured_content ... ok
+test mcp::tests::tool_schemas_are_objects_without_extra_properties ... ok
+test mcp::tests::surface_is_exactly_the_fourteen_p1_tools ... ok
+test mcp::tests::zero_hit_structured_content_comes_from_real_search_state ... ok
+test stdio_proxy::tests::daemon_start_command_matches_documented_cli_path ... ok
+test stdio_proxy::tests::locked_startup_failure_maps_to_e_locked_with_exit_code_3 ... ok
+test stdio_proxy::tests::generic_startup_failure_is_actionable_io_with_exit_code_3 ... ok
+test stdio_proxy::tests::proxy_advertises_only_the_stateless_revision ... ok
+test stdio_proxy::tests::missing_data_dir_fails_fast_with_exit_code_3 ... ok
+test stdio_proxy::tests::stdout_is_not_used_for_diagnostics ... ok
+test token::tests::constant_time_eq_handles_lengths ... ok
+test stdio_proxy::tests::startup_timeout_uses_daemon_start_budget ... ok
+test token::tests::generated_tokens_are_unique ... ok
+test logging::tests::appends_and_rotates ... ok
+test daemon::tests::startup_reconcile_timeout_degrades_health_and_abandons_worker ... ok
+test token::tests::corrupt_token_file_is_actionable_io_error ... ok
+test token::tests::generates_64_hex_and_reloads ... ok
+test token::tests::rotation_immediately_invalidates_old_token ... ok
+test mcp::tests::secret_tools_fail_closed_without_a_valid_agent_key_but_kb_tools_do_not ... ok
+test daemon::tests::shutdown_waits_bounded_for_an_abandoned_worker ... ok
+test e2e_tests::startup_fails_actionably_when_port_is_occupied ... ok
+test mcp::tests::kb_search_reports_real_fallback_truncation ... ok
+test e2e_tests::http_mcp_auth_version_gate_and_tool_errors ... ok
+test writer::tests::maintenance_gate_rejects_business_writes ... ok
+test e2e_tests::mcp_body_limit_is_enforced_before_data_access ... ok
+test writer::tests::shutdown_drains_queued_probe_jobs ... ok
+test e2e_tests::second_instance_is_locked_with_pid ... ok
+test writer::tests::writer_serializes_probe_jobs_without_overlap ... ok
+test e2e_tests::stdio_proxy_round_trips_ndjson_and_exits_zero_on_eof ... ok
+test e2e_tests::token_rotation_immediately_invalidates_old_token ... ok
+test e2e_tests::crashed_daemon_lock_is_released_for_next_start ... ok
+test e2e_tests::daemon_lifecycle_health_ipc_and_clean_exit ... ok
+test vault_tests::ipc_vault_lifecycle_shapes_and_error_codes ... ok
+test e2e_tests::ipc_rejects_unknown_methods_and_malformed_lines_without_crashing ... ok
+test vault_tests::ipc_vault_list_is_readonly_paginated_and_unlock_free ... ok
+test vault_tests::vault_shutdown_keeps_the_keyring_cache_entry ... ok
+test vault_tests::vault_startup_with_corrupt_metadata_is_ready_and_status_is_io ... ok
+test vault_tests::vault_startup_with_lock_pending_skips_keyring_restore ... ok
+test vault_tests::vault_startup_with_locked_vault_reports_locked_and_does_not_probe_keyring ... ok
+test vault_tests::vault_startup_without_vault_is_ready_readonly_and_creates_no_skeleton ... ok
+test vault_tests::vault_write_lock_rejects_mutations_during_maintenance_but_keeps_reads_and_state_clean ... ok
+
+test result: ok. 71 passed; 0 failed; 2 ignored; 0 measured; 0 filtered out; finished in 28.15s
+
+SERVER_LIB_EXIT=0
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.40s
+     Running unittests src\lib.rs (target\debug\build\grain-bench/9c966306e0c7c346\out\grain_bench-9c966306e0c7c346.exe)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+BENCH_LIB_EXIT=0
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.33s
+     Running tests\cli_contract.rs (target\debug\build\grain-cli/cac01020ded0c749\out\cli_contract-cac01020ded0c749.exe)
+
+running 20 tests
+test e2e_daemon_port_conflict_reports_actionable_error ... ignored, requires grain-server/ipc_client (daemon workstream)
+test e2e_daemon_status_is_zero_when_stopped ... ignored, requires grain-server/ipc_client (daemon workstream)
+test e2e_read_command_autostarts_daemon ... ignored, requires grain-server/ipc_client (daemon workstream)
+test e2e_read_commands_against_real_daemon ... ignored, requires grain-server/ipc_client (daemon workstream); run `cargo test -p grain-cli -- --ignored` afterwards
+test version_flag_is_top_level_and_exits_zero_through_clap ... ok
+test non_ascii_paths_parse ... ok
+test notes_filters_and_pagination_parse ... ok
+test unknown_command_and_option_exit_two ... ok
+test global_data_dir_is_accepted_at_any_depth ... ok
+test dispatch_mode_separates_foreground_stdio_and_bench ... ok
+test json_is_rejected_on_write_commands ... ok
+test help_is_hierarchical ... ok
+test process_unknown_command_prints_commands_and_exits_two ... ok
+test process_version_flag ... ok
+test process_unknown_option_exits_two ... ok
+test process_invalid_note_path_exits_two_without_a_daemon ... ok
+test process_write_command_json_is_rejected ... ok
+test process_invalid_setting_value_exits_two_without_a_daemon ... ok
+test process_skill_prints_the_shared_manual_verbatim ... ok
+test process_non_ascii_and_long_data_dir_arguments_do_not_panic ... ok
+
+test result: ok. 16 passed; 0 failed; 4 ignored; 0 measured; 0 filtered out; finished in 0.06s
+
+CLI_CONTRACT_EXIT=0
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.55s
+     Running tests\vault_cli_e2e.rs (target\debug\build\grain/ad60f8650a56c144\out\vault_cli_e2e-ad60f8650a56c144.exe)
+
+running 2 tests
+test vault_cli_full_lifecycle_uses_stdin_and_prints_one_time_codes_once ... ok
+test vault_cli_keyfile_and_usage_errors ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 17.43s
+
+VAULT_CLI_E2E_EXIT=0
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.43s
+     Running tests\e2e_acceptance.rs (target\debug\build\grain/b8b627389f3d4572\out\e2e_acceptance-b8b627389f3d4572.exe)
+
+running 32 tests
+test acceptance7_secrets_chain ... ok
+test audit_append_p95_and_fail_closed_probe ... ok
+test audit_child_append_worker ... ok
+test audit_fail_closed_ipc_doctor_and_notes_availability ... ok
+test audit_fail_closed_secrets ... ok
+test audit_hard_kill_during_append_is_recoverable ... ok
+test audit_missing_current_continues_from_last_segment ... ok
+test audit_rotation_crash_restart_keeps_fsynced_rows ... ok
+test audit_startup_repair_and_read_queries ... ok
+test bench_tolerance_multiplier_contract ... ok
+test cli_contract_exit_codes_and_json_stdout ... ok
+test cli_secret_flow ... ok
+test crash_recovery_drift_restore_interrupted ... ok
+test crash_recovery_index_rebuild_interrupted ... ok
+test crash_recovery_mid_write_kill_has_unique_result ... ok
+test crash_recovery_restart_and_second_instance_lock ... ok
+test crash_recovery_sqlite_wal_and_shm_residue ... ok
+test crash_recovery_trash_restore_after_kill ... ok
+test daemon_lifecycle_start_health_record_stop ... ok
+test daemon_start_fails_fast_when_child_exits_before_ready ... ok
+test degraded_startup_reconcile_timeout_write_busy_read_old_and_restart ... ok
+test disk_quota_report_doctor_and_write_precheck ... ok
+test doctor_fix_acl_bootstrap_replaces_explicit_everyone_ace_without_daemon ... ok
+test index_rebuild_conflict_and_accept_external ... ok
+test mcp_http_8mib_round_trip_and_limits ... ok
+test mcp_http_secret_agent_gate ... ok
+test mcp_http_tools_auth_version_and_crud ... ok
+test non_ascii_data_dir_and_long_paths ... ok
+test stdio_proxy_mirrors_http_and_exits_zero ... ok
+test stdio_secret_authorization ... ok
+test watch_drift_restore_and_evidence ... ok
+test windows_non_ascii_notes_and_doctor ... ok
+
+test result: ok. 32 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 515.06s
+
+E2E_EXIT=0

@@ -1,0 +1,267 @@
+{
+  "change": "p2-disk-quota",
+  "generatedAt": "2026-12-07T18:29:08.6869793Z",
+  "grainVersion": "grain 0.1.0",
+  "sourceBaseCommit": "0ad072a",
+  "worktreeDirty": true,
+  "grainBin": "<grain-bin>",
+  "passed": 50,
+  "failed": 0,
+  "checks": [
+    {
+      "name": "healthy.disk_usage_exit_0",
+      "pass": true,
+      "detail": "exitCode=0"
+    },
+    {
+      "name": "healthy.old_fields_and_quota_present",
+      "pass": true,
+      "detail": "missing="
+    },
+    {
+      "name": "healthy.quota_categories",
+      "pass": true,
+      "detail": "trash/drift/storage/backup present"
+    },
+    {
+      "name": "healthy.min_free_bytes_default",
+      "pass": true,
+      "detail": "minFreeBytes=268435456"
+    },
+    {
+      "name": "healthy.no_over_or_below",
+      "pass": true,
+      "detail": "over=false below=false"
+    },
+    {
+      "name": "healthy.backup_limits",
+      "pass": true,
+      "detail": "128 GiB / 2 GiB / 64"
+    },
+    {
+      "name": "healthy.read_only_no_skeleton",
+      "pass": true,
+      "detail": "notes/ 与 secrets/ 未被创建"
+    },
+    {
+      "name": "healthy.human_limits",
+      "pass": true,
+      "detail": "human 展示限额"
+    },
+    {
+      "name": "healthy.human_no_markers",
+      "pass": true,
+      "detail": "健康输出无超限标记"
+    },
+    {
+      "name": "healthy.doctor_exit_0",
+      "pass": true,
+      "detail": "exitCode=0"
+    },
+    {
+      "name": "over.set_drift_limit",
+      "pass": true,
+      "detail": "exitCode=0"
+    },
+    {
+      "name": "over.disk_usage_exit_0",
+      "pass": true,
+      "detail": "exitCode=0（超限仍退 0）"
+    },
+    {
+      "name": "over.quota_trash_drift_flags",
+      "pass": true,
+      "detail": "drift.usedBytes=25 maxBytes=1"
+    },
+    {
+      "name": "over.human_markers",
+      "pass": true,
+      "detail": "exitCode=0"
+    },
+    {
+      "name": "over.doctor_exit_3",
+      "pass": true,
+      "detail": "exitCode=3"
+    },
+    {
+      "name": "over.doctor_finding",
+      "pass": true,
+      "detail": "drift_over_limit"
+    },
+    {
+      "name": "over.doctor_details",
+      "pass": true,
+      "detail": "bytes=25 maxBytes=1 keepDays=30"
+    },
+    {
+      "name": "over.doctor_message_remediation",
+      "pass": true,
+      "detail": "漂移留证占用 25 字节超过 drift.maxBytes=1 字节；运行 grain drift purge"
+    },
+    {
+      "name": "over.fix_acl_keeps_finding",
+      "pass": true,
+      "detail": "exitCode=3"
+    },
+    {
+      "name": "over.doctor_read_only",
+      "pass": true,
+      "detail": "漂移留证字节未变"
+    },
+    {
+      "name": "below.set_min_free",
+      "pass": true,
+      "detail": "exitCode=0"
+    },
+    {
+      "name": "below.disk_usage_exit_0",
+      "pass": true,
+      "detail": "exitCode=0（低空间仍退 0）"
+    },
+    {
+      "name": "below.quota_flag",
+      "pass": true,
+      "detail": "below=True freeBytes=301690376192"
+    },
+    {
+      "name": "below.human_markers",
+      "pass": true,
+      "detail": "exitCode=0"
+    },
+    {
+      "name": "below.doctor_exit_3",
+      "pass": true,
+      "detail": "exitCode=3"
+    },
+    {
+      "name": "below.doctor_finding",
+      "pass": true,
+      "detail": "free_space_low"
+    },
+    {
+      "name": "below.doctor_details",
+      "pass": true,
+      "detail": "freeBytes=301690376192 minFreeBytes=1099511627776"
+    },
+    {
+      "name": "drift_restore.refused_exit_3_e_io",
+      "pass": true,
+      "detail": "exitCode=3"
+    },
+    {
+      "name": "drift_restore.actionable_message",
+      "pass": true,
+      "detail": "stderr 含可操作说明"
+    },
+    {
+      "name": "drift_restore.no_note_file",
+      "pass": true,
+      "detail": "noteFileExists=False"
+    },
+    {
+      "name": "write.vault_init",
+      "pass": true,
+      "detail": "exitCode=0（stdout 丢弃：含一次性恢复码）"
+    },
+    {
+      "name": "write.vault_unlock",
+      "pass": true,
+      "detail": "exitCode=0"
+    },
+    {
+      "name": "write.refused_exit_3_e_io",
+      "pass": true,
+      "detail": "exitCode=3"
+    },
+    {
+      "name": "write.actionable_message",
+      "pass": true,
+      "detail": "stderr 含可操作说明"
+    },
+    {
+      "name": "write.no_stdout",
+      "pass": true,
+      "detail": "失败时 stdout 为空"
+    },
+    {
+      "name": "write.no_entry_file",
+      "pass": true,
+      "detail": "secretEntryFiles=0"
+    },
+    {
+      "name": "write.no_object",
+      "pass": true,
+      "detail": "objectFiles=0"
+    },
+    {
+      "name": "write.no_vault_entry",
+      "pass": true,
+      "detail": "vaultEntries=0"
+    },
+    {
+      "name": "zero.reset",
+      "pass": true,
+      "detail": "exitCode=0"
+    },
+    {
+      "name": "zero.write_succeeds",
+      "pass": true,
+      "detail": "exitCode=0 entryExists=True"
+    },
+    {
+      "name": "zero_residue.core_write_precheck_tests",
+      "pass": true,
+      "detail": "exitCode=0"
+    },
+    {
+      "name": "zero_residue.core_secret_precheck_test",
+      "pass": true,
+      "detail": "exitCode=0"
+    },
+    {
+      "name": "zero_residue.core_drift_restore_precheck_test",
+      "pass": true,
+      "detail": "exitCode=0"
+    },
+    {
+      "name": "settings.purge_uses_effective_settings",
+      "pass": true,
+      "detail": "exitCode=0"
+    },
+    {
+      "name": "write.context_reason_disk_full",
+      "pass": true,
+      "detail": "core evidence: DISK_QUOTA_EVIDENCE store code=E_IO reason=disk_full files=0 intents=0 notesSkeleton=false objects=0"
+    },
+    {
+      "name": "drift_restore.context_reason_disk_full",
+      "pass": true,
+      "detail": "core evidence: DISK_QUOTA_EVIDENCE drift_restore code=E_IO reason=disk_full noteFile=false files=1 intents=0 objects=1"
+    },
+    {
+      "name": "empty.exit_0",
+      "pass": true,
+      "detail": "exitCode=0"
+    },
+    {
+      "name": "empty.read_only_no_skeleton",
+      "pass": true,
+      "detail": "notesExists=False secretsExists=False"
+    },
+    {
+      "name": "empty.settings_unchanged",
+      "pass": true,
+      "detail": "settings.json 哈希未变"
+    },
+    {
+      "name": "empty.quota_present_and_old_fields",
+      "pass": true,
+      "detail": "quotaPresent=True oldFieldCount=12"
+    }
+  ],
+  "unverified": [
+    "真实 ENOSPC（写满磁盘）未注入：写前拒绝用 storage.minFreeBytes=1 TiB 于临时卷复现（不伪造为已验证）",
+    "Windows NTFS 磁盘配额/限额策略不在支持范围（不承诺）",
+    "backup import merge/replace 的实际接线属依赖 change p2-backup-restore（其任务 9.5）；本 change 只验收可复用的 Engine::ensure_write_space() 入口"
+  ]
+}

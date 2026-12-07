@@ -439,6 +439,12 @@ pub struct DiskUsage {
     pub shares: u64,
     pub backup: u64,
     pub free_bytes: u64,
+    /// Additive `p2-disk-quota` object (`docs/architecture.md` §7.7); the
+    /// existing 12 fields above keep their names/types/values unchanged.
+    /// `#[serde(default)]` keeps a new CLI able to read an older daemon
+    /// response that predates the field.
+    #[serde(default)]
+    pub quota: crate::storage::quota::QuotaReport,
 }
 
 /// Daemon lifecycle state exposed by `/health.state`.
@@ -609,5 +615,31 @@ mod tests {
         let json = serde_json::to_value(&outcome).unwrap();
         assert_eq!(json["action"], "created");
         assert!(json.get("indexStale").is_none());
+    }
+
+    /// Old daemon responses predate the additive `quota` object: a newer CLI
+    /// must still deserialize them (`#[serde(default)]` on `DiskUsage.quota`).
+    #[test]
+    fn disk_usage_old_json_without_quota_deserializes_to_default() {
+        let old = serde_json::json!({
+            "dataDir": "<path>",
+            "notes": 1,
+            "secrets": 2,
+            "authority": 3,
+            "objects": 4,
+            "index": 5,
+            "audit": 6,
+            "drift": 7,
+            "trash": 8,
+            "shares": 9,
+            "backup": 10,
+            "freeBytes": 11
+        });
+        let usage: DiskUsage =
+            serde_json::from_value(old).expect("旧 daemon 响应缺少 quota 时仍须可反序列化");
+        assert_eq!(usage.notes, 1);
+        assert_eq!(usage.free_bytes, 11);
+        assert_eq!(usage.quota, crate::storage::quota::QuotaReport::default());
+        assert!(!usage.quota.is_over());
     }
 }

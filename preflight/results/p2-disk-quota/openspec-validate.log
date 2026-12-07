@@ -1,0 +1,6 @@
+# openspec validate p2-disk-quota (exit 0; --strict has pre-existing WARNINGs, see docs/p2-disk-quota-acceptance.md §5 item 9)
+Change 'p2-disk-quota' is valid
+⚠ [WARNING] disk-quota/spec.md: ADDED "Disk usage reports quota limits": Requirement text is very long (>500 characters). Move examples and edge cases into scenarios, or split it into separate requirements that each state one behavior.
+⚠ [WARNING] disk-quota/spec.md: ADDED "Over-limit classification": Requirement text is very long (>500 characters). Move examples and edge cases into scenarios, or split it into separate requirements that each state one behavior.
+⚠ [WARNING] disk-quota/spec.md: ADDED "Write pre-check for minimum free space": Requirement text is very long (>500 characters). Move examples and edge cases into scenarios, or split it into separate requirements that each state one behavior.
+

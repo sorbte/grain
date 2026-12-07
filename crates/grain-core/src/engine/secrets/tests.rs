@@ -1029,3 +1029,71 @@ fn plaintext_isolation_across_disk_logs_audit_index_and_responses() {
     let root = harness.engine.data_dir().root().display().to_string();
     assert!(!error.message.contains(&root));
 }
+
+// ---------------------------------------------------------------------------
+// p2-disk-quota 5.1: `secret set` respects the free-space pre-check
+// ---------------------------------------------------------------------------
+
+/// A low threshold (1 TiB, the documented maximum) rejects `secret_set` with
+/// `E_IO context.reason=disk_full` before any intent/file/object/authority row;
+/// `storage.minFreeBytes=0` disables the check and the same write succeeds.
+#[test]
+fn secret_set_respects_the_write_space_precheck() {
+    let harness = new_harness();
+    let settings_path = harness.engine.data_dir().settings_path();
+    let mut settings = Settings::load(&settings_path).unwrap_or_else(|_| Settings::new());
+    settings
+        .set(
+            "storage.minFreeBytes",
+            serde_json::json!(1024u64 * 1024 * 1024 * 1024),
+        )
+        .unwrap();
+    settings.save(&settings_path).unwrap();
+
+    let error = harness
+        .engine
+        .secret_set(&human(), "GitHub", fields(&[("token", SENTINEL)]))
+        .unwrap_err();
+    assert_eq!(error.code, ErrorCode::Io);
+    assert_eq!(error.reason(), Some("disk_full"));
+    assert!(!error.message.contains(SENTINEL));
+    assert!(harness.engine.authority.files().unwrap().is_empty());
+    assert!(harness.engine.authority.intents().unwrap().is_empty());
+    assert!(!harness
+        .engine
+        .data_dir()
+        .absolute(&path_for("GitHub"))
+        .exists());
+    assert_eq!(harness.engine.secret_list(None, None).unwrap().total, 0);
+    let objects = harness.engine.objects().root().to_path_buf();
+    assert!(
+        !objects.exists() || std::fs::read_dir(&objects).unwrap().next().is_none(),
+        "rejected secret write must not create an object"
+    );
+    // Machine-readable evidence line for the preflight collector.
+    println!(
+        "DISK_QUOTA_EVIDENCE secret code={} reason={} files={} intents={} secretFileExists={} objects={}",
+        error.code.as_str(),
+        error.reason().unwrap_or("<none>"),
+        harness.engine.authority.files().unwrap().len(),
+        harness.engine.authority.intents().unwrap().len(),
+        harness
+            .engine
+            .data_dir()
+            .absolute(&path_for("GitHub"))
+            .exists(),
+        std::fs::read_dir(&objects).map(|entries| entries.count()).unwrap_or(0),
+    );
+
+    // Zero disables the pre-check and the same write succeeds.
+    let mut settings = Settings::load(&settings_path).unwrap();
+    settings
+        .set("storage.minFreeBytes", serde_json::json!(0))
+        .unwrap();
+    settings.save(&settings_path).unwrap();
+    let outcome = harness
+        .engine
+        .secret_set(&human(), "GitHub", fields(&[("token", SENTINEL)]))
+        .unwrap();
+    assert_eq!(outcome.path, path_for("GitHub"));
+}

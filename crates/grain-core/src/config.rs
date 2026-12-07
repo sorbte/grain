@@ -433,6 +433,21 @@ impl Settings {
         self.get_u64("storage.objectGcDays")
     }
 
+    /// `backup.maxBytes` (1 MiB–1 TiB): one backup's total byte limit.
+    pub fn backup_max_bytes(&self) -> u64 {
+        self.get_u64("backup.maxBytes")
+    }
+
+    /// `backup.partMaxBytes` (1 MiB–64 GiB): single part/volume limit.
+    pub fn backup_part_max_bytes(&self) -> u64 {
+        self.get_u64("backup.partMaxBytes")
+    }
+
+    /// `backup.maxParts` (1–1024): part-count limit.
+    pub fn backup_max_parts(&self) -> u64 {
+        self.get_u64("backup.maxParts")
+    }
+
     pub fn zstd_objects(&self) -> bool {
         self.get_bool("storage.zstdObjects")
     }
@@ -496,6 +511,53 @@ mod tests {
         assert_eq!(settings.mcp_body_max_bytes(), 20 * 1024 * 1024);
         assert_eq!(settings.index_max_segments(), 8);
         assert!(!settings.zstd_objects());
+    }
+
+    /// `backup.*` typed accessors (`docs/architecture.md` appendix A): the
+    /// `quota.backup` object must display exactly these effective values.
+    #[test]
+    fn backup_accessors_expose_documented_defaults() {
+        let settings = Settings::new();
+        assert_eq!(settings.backup_max_bytes(), 128 * GIB as u64);
+        assert_eq!(settings.backup_part_max_bytes(), 2 * GIB as u64);
+        assert_eq!(settings.backup_max_parts(), 64);
+    }
+
+    #[test]
+    fn backup_accessors_validate_ranges_inclusively() {
+        let mut settings = Settings::new();
+        for (key, value) in [
+            ("backup.maxBytes", json!(MIB)),
+            ("backup.maxBytes", json!(TIB)),
+            ("backup.partMaxBytes", json!(MIB)),
+            ("backup.partMaxBytes", json!(64 * GIB)),
+            ("backup.maxParts", json!(1)),
+            ("backup.maxParts", json!(1024)),
+        ] {
+            settings
+                .set(key, value)
+                .unwrap_or_else(|error| panic!("{key} 应接受边界值：{error}"));
+        }
+        assert_eq!(settings.backup_max_bytes(), TIB as u64);
+        assert_eq!(settings.backup_part_max_bytes(), (64 * GIB) as u64);
+        assert_eq!(settings.backup_max_parts(), 1024);
+
+        for (key, value) in [
+            ("backup.maxBytes", json!(MIB - 1)),
+            ("backup.maxBytes", json!(TIB + 1)),
+            ("backup.partMaxBytes", json!(MIB - 1)),
+            ("backup.partMaxBytes", json!(64 * GIB + 1)),
+            ("backup.maxParts", json!(0)),
+            ("backup.maxParts", json!(1025)),
+        ] {
+            let error = settings.set(key, value).unwrap_err();
+            assert_eq!(error.code, ErrorCode::Invalid, "{key}");
+            assert_eq!(
+                error.context().and_then(|context| context.field.as_deref()),
+                Some(key),
+                "{key} 的 E_INVALID 必须指出字段"
+            );
+        }
     }
 
     #[test]

@@ -2,7 +2,7 @@
 
 ## 1. 契约与文档（先文档后代码）
 
-- [ ] 1.1 在 `docs/architecture.md` §6.8 明确：目标已存在且无 `--yes` → `E_CONFLICT`、未登记磁盘文件计入 `skipped` 且不导出、`part-*.zip` 命名与清理只作用于旧 `parts[]`；验证：`openspec validate p2-backup-export --strict` 通过，后续实现的常量/文案与文档一致
+- [ ] 1.1 在 `docs/architecture.md` §6.8 明确：目标已存在且无 `--yes` → `E_CONFLICT`、未登记磁盘文件计入 `skipped` 且不导出、`part-*.zip` 命名与清理只作用于旧 `parts[]`；验证：`openspec validate p2-backup-export` 通过（允许既有“requirement 文本过长”WARNING；`--strict` 不作为本项目门槛，同 `p2-sync-git` 先例），后续实现的常量/文案与文档一致
 - [ ] 1.2 在 `docs/architecture.md` §7.4 把 `backup.export` 从“已定义形状”落实为已登记方法，并补 `skipped` 语义；§7.5 无需新错误码；验证：`rg "backup.export" docs/architecture.md` 与 `protocol.rs` 常量对照测试（7.1）一致
 - [ ] 1.3 记录 `zip = "=9.9.0"` 的许可证/体积评估（AGENTS §5）到 `docs/p2-backup-export-acceptance.md` 草稿；验证：`cargo tree -p grain-core -i zip` 显示单一版本且 `cargo license`（或人工核对）为 MIT
 

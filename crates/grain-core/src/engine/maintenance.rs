@@ -246,6 +246,10 @@ impl Engine {
         let sha = sha256_hex(&bytes);
         let domain = domain_of(&relative);
         let now = now_rfc3339();
+        // §10.2: `drift restore` writes note/secret bytes back through the same
+        // content-write path as `trash restore`, so it must run the free-space
+        // pre-check under the writer before the intent/file/object write.
+        self.ensure_write_space()?;
         let intent = IntentRecord {
             id: format!("drift-restore-{}", crate::authority::new_id()),
             kind: intent_kind::ACCEPT_EXTERNAL.to_string(),
@@ -319,8 +323,11 @@ impl Engine {
     /// `drift purge [--older-than]`: retention cleanup; incomplete scans must not
     /// delete evidence.
     pub fn drift_purge(&self, older_than_days: Option<u64>) -> Result<PurgeResult> {
-        let keep_days = older_than_days.unwrap_or_else(|| self.settings().drift_keep_days());
-        let max_bytes = self.settings().drift_max_bytes();
+        // Effective settings (persisted file) so `settings set` takes effect
+        // immediately without a daemon restart; `--older-than` still wins.
+        let settings = self.effective_settings();
+        let keep_days = older_than_days.unwrap_or_else(|| settings.drift_keep_days());
+        let max_bytes = settings.drift_max_bytes();
         let scan = drift::scan_evidence(&self.data_dir);
         if !scan.complete {
             self.mark_degraded("drift.scan_incomplete");
@@ -344,7 +351,10 @@ impl Engine {
     /// `trash purge [--older-than]`: retention cleanup by age and capacity
     /// (`trash.keepDays` + `trash.maxBytes`, oldest first).
     pub fn trash_purge(&self, older_than_days: Option<u64>) -> Result<PurgeResult> {
-        let keep_days = older_than_days.unwrap_or_else(|| self.settings().trash_keep_days());
+        // Effective settings (persisted file) so `settings set` takes effect
+        // immediately without a daemon restart; `--older-than` still wins.
+        let settings = self.effective_settings();
+        let keep_days = older_than_days.unwrap_or_else(|| settings.trash_keep_days());
         let cutoff = if keep_days == 0 {
             // keepDays = 0 means "do not retain": evict everything.
             "9999-12-31T23:59:59Z".to_string()
@@ -354,7 +364,7 @@ impl Engine {
         };
         let mut removed = self.authority().purge_trash_before(&cutoff)?;
 
-        let max_bytes = self.settings().trash_max_bytes();
+        let max_bytes = settings.trash_max_bytes();
         let rows = self.all_trash_rows()?;
         let mut total: u64 = rows.iter().map(|row| row.size).sum();
         // Appendix A: `trash.maxBytes=0` means "no capacity eviction" — only
@@ -1326,6 +1336,46 @@ mod tests {
             .collect()
     }
 
+    fn object_file_count(engine: &Engine) -> usize {
+        let mut stack = vec![engine.objects().root().to_path_buf()];
+        let mut count = 0usize;
+        while let Some(dir) = stack.pop() {
+            let Ok(entries) = fs::read_dir(&dir) else {
+                continue;
+            };
+            for entry in entries.flatten() {
+                let Ok(metadata) = entry.metadata() else {
+                    continue;
+                };
+                if metadata.is_dir() {
+                    stack.push(entry.path());
+                } else {
+                    count += 1;
+                }
+            }
+        }
+        count
+    }
+
+    /// Persist settings key/values for the opened engine (no Engine restart).
+    fn set_settings(engine: &Engine, pairs: &[(&str, serde_json::Value)]) {
+        let path = engine.data_dir().settings_path();
+        let mut settings = Settings::load(&path).unwrap_or_else(|_| Settings::new());
+        for (key, value) in pairs {
+            settings.set(key, value.clone()).unwrap();
+        }
+        settings.save(&path).unwrap();
+    }
+
+    /// Persist a `storage.minFreeBytes` threshold for the opened engine (the
+    /// write pre-check reads the effective settings, not the startup snapshot).
+    fn set_min_free_bytes(engine: &Engine, bytes: u64) {
+        set_settings(
+            engine,
+            &[("storage.minFreeBytes", serde_json::json!(bytes))],
+        );
+    }
+
     #[test]
     fn unregistered_logs_are_aggregated_per_scan() {
         // Regression (Linux watcher flood): a full scan of 50k notes produced
@@ -1649,6 +1699,73 @@ mod tests {
         assert!(engine.authority().intents().unwrap().is_empty());
     }
 
+    /// `p2-disk-quota` W-2: `drift restore` is a content write and must run the
+    /// same `storage.minFreeBytes` pre-check as `trash restore`.
+    #[test]
+    fn drift_restore_respects_the_write_space_precheck() {
+        let (_dir, engine) = harness();
+        register(&engine, "notes/grain/a.md", NOTE_A.as_bytes());
+        fs::write(
+            engine.data_dir().absolute("notes/grain/a.md"),
+            NOTE_B.as_bytes(),
+        )
+        .unwrap();
+        engine
+            .reconcile_paths(&["notes/grain/a.md".to_string()])
+            .unwrap();
+        let ts = engine.drift_list(10, 0).unwrap().items[0].ts.clone();
+        // Remove the target so the restore would otherwise succeed.
+        fs::remove_file(engine.data_dir().absolute("notes/grain/a.md")).unwrap();
+
+        let files_before = engine.authority().files().unwrap().len();
+        let intents_before = engine.authority().intents().unwrap().len();
+        let objects_before = object_file_count(&engine);
+        set_min_free_bytes(&engine, 1024 * 1024 * 1024 * 1024);
+
+        let error = engine.drift_restore(&ts, "notes/grain/a.md").unwrap_err();
+        assert_eq!(error.code, crate::error::ErrorCode::Io);
+        assert_eq!(error.reason(), Some("disk_full"));
+        assert!(
+            !engine.data_dir().absolute("notes/grain/a.md").exists(),
+            "rejected drift restore must not write the note file"
+        );
+        assert_eq!(engine.authority().files().unwrap().len(), files_before);
+        assert_eq!(engine.authority().intents().unwrap().len(), intents_before);
+        assert_eq!(object_file_count(&engine), objects_before);
+        // Reads keep working from the authoritative object.
+        assert!(engine
+            .get_note("notes/grain/a.md")
+            .unwrap()
+            .body
+            .contains("body a"));
+        println!(
+            "DISK_QUOTA_EVIDENCE drift_restore code={} reason={} noteFile={} files={} intents={} objects={}",
+            error.code.as_str(),
+            error.reason().unwrap_or("<none>"),
+            engine.data_dir().absolute("notes/grain/a.md").exists(),
+            engine.authority().files().unwrap().len(),
+            engine.authority().intents().unwrap().len(),
+            object_file_count(&engine),
+        );
+
+        // Zero disables the check: the same restore succeeds.
+        set_min_free_bytes(&engine, 0);
+        engine.drift_restore(&ts, "notes/grain/a.md").unwrap();
+        assert_eq!(
+            worktree_bytes(&engine, "notes/grain/a.md"),
+            NOTE_B.as_bytes()
+        );
+        assert_eq!(
+            engine
+                .authority()
+                .file("notes/grain/a.md")
+                .unwrap()
+                .unwrap()
+                .sha256,
+            sha256_hex(NOTE_B.as_bytes())
+        );
+    }
+
     #[test]
     fn drift_purge_retention_and_list_pagination() {
         let (_dir, engine) = harness();
@@ -1674,6 +1791,70 @@ mod tests {
         assert_eq!(engine.drift_purge(Some(0)).unwrap().removed, 1);
         assert_eq!(engine.drift_list(10, 0).unwrap().total, 0);
         assert_eq!(engine.index().health().drift_count, 0);
+    }
+
+    /// W-2 (round 3): `settings set` only writes the file; purge must read the
+    /// effective settings so a same-process `doctor` suggestion and an actual
+    /// `grain trash purge`/`grain drift purge` use the same limits. Explicit
+    /// `--older-than 0` still evicts everything.
+    #[test]
+    fn purge_uses_effective_settings_without_engine_restart() {
+        let (_dir, engine) = harness();
+        let store = |title: &str| {
+            engine
+                .store_note(crate::types::StoreInput {
+                    title: title.to_string(),
+                    project: "grain".to_string(),
+                    keywords: vec!["demo".to_string()],
+                    body: "body".to_string(),
+                    ..Default::default()
+                })
+                .unwrap()
+                .path
+        };
+        let evidence = |stamp: &str| {
+            let path = engine
+                .data_dir()
+                .drift_dir()
+                .join(stamp)
+                .join("notes")
+                .join("a.md");
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(&path, NOTE_B.as_bytes()).unwrap();
+        };
+
+        let first = store("purge-first");
+        engine.delete_note(&first).unwrap();
+        assert_eq!(engine.authority().trash_count().unwrap(), 1);
+        evidence("20260101T000000Z");
+
+        // Persist small limits WITHOUT reopening the Engine; purge must see them.
+        set_settings(
+            &engine,
+            &[
+                ("trash.maxBytes", serde_json::json!(1)),
+                ("drift.maxBytes", serde_json::json!(1)),
+            ],
+        );
+        assert!(
+            engine.trash_purge(None).unwrap().removed >= 1,
+            "trash purge must use the effective trash.maxBytes"
+        );
+        assert_eq!(engine.authority().trash_count().unwrap(), 0);
+        assert!(
+            engine.drift_purge(None).unwrap().removed >= 1,
+            "drift purge must use the effective drift.maxBytes"
+        );
+        assert_eq!(engine.drift_list(10, 0).unwrap().total, 0);
+
+        // Explicit `--older-than 0` keeps its documented "evict everything" win.
+        let second = store("purge-second");
+        engine.delete_note(&second).unwrap();
+        evidence("20260102T000000Z");
+        assert_eq!(engine.trash_purge(Some(0)).unwrap().removed, 1);
+        assert_eq!(engine.drift_purge(Some(0)).unwrap().removed, 1);
+        assert_eq!(engine.authority().trash_count().unwrap(), 0);
+        assert_eq!(engine.drift_list(10, 0).unwrap().total, 0);
     }
 
     #[test]

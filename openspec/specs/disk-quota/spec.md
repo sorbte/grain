@@ -1,6 +1,10 @@
-# Spec Delta
+# disk-quota Specification
 
-## ADDED Requirements
+## Purpose
+
+Defines how Grain reports storage quota usage and over-limit conditions, and how it refuses content writes when free disk space falls below the configured minimum, so operators can see and act on storage risk before writes fail.
+
+## Requirements
 
 ### Requirement: Disk usage reports quota limits
 `disk usage` SHALL keep its existing fields unchanged and add a `quota` object: `trash{usedBytes,maxBytes,keepDays,over}`, `drift{usedBytes,maxBytes,keepDays,over}`, `storage{freeBytes,minFreeBytes,below,objectGcDays}` and `backup{maxBytes,partMaxBytes,maxParts}`. The IPC `disk.usage` result and the CLI `disk usage --json` output SHALL be the same object. All values SHALL come from the effective settings (appendix A), and the command SHALL remain read-only, not create the `notes/`/`secrets/` skeleton, and exit 0 even when an over-limit condition exists.
@@ -15,7 +19,7 @@
 
 #### Scenario: Read-only command creates nothing
 - **WHEN** `disk usage` runs against an empty data directory
-- **THEN** no `notes/`, `secrets/` or settings file is created and the command exits 0
+- **THEN** no `notes/`/`secrets/` skeleton is created, no settings file is created or modified, and the command exits 0
 
 ### Requirement: Over-limit classification
 The `over` flags SHALL be true only when the category has a positive capacity limit and the measured usage exceeds it: `trash.maxBytes` > 0 and `trash.usedBytes` > `trash.maxBytes`, `drift.maxBytes` > 0 and `drift.usedBytes` > `drift.maxBytes`; `storage.below` SHALL be true only when `minFreeBytes` > 0 and `freeBytes` < `minFreeBytes`. A zero limit SHALL mean "not enforced by capacity" and MUST NOT be reported as over-limit. `backup` SHALL be displayed for information only and SHALL NOT produce an over-limit flag.
@@ -59,7 +63,7 @@ Human-readable `disk usage` output SHALL show the effective limits next to the m
 - **THEN** no storage-risk finding is reported and `doctor check` exits 0 when nothing else is wrong
 
 ### Requirement: Write pre-check for minimum free space
-Before creating an intent or writing bytes for any content write (note store/update/rename, secret set, backup import merge/replace, trash restore and other writes through the writer), the system SHALL check `available_space(data_dir) >= storage.minFreeBytes`. When `minFreeBytes` is 0 the check SHALL be skipped. When free space is below the threshold the write SHALL fail with `E_IO` and `context.reason: disk_full`, MUST write no file, object, authority row or intent, and MUST NOT report success; the check SHALL run under the write lock so concurrent writes cannot bypass it. Reads and read-only commands SHALL remain available and unaffected.
+Before creating an intent or writing bytes for any content write (note store/update/rename, secret set, trash restore, drift restore and other content writes through the writer, excluding deletes, read-only commands, audit appends and maintenance sync/rebuild paths), the system SHALL check `available_space(data_dir) >= storage.minFreeBytes`. When `minFreeBytes` is 0 the check SHALL be skipped. When free space is below the threshold the write SHALL fail with `E_IO` and `context.reason: disk_full`, MUST write no file, object, authority row or intent, and MUST NOT report success; the check SHALL run under the write lock so concurrent writes cannot bypass it. Reads and read-only commands SHALL remain available and unaffected. The same entry point SHALL be reused by the backup import merge/replace writes; that wiring and its verification are specified by the `backup-restore` capability.
 
 #### Scenario: Low space rejects the write with zero residue
 - **WHEN** `storage.minFreeBytes` is set high enough that the temporary volume is below it and a note/secret write is attempted
@@ -72,7 +76,3 @@ Before creating an intent or writing bytes for any content write (note store/upd
 #### Scenario: Concurrent writes cannot bypass the check
 - **WHEN** two writes are submitted while free space is below the threshold
 - **THEN** both are rejected with `E_IO disk_full` and neither leaves a partial intent or file
-
-#### Scenario: Import respects the check
-- **WHEN** a backup import runs on a volume below the threshold
-- **THEN** it fails with `E_IO disk_full` before modifying data, following the import's zero-change rule

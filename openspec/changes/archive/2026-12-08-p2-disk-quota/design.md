@@ -30,10 +30,13 @@
       pub trash: CategoryQuota,   // used_bytes, max_bytes, keep_days, over
       pub drift: CategoryQuota,
       pub storage: StorageQuota,   // free_bytes, min_free_bytes, below, object_gc_days
-      pub backup: BackupLimits,       // max_bytes, part_max_bytes, max_parts, object_gc_days
+      pub backup: BackupLimits,       // max_bytes, part_max_bytes, max_parts
   }
   impl QuotaReport {
-      pub fn collect(&self, data_dir: &DataDir, settings: &Settings) -> Result<QuotaReport>;
+      // 复用调用方已测得的字节数（trash 行求和、drift 目录大小、free probe），
+      // 不再重复遍历；free_bytes=None 表示探测失败（报告 0 但不判 below）。
+      pub fn collect(settings: &Settings, trash_bytes: u64, drift_bytes: u64,
+                     free_bytes: Option<u64>) -> Self;
       pub fn is_over(&self) -> bool; // trash.over || drift.over || storage.below
   }
   ```
@@ -51,11 +54,11 @@
 
 - 私有/受控函数：`available_space(data_dir) < settings.storage_min_free_bytes()`（`0` 跳过）→ `GrainError::io_reason("disk_full", 可操作消息)`（`E_IO`，`context.reason=disk_full`）。
 - 调用点（内容写入口，全部在写锁内）：
-  - `Engine::store_note`、`update_note`、`rename_note`、`restore_trash`；
+  - `Engine::store_note`、`update_note`、`rename_note`、`restore_trash`、`drift_restore`；
   - `engine/secrets.rs` 的 `set_secret`（含覆盖）；
-  - `backup import` 的 merge/replace 写入阶段（在获取写锁后、第一次写之前；离线路径同函数）；
+  - `backup import` 的 merge/replace 写入阶段（在获取写锁后、第一次写之前；离线路径同函数）：**实际接线与验收在依赖 change `p2-backup-restore`**（其任务 9.5），本 change 只交付可复用入口；
   - `share merge`（P3 复用同一入口，本 change 只保证 API 可用）。
-  - 不检查：`delete_note`（只删/登记 trash，不产生新内容）、只读命令、审计追加（审计有自己的 ENOSPC→`E_IO`/fail-closed 路径）。
+  - 不检查：`delete_note`（只删/登记 trash，不产生新内容）、只读命令、审计追加（审计有自己的 ENOSPC→`E_IO`/fail-closed 路径）。`sync pull`/`index rebuild --accept-external` 等维护路径不在本 change 的写前检查范围内，由各自流程的失败语义处理。
 - 检查在“写锁已持有”之后执行（`store_note` 等由 writer 串行调用；import 在 maintenance 块内），因此并发写不能绕过。
 - 若 `available_space` 本身返回错误（极少数 FS/权限），**不**把 0 当阈值判失败：记录 `disk_space.unknown` 日志并放行（OS `ENOSPC` 仍兜底），避免把“无法查询”变成“永久不可写”；`disk usage` 的 `freeBytes` 保持现有 `unwrap_or(0)` 口径并在 human 输出对 0 值加提示（不改 JSON 类型）。
 - 错误消息给出动作：释放磁盘空间或调低 `storage.minFreeBytes`（`settings set`），不打印绝对路径以外的敏感信息。

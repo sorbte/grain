@@ -1,0 +1,15 @@
+exitCode=0
+---stdout---
+dataDir: <path>
+notes: 0 B
+secrets: 0 B
+authority: 132.6 KiB
+objects: 0 B
+index: 23.4 KiB
+audit: 0 B
+drift: 25 B / 1 B（keepDays=30） over limit — 运行 grain drift purge
+trash: 0 B / 1.0 GiB（keepDays=30）
+shares: 0 B
+backup: 0 B（备份限额：maxBytes=128.0 GiB，partMaxBytes=2.0 GiB，maxParts=64）
+freeBytes: 281.0 GiB / minFreeBytes=1.0 TiB below limit — 释放磁盘空间或调低 storage.minFreeBytes
+---stderr---

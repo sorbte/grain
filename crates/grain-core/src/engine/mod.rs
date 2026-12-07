@@ -235,6 +235,21 @@ impl Engine {
         &self.settings
     }
 
+    /// Effective settings for read-only views and write pre-checks.
+    ///
+    /// Prefers the persisted `settings.json` so a `settings set` takes effect
+    /// immediately without a daemon restart; falls back to the in-memory copy
+    /// when the file does not exist or is unreadable (same policy as
+    /// `sync::current_settings`).
+    pub(crate) fn effective_settings(&self) -> Settings {
+        let path = self.data_dir.settings_path();
+        if path.is_file() {
+            Settings::load(&path).unwrap_or_else(|_| self.settings.clone())
+        } else {
+            self.settings.clone()
+        }
+    }
+
     pub fn authority(&self) -> &Authority {
         &self.authority
     }

@@ -38,6 +38,7 @@
 | `p1-audit-acceptance.md` | P1 审计核心（`p1-audit-core`）验收报告：验收 22 映射、格式/链/轮转/修复/fail-closed、IPC/CLI/doctor 集成、双平台证据与未验证项 | 验证记录（非事实源） |
 | `p1-secrets-acceptance.md` | P1 密码条目与 agent 门禁（`p1-secrets-agent`）验收报告：验收 7 全链路、审计 fail-closed、14 工具面/agent 双凭据/stdio 授权、CLI/IPC、隔离负向测试、双平台证据与残余风险 | 验证记录（非事实源） |
 | `p2-sync-acceptance.md` | P2 git 同步（`p2-sync-git`）验收报告：验收映射（P2 双机同步、§11.1 集成/字节一致性、§11.2 验收 20、§10.1/§10.3 窗口行）、真实外部 kill 崩溃矩阵与顺序断言、卡住窗口、调用纪律、LF 字节、50k pull/崩溃恢复（信息性）、双平台门禁证据（本轮最终代码重跑）与未验证项、第 2 轮 verify 修复对照 | 验证记录（非事实源） |
+| `p2-disk-quota-acceptance.md` | P2 磁盘配额（`p2-disk-quota`）验收报告：`disk usage` 的 `quota` 对象（只增不改）、over/below 零值语义、IPC/CLI 同构、人类输出三态、`doctor` 的 `drift_over_limit`/`free_space_low`（退出 3、只读）、`drift restore`/`trash restore`/`secret set` 的 `storage.minFreeBytes` 写前检查（`E_IO disk_full` 零残留、并发不可绕过、0 跳过、查询失败放行）、settings 生效一致性（purge 读有效设置）、双平台门禁与未验证项（真实 ENOSPC、NTFS 配额、backup import 调用点属 `p2-backup-restore`） | 验证记录（非事实源） |
 | `../preflight/results/p0-closeout/README.md` | P0 收尾（p0-closeout）证据索引：bench/RSS/ci/e2e/verify 文件与复跑命令 | 验证证据索引（非事实源） |
 | `../preflight/results/p0-residual-hardening/README.md` | P0 残余加固（p0-residual-hardening）证据索引：REP/startup/RSS/bench/大正文内存/公开语料/ci/verify 文件与复跑命令 | 验证证据索引（非事实源） |
 | `../preflight/results/p0-final-closure/README.md` | P0 最终收口（p0-final-closure）证据索引：8 MiB 内存/2k-10k-50k bench/commit p95/冷重建观察/CI 证据与复跑命令 | 验证证据索引（非事实源） |
@@ -45,6 +46,7 @@
 | `../preflight/results/p1-audit-core/README.md` | P1 审计核心（p1-audit-core）证据索引：验收 22（轮转崩溃/末行半行+audit.repair/缺 current 承链/审计不可写 fail-closed）、双平台门禁、Linux 目录 fsync 注入、append p95（信息性）与复跑命令 | 验证证据索引（非事实源） |
 | `../preflight/results/p1-secrets-agent/README.md` | P1 密码条目与 agent 门禁（p1-secrets-agent）证据索引：验收 7 全链路/审计 fail-closed/14 工具面/agent 双凭据/CLI/IPC/隔离负向测试/双平台门禁与复跑命令 | 验证证据索引（非事实源） |
 | `../preflight/results/p2-sync-git/README.md` | P2 git 同步（p2-sync-git）证据索引：双机 e2e/崩溃矩阵/卡住窗口/LF 字节/双平台门禁日志（本轮最终代码重跑）、7.7 容器化真实远端（Gitea）与复跑命令 | 验证证据索引（非事实源） |
+| `../preflight/results/p2-disk-quota/README.md` | P2 磁盘配额（p2-disk-quota）证据索引：`disk usage`/`doctor`/写前拒绝 json 与人类输出、零残留检查、空数据目录只读语义、双平台门禁日志与复跑命令 | 验证证据索引（非事实源） |
 | `00-overview.md` | 5–10 分钟项目概览 | 导读（细节以 architecture 为准） |
 
 ## 约定

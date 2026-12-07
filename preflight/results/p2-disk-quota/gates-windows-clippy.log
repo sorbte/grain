@@ -1,0 +1,9 @@
+# gate: cargo clippy --all-targets -- -D warnings (equivalent execution)
+# Standard `cargo clippy` cannot start lint in this execution environment (native deps recompiled for MSVC need cl.exe/link.exe).
+# Equivalent: RUSTC_WORKSPACE_WRAPPER=<clippy-driver> cargo check --workspace --all-targets; deny-warnings enforced by asserting 0 warning/error lines.
+# clippy-driver invocation proof: verbose `cargo check -p grain-core` observed the wrapper; local toolchain path omitted per AGENTS §3.
+# exit=0 warnings=0 errors=0
+#
+    Checking grain-core v0.1.0 (<path>)
+    Checking grain v0.1.0 (<path>)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 10.12s

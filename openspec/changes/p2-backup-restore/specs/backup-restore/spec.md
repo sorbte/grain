@@ -120,7 +120,7 @@ When the target has no vault, the import SHALL validate the package's `secrets/.
 - **THEN** the journal is converged with the same rollback/roll-forward rules as the daemon path
 
 ### Requirement: Write coordination and post-import consistency
-While an import is writing, the daemon SHALL hold the write lock and maintenance gate. Replace SHALL hold them for the whole write/rebuild; merge SHALL hold them per file but not block documented reads (search/list use the current generation). Business writes (`notes.*`, `index.*`, `doctor.check`, `share.*`, `kb_*` and other documented write commands) SHALL return `E_BUSY` during the blocked window; path reads MAY return `E_BUSY` only during the replace move window. After a successful import, reads, search, list and `secret_get` (after unlock) SHALL reflect the imported bytes, authority and index consistent, and `doctor` SHALL NOT report an incomplete import as healthy.
+While an import is writing, the daemon SHALL hold the write lock and maintenance gate. Replace SHALL hold them for the whole write/rebuild; merge SHALL hold them per file but not block documented reads (search/list use the current generation). Before the first write it SHALL run the `storage.minFreeBytes` pre-check through the same entry point as other content writes (`disk-quota` capability) and fail with `E_IO` (`context.reason: disk_full`) without modifying data when free space is below the threshold. Business writes (`notes.*`, `index.*`, `doctor.check`, `share.*`, `kb_*` and other documented write commands) SHALL return `E_BUSY` during the blocked window; path reads MAY return `E_BUSY` only during the replace move window. After a successful import, reads, search, list and `secret_get` (after unlock) SHALL reflect the imported bytes, authority and index consistent, and `doctor` SHALL NOT report an incomplete import as healthy.
 
 #### Scenario: Merge does not block reads
 - **WHEN** a large merge is writing files
@@ -133,3 +133,7 @@ While an import is writing, the daemon SHALL hold the write lock and maintenance
 #### Scenario: Post-import consistency
 - **WHEN** a merge or replace completes
 - **THEN** `notes list`/`notes search`/`notes get` and `vault list` (and `secret_get` after unlock) match the imported set, with no stale index entry for replaced or removed paths
+
+#### Scenario: Import respects the free-space pre-check
+- **WHEN** a merge or replace import runs on a volume below `storage.minFreeBytes`
+- **THEN** it fails with `E_IO` (`context.reason: disk_full`) before modifying any data, following the import's zero-change rule

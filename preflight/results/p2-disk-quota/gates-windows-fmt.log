@@ -1,0 +1,3 @@
+# gate: cargo fmt --all --check (Windows 11 x64, final code after round-4 apply fixes)
+# exit code: 0 (no diff)
+# (rustfmt prints no output on success; this file is generated from the gate run)

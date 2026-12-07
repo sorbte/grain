@@ -3052,6 +3052,314 @@ fn windows_non_ascii_notes_and_doctor() {
 }
 
 // ---------------------------------------------------------------------------
+// p2-disk-quota: quota visibility, doctor findings and the write pre-check
+// ---------------------------------------------------------------------------
+
+/// `disk usage` reports the additive `quota` object consistently through IPC
+/// and CLI, stays read-only and exits 0 when over limit; `doctor check` reports
+/// `drift_over_limit`/`free_space_low` and exits 3; a content write below
+/// `storage.minFreeBytes` fails with `E_IO`/`disk_full` and leaves no residue;
+/// `storage.minFreeBytes=0` disables the check again.
+#[test]
+fn disk_quota_report_doctor_and_write_precheck() {
+    case("disk_quota_report_doctor_and_write_precheck", || {
+        let mut daemon = Daemon::start(|_| {});
+        daemon.wait_index_ready(Duration::from_secs(60));
+
+        // S-4: read-only `disk usage` must not create or rewrite `settings.json`.
+        let settings_path = daemon.data.settings_path();
+        let settings_before = std::fs::read(&settings_path).expect("settings.json exists");
+
+        // 1) Healthy + empty: read-only `disk usage` never creates the skeleton.
+        let healthy = grain_output(daemon.root(), &["disk", "usage", "--json"]);
+        assert_exit(&healthy, 0, "disk usage healthy");
+        let healthy_json = stdout_json(&healthy, "disk usage healthy");
+        for field in [
+            "dataDir",
+            "notes",
+            "secrets",
+            "authority",
+            "objects",
+            "index",
+            "audit",
+            "drift",
+            "trash",
+            "shares",
+            "backup",
+            "freeBytes",
+            "quota",
+        ] {
+            assert!(
+                healthy_json.get(field).is_some(),
+                "disk usage 缺少字段 {field}"
+            );
+        }
+        for field in ["trash", "drift", "storage", "backup"] {
+            assert!(
+                healthy_json["quota"].get(field).is_some(),
+                "quota 缺少 {field}"
+            );
+        }
+        assert_eq!(
+            healthy_json["quota"]["storage"]["minFreeBytes"],
+            json!(256u64 * 1024 * 1024)
+        );
+        assert_eq!(healthy_json["quota"]["trash"]["over"], json!(false));
+        assert_eq!(healthy_json["quota"]["drift"]["over"], json!(false));
+        assert_eq!(healthy_json["quota"]["storage"]["below"], json!(false));
+        assert_eq!(
+            healthy_json["quota"]["backup"]["maxBytes"],
+            json!(128u64 * 1024 * 1024 * 1024)
+        );
+        assert_eq!(
+            healthy_json["quota"]["backup"]["partMaxBytes"],
+            json!(2u64 * 1024 * 1024 * 1024)
+        );
+        assert_eq!(healthy_json["quota"]["backup"]["maxParts"], json!(64));
+        assert!(
+            !daemon.data.notes_dir().exists(),
+            "disk usage 不得创建 notes/"
+        );
+        assert!(
+            !daemon.data.secrets_dir().exists(),
+            "disk usage 不得创建 secrets/"
+        );
+        assert_eq!(
+            std::fs::read(&settings_path).expect("settings.json after disk usage"),
+            settings_before,
+            "disk usage 不得创建/修改 settings.json"
+        );
+        // W-1 (verify round 3): right after `ready` the daemon may still be
+        // running `startup_reconcile`, so `index` (and possibly `audit`/
+        // `authority`) byte counts change while the first snapshots are taken.
+        // Wait until the volatile byte fields are stable across two consecutive
+        // probes, then require the FULL IPC/CLI objects to be equal — the
+        // documented contract ("same object") is not weakened by normalization.
+        fn volatile_signature(usage: &Value) -> String {
+            format!(
+                "index={} audit={} authority={} free={} quotaFree={}",
+                usage["index"],
+                usage["audit"],
+                usage["authority"],
+                usage["freeBytes"],
+                usage["quota"]["storage"]["freeBytes"],
+            )
+        }
+        fn wait_disk_usage_stable(root: &Path) -> Value {
+            let mut previous: Option<Value> = None;
+            for _ in 0..30 {
+                let usage = stdout_json(
+                    &grain_output(root, &["disk", "usage", "--json"]),
+                    "disk usage stabilize",
+                );
+                if let Some(prev) = &previous {
+                    if volatile_signature(prev) == volatile_signature(&usage) {
+                        return usage;
+                    }
+                }
+                previous = Some(usage);
+                std::thread::sleep(Duration::from_millis(200));
+            }
+            panic!("disk usage 实时字节在启动对账后 6s 内仍未稳定");
+        }
+
+        let mut ipc = daemon.ipc();
+        let mut compared: Option<(Value, Value)> = None;
+        for _ in 0..10 {
+            wait_disk_usage_stable(daemon.root());
+            let ipc_usage: Value = ipc.call_raw("disk.usage", None).expect("disk.usage");
+            let cli_usage = stdout_json(
+                &grain_output(daemon.root(), &["disk", "usage", "--json"]),
+                "disk usage CLI",
+            );
+            if ipc_usage == cli_usage {
+                compared = Some((ipc_usage, cli_usage));
+                break;
+            }
+        }
+        let (ipc_usage, cli_usage) = compared.unwrap_or_else(|| {
+            // One final diagnostic pair if the retry budget was exhausted; the
+            // assertion below reports both objects on failure.
+            let ipc_usage: Value = ipc.call_raw("disk.usage", None).expect("disk.usage");
+            let cli_usage = stdout_json(
+                &grain_output(daemon.root(), &["disk", "usage", "--json"]),
+                "disk usage CLI",
+            );
+            (ipc_usage, cli_usage)
+        });
+        assert_eq!(
+            ipc_usage, cli_usage,
+            "IPC 与 CLI disk usage 必须是同一对象（实时字节稳定后仍做全对象比较）"
+        );
+        let human = grain_output(daemon.root(), &["disk", "usage"]);
+        assert_exit(&human, 0, "disk usage human healthy");
+        let human_text = stdout_text(&human);
+        assert!(
+            human_text.contains("minFreeBytes=256.0 MiB"),
+            "human 应展示限额：{human_text}"
+        );
+        assert!(!human_text.contains("over limit"), "{human_text}");
+        assert!(!human_text.contains("below limit"), "{human_text}");
+
+        // 2) Drift over `drift.maxBytes`: effective settings are respected
+        //    immediately (no daemon restart) and over-limit still exits 0.
+        let evidence = daemon
+            .data
+            .drift_dir()
+            .join("20260101T000000Z")
+            .join("notes")
+            .join("a.md");
+        std::fs::create_dir_all(evidence.parent().unwrap()).expect("create evidence dir");
+        std::fs::write(&evidence, b"evidence-batch-over-limit").expect("write evidence");
+        let set_drift = grain_output(daemon.root(), &["settings", "set", "drift.maxBytes", "1"]);
+        assert_exit(&set_drift, 0, "settings set drift.maxBytes");
+        let over = grain_output(daemon.root(), &["disk", "usage", "--json"]);
+        assert_exit(&over, 0, "disk usage over limit stays exit 0");
+        let over_json = stdout_json(&over, "disk usage over");
+        assert_eq!(over_json["quota"]["drift"]["maxBytes"], json!(1));
+        assert_eq!(over_json["quota"]["drift"]["over"], json!(true));
+        assert!(over_json["quota"]["drift"]["usedBytes"].as_u64().unwrap() > 1);
+        let over_human = grain_output(daemon.root(), &["disk", "usage"]);
+        assert_exit(&over_human, 0, "disk usage human over limit");
+        let over_text = stdout_text(&over_human);
+        assert!(over_text.contains("over limit"), "{over_text}");
+        assert!(over_text.contains("grain drift purge"), "{over_text}");
+        let doctor = grain_output(daemon.root(), &["doctor", "check", "--json"]);
+        assert_exit(&doctor, 3, "doctor drift_over_limit");
+        let doctor_json = stdout_json(&doctor, "doctor drift");
+        let drift_issue = doctor_json["issues"]
+            .as_array()
+            .expect("issues")
+            .iter()
+            .find(|issue| issue["code"] == json!("drift_over_limit"))
+            .unwrap_or_else(|| panic!("缺少 drift_over_limit：{doctor_json}"));
+        assert_eq!(drift_issue["details"]["maxBytes"], json!(1));
+        assert!(
+            drift_issue["details"]["bytes"].as_u64().unwrap() > 1,
+            "{drift_issue}"
+        );
+        assert_eq!(
+            std::fs::read(&evidence).unwrap(),
+            b"evidence-batch-over-limit",
+            "doctor 不得修改漂移留证"
+        );
+        let fixed = grain_output(daemon.root(), &["doctor", "check", "--fix-acl", "--json"]);
+        assert_exit(&fixed, 3, "doctor --fix-acl keeps findings");
+        let fixed_json = stdout_json(&fixed, "doctor --fix-acl");
+        assert!(
+            fixed_json["issues"]
+                .as_array()
+                .expect("issues")
+                .iter()
+                .any(|issue| issue["code"] == json!("drift_over_limit")),
+            "--fix-acl 不得改变只读 finding：{fixed_json}"
+        );
+
+        // 3) Low free space: 1 TiB (documented max) is above any temp volume.
+        const ONE_TIB: u64 = 1024 * 1024 * 1024 * 1024;
+        let set_min = grain_output(
+            daemon.root(),
+            &["settings", "set", "storage.minFreeBytes", "1099511627776"],
+        );
+        assert_exit(&set_min, 0, "settings set storage.minFreeBytes");
+        let below = grain_output(daemon.root(), &["disk", "usage", "--json"]);
+        assert_exit(&below, 0, "disk usage below limit stays exit 0");
+        let below_json = stdout_json(&below, "disk usage below");
+        assert_eq!(
+            below_json["quota"]["storage"]["minFreeBytes"],
+            json!(ONE_TIB)
+        );
+        assert_eq!(below_json["quota"]["storage"]["below"], json!(true));
+        let below_human = grain_output(daemon.root(), &["disk", "usage"]);
+        assert_exit(&below_human, 0, "disk usage human below limit");
+        let below_text = stdout_text(&below_human);
+        assert!(below_text.contains("below limit"), "{below_text}");
+        assert!(below_text.contains("storage.minFreeBytes"), "{below_text}");
+        let doctor_below = grain_output(daemon.root(), &["doctor", "check", "--json"]);
+        assert_exit(&doctor_below, 3, "doctor free_space_low");
+        let doctor_below_json = stdout_json(&doctor_below, "doctor free space");
+        let free_issue = doctor_below_json["issues"]
+            .as_array()
+            .expect("issues")
+            .iter()
+            .find(|issue| issue["code"] == json!("free_space_low"))
+            .unwrap_or_else(|| panic!("缺少 free_space_low：{doctor_below_json}"));
+        assert!(
+            free_issue["details"]["freeBytes"].as_u64().unwrap() < ONE_TIB,
+            "{free_issue}"
+        );
+        assert_eq!(free_issue["details"]["minFreeBytes"], json!(ONE_TIB));
+
+        // 4) Content write rejected with E_IO disk_full and zero residue.
+        let deadline = Instant::now() + Duration::from_secs(60);
+        let refused = loop {
+            let result = daemon.tool_call(
+                "kb_store",
+                json!({
+                    "title": "低空间拒绝",
+                    "project": "grain",
+                    "keywords": ["quota"],
+                    "body": "blocked by free-space pre-check"
+                }),
+            );
+            let text = tool_text(&result);
+            if result["isError"] == json!(true)
+                && text.contains("E_BUSY")
+                && Instant::now() < deadline
+            {
+                std::thread::sleep(Duration::from_millis(100));
+                continue;
+            }
+            break result;
+        };
+        assert_eq!(refused["isError"], json!(true), "{refused}");
+        let refused_text = tool_text(&refused);
+        assert!(refused_text.contains("E_IO"), "{refused_text}");
+        assert!(
+            refused_text.contains("磁盘剩余空间不足")
+                || refused_text.contains("storage.minFreeBytes"),
+            "拒绝信息应可操作：{refused_text}"
+        );
+        assert!(
+            !daemon.data.notes_dir().exists(),
+            "被拒绝的写不得创建 notes/ 骨架"
+        );
+        let list = grain_output(daemon.root(), &["notes", "list", "--json"]);
+        assert_exit(&list, 0, "notes list after refusal");
+        assert_eq!(
+            stdout_json(&list, "notes list")["total"],
+            json!(0),
+            "被拒绝的写不得登记权威行"
+        );
+        let object_count = std::fs::read_dir(daemon.data.objects_dir())
+            .map(|entries| entries.count())
+            .unwrap_or(0);
+        assert_eq!(object_count, 0, "被拒绝的写不得产生对象");
+
+        // 5) Zero disables the pre-check: the same write now succeeds.
+        let reset = grain_output(
+            daemon.root(),
+            &["settings", "set", "storage.minFreeBytes", "0"],
+        );
+        assert_exit(&reset, 0, "settings set storage.minFreeBytes=0");
+        let stored = daemon.store_note("低空间恢复", "grain", "write passes after reset");
+        assert!(daemon.data.absolute(&stored).is_file());
+        // Reset the injected evidence/limits and verify a healthy doctor exits 0
+        // (no storage finding when limits are satisfied or disabled).
+        std::fs::remove_dir_all(daemon.data.drift_dir().join("20260101T000000Z")).ok();
+        let restore_drift = grain_output(
+            daemon.root(),
+            &["settings", "set", "drift.maxBytes", "536870912"],
+        );
+        assert_exit(&restore_drift, 0, "settings set drift.maxBytes default");
+        let final_doctor = grain_output(daemon.root(), &["doctor", "check", "--json"]);
+        assert_exit(&final_doctor, 0, "reset limits -> healthy doctor");
+        daemon.stop();
+        "quota fields/over/below + doctor exit 3 + E_IO refusal + zero reset verified".to_string()
+    });
+}
+
+// ---------------------------------------------------------------------------
 // p0-closeout 4.1/4.6: startup reconciliation watchdog (degraded daemon)
 // ---------------------------------------------------------------------------
 

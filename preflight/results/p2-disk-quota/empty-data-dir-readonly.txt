@@ -1,0 +1,8 @@
+exitCode=0
+notesDirExists=False
+secretsDirExists=False
+quotaPresent=True
+oldFieldCount=12
+settingsHashBefore=DED1CE5EEF53704950800EBA007A6FEB95AE4FD00E3B0F99F6D758723E2AD811
+settingsHashAfter=DED1CE5EEF53704950800EBA007A6FEB95AE4FD00E3B0F99F6D758723E2AD811
+stderr=daemon 未运行，正在启动（首次启动/恢复可能需要一些时间）…

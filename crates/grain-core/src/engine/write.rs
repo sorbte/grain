@@ -21,6 +21,9 @@ use crate::notes::{self, Frontmatter};
 use crate::objects::sha256_hex;
 use crate::platform;
 use crate::search;
+use crate::storage::quota::{
+    check_write_space, WriteSpace, DISK_FULL_REASON, DISK_SPACE_UNKNOWN_EVENT,
+};
 use crate::types::{
     DeleteOutcome, Domain, RenameInput, StoreAction, StoreInput, StoreOutcome, UpdateInput,
 };
@@ -49,6 +52,10 @@ impl Engine {
 
         // Path conflict resolution happens before any mutation.
         let path = self.resolve_store_path(&project, &title)?;
+
+        // §10.2: free-space pre-check before the first side effect (no intent,
+        // no skeleton, no file/object/authority row on rejection).
+        self.ensure_write_space()?;
 
         // ② render bytes + sha256.
         let frontmatter = Frontmatter {
@@ -157,6 +164,9 @@ impl Engine {
                 index_stale: None,
             });
         }
+
+        // §10.2: pre-check before the overwrite trash row and intent.
+        self.ensure_write_space()?;
 
         // ③ intent(prepared). `kb_update` keeps the path; the old version goes to
         // the trash as an overwrite (§6.2) before the new bytes land.
@@ -278,6 +288,9 @@ impl Engine {
         let sha256 = sha256_hex(&bytes);
         let target_display = target.clone();
         let same = target == source;
+
+        // §10.2: pre-check before the rename intent writes anything.
+        self.ensure_write_space()?;
 
         // The old file only disappears after the authority commit, so a crash
         // before that keeps the old path authoritative (rename intent drives it).
@@ -480,6 +493,10 @@ impl Engine {
             ));
         }
 
+        // §10.2: pre-check before the restore intent (conflict/integrity checks
+        // above are read-only and stay the first reported failures).
+        self.ensure_write_space()?;
+
         let intent =
             self.insert_write_intent(intent_kind::RESTORE, &path, None, Some(&sha256), None)?;
         if let Err(error) = self.write_note_file(&path, &bytes) {
@@ -617,6 +634,59 @@ impl Engine {
         entries
             .flatten()
             .any(|entry| notes::fold_case(&entry.file_name().to_string_lossy()) == folded)
+    }
+
+    /// `§10.2` write pre-check: refuse a content write with `E_IO
+    /// context.reason=disk_full` **before** any intent/file/object/authority
+    /// mutation when `available_space(data_dir) < storage.minFreeBytes`.
+    ///
+    /// Callers are the content-write entry points (`store_note`, `update_note`,
+    /// `rename_note`, `restore_trash`, `secret_set`), which the daemon invokes on
+    /// the single writer thread, so the check runs under the write lock and
+    /// concurrent writes cannot bypass it. `backup import`/`share merge` (other
+    /// changes) must call this same reusable method after acquiring the write
+    /// lock and before their first write.
+    ///
+    /// `minFreeBytes=0` skips the check entirely; a failed probe logs the
+    /// structured [`DISK_SPACE_UNKNOWN_EVENT`] and lets the OS `ENOSPC` path
+    /// decide instead of treating "unknown" as "low".
+    pub(crate) fn ensure_write_space(&self) -> Result<()> {
+        let min_free = self.effective_settings().storage_min_free_bytes();
+        if min_free == 0 {
+            return Ok(());
+        }
+        self.ensure_write_space_with(min_free, fs2::available_space(self.data_dir.root()))
+    }
+
+    /// Decision core shared by the public pre-check and its unit tests (which
+    /// inject a failing probe without depending on OS-specific volume errors).
+    fn ensure_write_space_with(&self, min_free: u64, probe: std::io::Result<u64>) -> Result<()> {
+        match check_write_space(probe, min_free) {
+            WriteSpace::Enough => Ok(()),
+            WriteSpace::Short { free, min_free } => Err(GrainError::io_reason(
+                DISK_FULL_REASON,
+                format!(
+                    "磁盘剩余空间不足：可用 {free} 字节 < storage.minFreeBytes={min_free} 字节；\
+                     请释放磁盘空间或调低 storage.minFreeBytes（grain settings set storage.minFreeBytes）"
+                ),
+            )),
+            WriteSpace::Unknown => {
+                self.log_disk_space_unknown("write");
+                Ok(())
+            }
+        }
+    }
+
+    /// Structured `disk_space.unknown` log event (`§10.2`); never contains paths.
+    pub(crate) fn log_disk_space_unknown(&self, source: &str) {
+        let line = json!({
+            "v": 1,
+            "ts": now_rfc3339(),
+            "event": DISK_SPACE_UNKNOWN_EVENT,
+            "source": source,
+            "reason": "available_space",
+        });
+        self.emit_log_line(&line.to_string());
     }
 
     /// Insert one intent row in the `prepared` state.
@@ -950,6 +1020,250 @@ mod tests {
         let engine = Engine::open_with_settings(data, Settings::new()).unwrap();
         engine.set_lifecycle(HealthState::Ready);
         Harness { _dir: dir, engine }
+    }
+
+    /// Engine opened with a persisted `settings.json` (the write pre-check reads
+    /// the effective settings, so tests can force the low-space branch without
+    /// filling a real disk).
+    fn engine_with_settings(mutate: impl FnOnce(&mut Settings)) -> Harness {
+        let dir = tempdir().unwrap();
+        let data = DataDir::resolve_with(Some(dir.path()), None, None).unwrap();
+        // Create `.grain/` with private permissions before `Settings::save`
+        // (a plain `create_dir_all` would leave it 0755 on Linux and the engine
+        // correctly refuses to open a non-private data directory).
+        data.ensure_runtime().unwrap();
+        let mut settings = Settings::new();
+        mutate(&mut settings);
+        settings.save(&data.settings_path()).unwrap();
+        let engine = Engine::open(data).unwrap();
+        engine.set_lifecycle(HealthState::Ready);
+        Harness { _dir: dir, engine }
+    }
+
+    /// 1 TiB is the documented maximum of `storage.minFreeBytes`, far above any
+    /// temporary-volume free space: the pre-check fails deterministically without
+    /// creating a full disk (real ENOSPC is ❌ not simulated).
+    fn block_all_writes(engine: &Engine) {
+        let mut settings =
+            Settings::load(&engine.data_dir().settings_path()).unwrap_or_else(|_| Settings::new());
+        settings
+            .set("storage.minFreeBytes", json!(1024u64 * 1024 * 1024 * 1024))
+            .unwrap();
+        settings.save(&engine.data_dir().settings_path()).unwrap();
+    }
+
+    fn count_files(dir: &std::path::Path) -> usize {
+        let mut stack = vec![dir.to_path_buf()];
+        let mut count = 0usize;
+        while let Some(current) = stack.pop() {
+            let Ok(entries) = std::fs::read_dir(&current) else {
+                continue;
+            };
+            for entry in entries.flatten() {
+                let Ok(metadata) = entry.metadata() else {
+                    continue;
+                };
+                if metadata.is_dir() {
+                    stack.push(entry.path());
+                } else {
+                    count += 1;
+                }
+            }
+        }
+        count
+    }
+
+    /// A rejected pre-check must leave no file/object/authority row/intent and
+    /// must not create the `notes/`/`secrets/` skeleton.
+    fn assert_no_content_residue(engine: &Engine, what: &str) {
+        assert!(
+            engine.authority.files().unwrap().is_empty(),
+            "{what}: authority files rows"
+        );
+        assert!(
+            engine.authority.intents().unwrap().is_empty(),
+            "{what}: intents"
+        );
+        assert!(
+            !engine.data_dir().notes_dir().exists(),
+            "{what}: notes/ skeleton"
+        );
+        assert!(
+            !engine.data_dir().secrets_dir().exists(),
+            "{what}: secrets/ skeleton"
+        );
+        assert_eq!(
+            count_files(&engine.data_dir().objects_dir()),
+            0,
+            "{what}: objects"
+        );
+    }
+
+    fn assert_disk_full(error: &GrainError, what: &str) {
+        assert_eq!(error.code, crate::error::ErrorCode::Io, "{what}: {error}");
+        assert_eq!(error.reason(), Some("disk_full"), "{what}: {error}");
+        assert_eq!(error.exit_code(), 3, "{what}: E_IO exits 3");
+        assert!(
+            error.message.contains("storage.minFreeBytes"),
+            "{what}: message must be actionable: {}",
+            error.message
+        );
+    }
+
+    #[test]
+    fn write_precheck_rejects_store_with_e_io_disk_full_and_no_residue() {
+        let harness = engine_with_settings(|settings| {
+            settings
+                .set("storage.minFreeBytes", json!(1024u64 * 1024 * 1024 * 1024))
+                .unwrap();
+        });
+        let engine = &harness.engine;
+        let error = engine
+            .store_note(store_input("空间不足", "body"))
+            .unwrap_err();
+        assert_disk_full(&error, "store rejected");
+        assert_no_content_residue(engine, "store rejection");
+        // Machine-readable evidence line for the preflight collector
+        // (preflight/p2-disk-quota/collect-evidence.ps1, `--nocapture`).
+        println!(
+            "DISK_QUOTA_EVIDENCE store code={} reason={} files={} intents={} notesSkeleton={} objects={}",
+            error.code.as_str(),
+            error.reason().unwrap_or("<none>"),
+            engine.authority.files().unwrap().len(),
+            engine.authority.intents().unwrap().len(),
+            engine.data_dir().notes_dir().exists(),
+            count_files(&engine.data_dir().objects_dir()),
+        );
+        // Reads stay available and unaffected.
+        let list = engine
+            .list_notes(&crate::types::ListQuery::default())
+            .unwrap();
+        assert_eq!(list.total, 0);
+    }
+
+    #[test]
+    fn write_precheck_rejects_update_rename_restore_without_side_effects() {
+        let harness = engine();
+        let engine = &harness.engine;
+        engine.rebuild_index(false).unwrap();
+        let kept = engine
+            .store_note(store_input("保留标题", "保留正文"))
+            .unwrap()
+            .path;
+        let trashed = engine
+            .store_note(store_input("待恢复标题", "待恢复正文"))
+            .unwrap();
+        let trash_id = engine.delete_note(&trashed.path).unwrap().trash_id;
+        block_all_writes(engine);
+
+        let bytes_before = std::fs::read(engine.data_dir().absolute(&kept)).unwrap();
+        let files_before = engine.authority.files().unwrap().len();
+        let trash_before = engine.authority.trash_count().unwrap();
+
+        let update_error = engine
+            .update_note(UpdateInput {
+                path: kept.clone(),
+                body: Some("新正文".to_string()),
+                ..Default::default()
+            })
+            .unwrap_err();
+        assert_disk_full(&update_error, "update rejected");
+        assert_eq!(
+            std::fs::read(engine.data_dir().absolute(&kept)).unwrap(),
+            bytes_before,
+            "update must not rewrite the file"
+        );
+        assert_eq!(engine.authority.files().unwrap().len(), files_before);
+
+        let rename_error = engine
+            .rename_note(RenameInput {
+                path: kept.clone(),
+                title: Some("改名标题".to_string()),
+                ..Default::default()
+            })
+            .unwrap_err();
+        assert_disk_full(&rename_error, "rename rejected");
+        assert!(engine.data_dir().absolute(&kept).is_file());
+        assert!(
+            !engine
+                .data_dir()
+                .absolute("notes/grain/改名标题.md")
+                .exists(),
+            "rename must not create the target"
+        );
+        assert_eq!(engine.authority.files().unwrap().len(), files_before);
+
+        let restore_error = engine.restore_trash(&trash_id).unwrap_err();
+        assert_disk_full(&restore_error, "restore rejected");
+        assert_eq!(engine.authority.trash_count().unwrap(), trash_before);
+        assert!(
+            !engine.data_dir().absolute(&trashed.path).exists(),
+            "restore must not recreate the file"
+        );
+        assert!(
+            engine.authority.intents().unwrap().is_empty(),
+            "no intent may be created by a rejected write"
+        );
+    }
+
+    #[test]
+    fn zero_min_free_bytes_skips_the_precheck() {
+        let harness = engine_with_settings(|settings| {
+            settings.set("storage.minFreeBytes", json!(0)).unwrap();
+        });
+        let outcome = harness
+            .engine
+            .store_note(store_input("零值设置", "body"))
+            .unwrap();
+        assert_eq!(outcome.action, StoreAction::Created);
+        assert!(harness.engine.data_dir().absolute(&outcome.path).is_file());
+    }
+
+    /// Two concurrent content writes under a low threshold are both rejected and
+    /// neither leaves a partial intent/file (§10.2 concurrency scenario).
+    #[test]
+    fn concurrent_writes_are_all_rejected_without_residue() {
+        let harness = engine_with_settings(|settings| {
+            settings
+                .set("storage.minFreeBytes", json!(1024u64 * 1024 * 1024 * 1024))
+                .unwrap();
+        });
+        let engine = &harness.engine;
+        let results = std::thread::scope(|scope| {
+            let first = scope.spawn(|| engine.store_note(store_input("并发A", "a")));
+            let second = scope.spawn(|| engine.store_note(store_input("并发B", "b")));
+            (first.join().unwrap(), second.join().unwrap())
+        });
+        for result in [results.0, results.1] {
+            let error = result.unwrap_err();
+            assert_disk_full(&error, "concurrent rejection");
+        }
+        assert_no_content_residue(engine, "concurrent rejection");
+    }
+
+    /// A failing `available_space` probe must not turn into "permanently
+    /// read-only": the write is allowed through and `disk_space.unknown` is
+    /// logged (§10.2). The probe result is injected so the decision is testable
+    /// on both platforms (Windows `fs2` queries the volume and rarely fails for
+    /// an existing path; Linux statvfs can return ENOENT).
+    #[test]
+    fn write_precheck_probe_failure_is_logged_and_allowed() {
+        let harness = engine_with_settings(|settings| {
+            settings.set("storage.minFreeBytes", json!(1)).unwrap();
+        });
+        harness
+            .engine
+            .ensure_write_space_with(
+                1,
+                Err(std::io::Error::from(std::io::ErrorKind::PermissionDenied)),
+            )
+            .expect("unknown free space must not block the write");
+        let log = std::fs::read_to_string(harness.engine.data_dir().daemon_log_path()).unwrap();
+        assert!(
+            log.contains("\"event\":\"disk_space.unknown\""),
+            "missing disk_space.unknown event: {log}"
+        );
+        assert!(log.contains("\"source\":\"write\""));
     }
 
     fn store_input(title: &str, body: &str) -> StoreInput {

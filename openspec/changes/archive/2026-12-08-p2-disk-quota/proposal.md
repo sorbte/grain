@@ -19,7 +19,7 @@ P2「数据保命」的退出标准包含 `disk usage` 配额报告（`docs/arch
     - `over`/`below` 由同一套判定函数计算（`maxBytes=0` 表示不按容量淘汰 → 永远 `over=false`；`minFreeBytes=0` → `below=false`）。
   - 人类可读输出增加限额与超限标记（超限行明确 `over limit` 与建议命令 `grain trash purge`/`grain drift purge`），退出码仍为 0（只读命令不因超限失败）。
   - `doctor check` 增加 `drift_over_limit` 与 `free_space_low` 两个稳定 finding（`trash_over_limit` 保留），只读，发现问题退 3；`doctor --fix-acl` 不改变这些 finding 的只读语义。
-  - **写前剩余空间检查**：所有内容写入（`kb_store`/`kb_update`/`kb_rename`/`secret set`/`backup import` 的 merge/replace/`trash restore` 等走写者队列的内容写）在落 intent 之前检查 `available_space(data_dir) ≥ storage.minFreeBytes`（`0` 不检查）；不足 → `E_IO`（`context.reason: disk_full`），零写入、无 intent、不产生半成品；读与只读命令不受影响。检查在写锁内执行，避免并发写绕过。
+  - **写前剩余空间检查**：所有内容写入（`kb_store`/`kb_update`/`kb_rename`/`secret set`/`backup import` 的 merge/replace/`trash restore` 等走写者队列的内容写）在落 intent 之前检查 `available_space(data_dir) ≥ storage.minFreeBytes`（`0` 不检查）；不足 → `E_IO`（`context.reason: disk_full`），零写入、无 intent、不产生半成品；读与只读命令不受影响。检查在写锁内执行，避免并发写绕过。`backup import` 的实际调用点在 `p2-backup-restore` 的写入路径接线并验收（本 change 提供可复用入口与单测，验收报告标注该调用点由依赖 change 覆盖）。
 - **契约同步（实施第一步，先文档后代码）**：§7.4/§7.7 的 `disk usage` 形状当前没有 `quota`，§10.2 的写前检查也没有错误码细节；先补 `docs/architecture.md` §7.4/§7.7/§10.2（`quota` 字段、`over`/`below` 判定、`E_IO disk_full` 的写前语义）再实现，并加代码常量对照测试。
 
 **明确不做 / 不属于本 change**

@@ -4,7 +4,7 @@
 
 ## 1. 契约与文档（先文档后代码）
 
-- [ ] 1.1 在 `docs/architecture.md` §6.8 明确：merge 覆盖进 trash（`reason=overwrite`）、`--curate` 的 `add` 在目标已存在且内容不同时跳过并计数、`E_LOCKED` 语义、`--offline` 权威损坏隔离（`authority-corrupt-<ts>`）与 `recoveredAuthority` 报告项；验证：`openspec validate p2-backup-restore --strict` 通过，实现常量/文案与文档一致
+- [ ] 1.1 在 `docs/architecture.md` §6.8 明确：merge 覆盖进 trash（`reason=overwrite`）、`--curate` 的 `add` 在目标已存在且内容不同时跳过并计数、`E_LOCKED` 语义、`--offline` 权威损坏隔离（`authority-corrupt-<ts>`）与 `recoveredAuthority` 报告项；验证：`openspec validate p2-backup-restore` 通过（允许既有“requirement 文本过长”WARNING；`--strict` 不作为本项目门槛，同 `p2-sync-git` 先例），实现常量/文案与文档一致
 - [ ] 1.2 在 `docs/architecture.md` §7.4 登记 `backup.import` 的参数/返回形状与 `offline` 仅 CLI 的限制；§7.5 复用既有错误码；验证：`rg "backup.import" docs/architecture.md`、`protocol.rs`、`ipc.rs` 三处对照测试（9.1）
 - [ ] 1.3 在 `docs/architecture.md` §5.10/§6.13 明确 restore 现场命名冲突与完成/回滚后的清理规则；验证：与 §5.13 journal 相位表一致，`openspec validate` 通过
 
@@ -65,6 +65,7 @@
 - [ ] 9.2 实现导入期 `E_BUSY` 面（notes/index/doctor/share/kb_*），replace 搬移窗口按路径读 `E_BUSY`；验证：e2e 并发写断言 `E_BUSY` 且导入后不出现“迟到的成功”
 - [ ] 9.3 CLI `grain backup import` 全部选项与输出（restoreId/mode/counts/curationPath/awaiting）；验证：`cargo test -p grain-cli cli_contract` 覆盖每个分支与退出码
 - [ ] 9.4 `doctor` 报告 pending curation、未完成 restore、回滚失败；验证：单测 + e2e 断言 code 与退出码
+- [ ] 9.5 在 merge/replace（含 `--offline`）写入阶段持写锁后、首次写之前调用 `p2-disk-quota` 提供的 `Engine::ensure_write_space()`；验证：把 `storage.minFreeBytes` 设为 1 TiB（临时卷），断言导入零改动并返回 `E_IO`（`context.reason: disk_full`），无 intent/文件/authority 行残留
 
 ## 10. 集成证据与验收
 

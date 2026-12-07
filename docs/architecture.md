@@ -1247,7 +1247,7 @@ CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT NOT NULL);
 | `trash.list` | `{limit?,offset?}` | `{items:[{id,path,domain,size,deletedAt,reason}],total,limit,offset}` |
 | `trash.restore` | `{id}` | `{ok:true}` |
 | `trash.purge` | `{olderThanDays?}` | `{removed}` |
-| `disk.usage` | — | `{dataDir,notes,secrets,authority,objects,index,audit,drift,trash,shares,backup,freeBytes}` |
+| `disk.usage` | — | `{dataDir,notes,secrets,authority,objects,index,audit,drift,trash,shares,backup,freeBytes,quota}`（与 CLI `disk usage --json` 同一对象；`quota` 字段见 §7.7） |
 | `audit.tail` | `{limit?}` | `{lines:[{ts,channel,entry,op,result}]}`（默认 100、上限 1000，时间升序；只读） |
 | `audit.summary` | `{since?}` | `{total,byChannel,byOp,lastAt}`（空日志 `lastAt=null`；`since` 非法 `E_INVALID`；CLI 不暴露 `--since`；只读） |
 
@@ -1301,6 +1301,7 @@ CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT NOT NULL);
 - `vault.set`/`vault.delete` 是 secrets 写命令（`secret set/delete` 的 IPC 形式），走与笔记相同的单 writer、intent、authority、trash 路径，但不补索引；`vault.set` 覆盖时把旧版本登记 `trash(reason=overwrite)`，`vault.delete` 登记 `trash(reason=user_delete)`。
 - `mcp.rotateToken` 由 daemon 生成新 token、原子写 `token` 文件、替换内存值；旧 token 立即 401。CLI 的 `mcp rotate-token` 只经此方法，不直接改文件。
 - 控制类命令不全部经 IPC：`daemon status` 读 `daemon.json`+`/health`，`daemon logs` 读日志文件，`daemon set-port` 直接改 `settings.json`（未运行时），`daemon stop` 经 IPC；`bench` 在 CLI 进程内用临时目录运行，不连 daemon；`doctor check --fix-acl` 由 daemon 执行（需要其文件权限上下文）。
+- `disk.usage` 无参数、只读；返回与 CLI `disk usage --json` **完全相同**的对象（既有字段名/类型/语义不变，只追加 `quota`，见 §7.7）；不新增 IPC 方法，不创建 `notes/`/`secrets/` 骨架，超限时仍正常返回（CLI 退出码 0）。
 
 ### 7.5 错误码
 
@@ -1365,11 +1366,18 @@ CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT NOT NULL);
 | `drift list` | `{items:[{ts,count,bytes}],total,limit,offset}` |
 | `drift show` | `{ts,items:[{path,bytes}]}` |
 | `trash list` | `{items:[{id,path,domain,size,deletedAt,reason}],total,limit,offset}` |
-| `disk usage` | `{dataDir,notes,secrets,authority,objects,index,audit,drift,trash,shares,backup,freeBytes}` |
+| `disk usage` | `{dataDir,notes,secrets,authority,objects,index,audit,drift,trash,shares,backup,freeBytes,quota}`（`quota` 形状见下方；IPC `disk.usage` 为同一对象） |
 | `audit tail` | `{lines:[{ts,channel,entry,op,result}]}`（时间升序；不返回 hash/prev_hash） |
 | `audit summary` | `{total,byChannel,byOp,lastAt}`（空日志 `lastAt:null`） |
 | `bench` | 见 §9.3 的基准 JSON schema v1 |
 
+- **`disk usage` 的 `quota`（`p2-disk-quota` 定稿；只增不改）**：在既有 12 个字段之后追加同一对象，IPC `disk.usage` 与 CLI `disk usage --json` 同构：
+  - `trash{usedBytes,maxBytes,keepDays,over}`、`drift{usedBytes,maxBytes,keepDays,over}`；`over = maxBytes > 0 && usedBytes > maxBytes`。
+  - `storage{freeBytes,minFreeBytes,below,objectGcDays}`；`below = minFreeBytes > 0 && freeBytes < minFreeBytes`。
+  - `backup{maxBytes,partMaxBytes,maxParts}`：只展示生效的备份限额，**不**参与超限判定（无 `over` 字段）。
+  - 零值语义（附录 A）：`maxBytes=0` 表示不按容量淘汰（`over=false`），`minFreeBytes=0` 表示不检查（`below=false`）；限额取**有效设置**。
+  - `quota.storage.freeBytes` 查询失败时沿用既有 `freeBytes=0` 口径（JSON 类型不变）且不判 `below`；人类输出对 0 值提示“无法查询剩余空间或磁盘已满”。
+  - 命令只读（不创建 `notes/`/`secrets/` 骨架），超限仍退 0；人类输出展示限额并标出 `over limit`/`below limit` 与建议命令（`grain trash purge`/`grain drift purge`/释放磁盘空间）。`doctor` 的对应风险 finding（`trash_over_limit`/`drift_over_limit`/`free_space_low`）见 §10.2。
 - `audit tail`/`audit summary` 是只读命令：JSON 形状固定为上表字段，不新增"篡改证明/完整性"字段（§5.7）；扫描范围含损坏 → `E_IO`（退出码 3），非法 `limit` → `E_INVALID`（退出码 2）；`audit summary` 人类输出固定声明「审计不是防篡改日志：同用户进程可改写；哈希链只能发现截断/删除。」。
 - **`sync doctor` 固定 issue code 集合**（`p2-sync-git` 定稿，只增不替换，不新增其他 code）：`sync.not_configured`（`sync.backend=none`，同步未启用）、`sync.remote_missing`（`backend=git` 但没有远端）、`sync.git_unavailable`（`backend=git` 但找不到 git 可执行文件）、`sync.window_stuck`（持久化 `syncWindow` 存在且未收敛：无论原因是仓库不可用/HEAD 不可读、`paths_overflow`、I/O 或完整性/索引提交失败，见 §6.13.1；业务写同时返回 `E_BUSY`）、`sync.known_hosts_missing`（SSH 远端但 `.grain/known_hosts` 缺失或为空）、`sync.eol_risk`（`.gitattributes` 缺失或缺少 `* text eol=lf` 且仓库已有提交）。发现任一 issue 退出 3，干净退出 0；报告只读，不联网、不改文件。`doctor check` 也复用同一组 code，但只在 `backend=git` 且发现真实缺陷（窗口卡住/git 不可用/远端缺失/known_hosts 缺失/eol_risk）时报告，不把 `backend=none` 当成问题（否则默认安装的 `doctor check` 会从健康变成退出 3）。
 
@@ -1585,10 +1593,18 @@ wrap = AES-256-GCM(KEK, 12 B nonce, DEK) + KDF 参数 + salt → secrets/.vault/
 ### 10.2 磁盘满
 
 - 所有写入前检查剩余空间（`storage.minFreeBytes`，默认 256 MiB）；低于阈值给可操作错误 `E_IO`（`context.reason: disk_full`）。
+  - **检查范围（`p2-disk-quota` 定稿）**：内容写入口在**写锁内、落 intent 之前**检查——`kb_store`/`kb_update`/`kb_rename`/`secret set`（含覆盖）/`trash restore`/`drift restore`/`backup import` 的 merge/replace（实际接线在 `p2-backup-restore`）/`share merge`。不检查：删除（只删/登记 trash）、只读命令、审计追加（审计有独立的 fail-closed 路径）；`sync pull`/`index rebuild --accept-external` 等维护路径由各自流程的失败语义处理。
+  - `storage.minFreeBytes=0` 跳过检查（零值语义见附录 A）；`available_space` 查询本身失败时**不**按“空间不足”判失败：记结构化日志事件 `disk_space.unknown`（`source=write|doctor`）后放行，由 OS `ENOSPC` 兜底，避免把“无法查询”变成“永久不可写”。
+  - 不足 → 返回 `E_IO`（`context.reason: disk_full`），**零写入**：不创建文件/对象/authority 行/intent，不报告成功；检查在写锁内，并发写不能绕过。错误消息给动作（释放磁盘空间或调低 `storage.minFreeBytes`），不打印敏感信息。
 - 备份导出/分包与 share export 前按预估总字节检查剩余空间（不满足 `E_IO disk_full`，零写入）；流式写途中不足时删除半成品并报错。
 - 原子写失败不产生半写文件；索引失败不回滚已落盘文件。
 - 磁盘满时审计不可写 → 审计追加返回 `E_IO`（`context.reason=disk_full`），明文读取 fail-closed（明确报错、不返回明文）。**本 change 只保证审计 fail-closed，不改变全局 `/health.state=degraded` 状态机**（审计故障由 `doctor` 报告；`§10.3` 与 health 的统一留给后续 change，不静默声称已满足 §10.2 的全局降级要求）。
-- `grain disk usage` 展示各类占用与超限项；`doctor` 报告风险。
+- `grain disk usage` 展示各类占用、生效限额与超限项（`quota`，§7.7）；`doctor` 报告风险，稳定 finding code 为：
+  - `trash_over_limit`（既有）：`trash.maxBytes>0` 且回收站字节数超限，details 含 `entries/bytes/maxBytes`；
+  - `drift_over_limit`（`p2-disk-quota` 新增）：`drift.maxBytes>0` 且漂移留证字节数超限，details 含 `bytes/maxBytes/keepDays`，建议 `grain drift purge`；
+  - `free_space_low`（`p2-disk-quota` 新增）：`minFreeBytes>0` 且剩余空间低于阈值，details 含 `freeBytes/minFreeBytes`，建议释放空间或调低阈值。
+  - 发现任一项退出 3；报告只读，`doctor --fix-acl` 不改变这些 finding；限额为 0 时不报告（不做“查询失败”finding，查询失败只记 `disk_space.unknown` 日志）。
+  - 测量口径：`quota.drift.usedBytes` 与既有顶层 `drift` 同源（`dir_size` 目录字节统计）；`doctor` 的 `drift_over_limit` 用留证扫描统计。正常一致；drift 根下非留证杂项目录/文件或扫描不完整时可能不同，属已知口径差异。
 - 对象/回收站/漂移/审计都有保留策略（附录 A）：回收站与漂移按天数 + 容量淘汰，审计按大小轮转，对象按引用 GC；都不设"总量配额"，磁盘不足由写前预检拦截，不进入不可写死锁。
 
 ### 10.3 损坏与降级

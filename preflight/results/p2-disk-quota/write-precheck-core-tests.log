@@ -1,0 +1,48 @@
+cargo test -p grain-core --lib engine::write::tests::write_precheck
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.36s
+     Running unittests src\lib.rs (target\debug\build\grain-core/c452e8f9603a6676\out\grain_core-c452e8f9603a6676.exe)
+
+running 3 tests
+DISK_QUOTA_EVIDENCE store code=E_IO reason=disk_full files=0 intents=0 notesSkeleton=false objects=0
+test engine::write::tests::write_precheck_probe_failure_is_logged_and_allowed ... ok
+test engine::write::tests::write_precheck_rejects_store_with_e_io_disk_full_and_no_residue ... ok
+test engine::write::tests::write_precheck_rejects_update_rename_restore_without_side_effects ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 599 filtered out; finished in 0.62s
+
+exitCode=0
+
+cargo test -p grain-core --lib secret_set_respects_the_write_space_precheck
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.28s
+     Running unittests src\lib.rs (target\debug\build\grain-core/c452e8f9603a6676\out\grain_core-c452e8f9603a6676.exe)
+
+running 1 test
+DISK_QUOTA_EVIDENCE secret code=E_IO reason=disk_full files=0 intents=0 secretFileExists=false objects=0
+test engine::secrets::tests::secret_set_respects_the_write_space_precheck ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 601 filtered out; finished in 0.16s
+
+exitCode=0
+
+cargo test -p grain-core --lib drift_restore_respects_the_write_space_precheck
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.27s
+     Running unittests src\lib.rs (target\debug\build\grain-core/c452e8f9603a6676\out\grain_core-c452e8f9603a6676.exe)
+
+running 1 test
+DISK_QUOTA_EVIDENCE drift_restore code=E_IO reason=disk_full noteFile=false files=1 intents=0 objects=1
+test engine::maintenance::tests::drift_restore_respects_the_write_space_precheck ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 601 filtered out; finished in 0.48s
+
+exitCode=0
+
+cargo test -p grain-core --lib purge_uses_effective_settings_without_engine_restart
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.27s
+     Running unittests src\lib.rs (target\debug\build\grain-core/c452e8f9603a6676\out\grain_core-c452e8f9603a6676.exe)
+
+running 1 test
+test engine::maintenance::tests::purge_uses_effective_settings_without_engine_restart ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 601 filtered out; finished in 0.63s
+
+exitCode=0

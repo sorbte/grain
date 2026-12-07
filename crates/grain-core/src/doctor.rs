@@ -13,6 +13,10 @@ use crate::error::{GrainError, Result};
 use crate::index::BuiltWith;
 use crate::layout::now_rfc3339;
 use crate::platform;
+use crate::storage::quota::{
+    check_write_space, CategoryQuota, WriteSpace, DOCTOR_DRIFT_OVER_LIMIT, DOCTOR_FREE_SPACE_LOW,
+    DOCTOR_TRASH_OVER_LIMIT,
+};
 use crate::types::{DoctorIssue, DoctorReport, IndexHealthState};
 use crate::vault::{format as vault_format, VaultAgentInspection};
 use crate::watch;
@@ -151,6 +155,9 @@ pub fn check(engine: &Engine, deep: bool, perf: bool, fix_acl: bool) -> Result<D
     }
 
     // --- Drift evidence ------------------------------------------------------
+    // Effective settings (persisted file preferred) so a `settings set` is
+    // reflected without a daemon restart.
+    let storage_settings = engine.effective_settings();
     let drift_scan = watch::drift::scan_evidence(engine.data_dir());
     if !drift_scan.complete {
         issues.push(issue(
@@ -182,18 +189,49 @@ pub fn check(engine: &Engine, deep: bool, perf: bool, fix_acl: bool) -> Result<D
         )),
     }
 
+    // --- Drift quota (`§10.2`: drift_over_limit) -----------------------------
+    // Same `CategoryQuota::measure(...).over` judgement as `disk usage`, so the
+    // single-source rule applies to doctor findings as well.
+    let drift_quota = CategoryQuota::measure(
+        drift_scan.total_bytes(),
+        storage_settings.drift_max_bytes(),
+        storage_settings.drift_keep_days(),
+    );
+    if drift_quota.over {
+        issues.push(issue(
+            DOCTOR_DRIFT_OVER_LIMIT,
+            format!(
+                "漂移留证占用 {} 字节超过 drift.maxBytes={} 字节；运行 grain drift purge",
+                drift_quota.used_bytes, drift_quota.max_bytes
+            ),
+            json!({
+                "bytes": drift_quota.used_bytes,
+                "maxBytes": drift_quota.max_bytes,
+                "keepDays": drift_quota.keep_days,
+            }),
+        ));
+    }
+
     // --- Trash ---------------------------------------------------------------
     match trash_stats(engine) {
         Ok((count, bytes)) => {
-            let max_bytes = engine.settings().trash_max_bytes();
-            if max_bytes != 0 && bytes > max_bytes {
+            let trash_quota = CategoryQuota::measure(
+                bytes,
+                storage_settings.trash_max_bytes(),
+                storage_settings.trash_keep_days(),
+            );
+            if trash_quota.over {
                 issues.push(issue(
-                    "trash_over_limit",
+                    DOCTOR_TRASH_OVER_LIMIT,
                     format!(
                         "回收站占用 {} 字节超过 trash.maxBytes={} 字节；运行 grain trash purge",
-                        bytes, max_bytes
+                        trash_quota.used_bytes, trash_quota.max_bytes
                     ),
-                    json!({ "entries": count, "bytes": bytes, "maxBytes": max_bytes }),
+                    json!({
+                        "entries": count,
+                        "bytes": trash_quota.used_bytes,
+                        "maxBytes": trash_quota.max_bytes,
+                    }),
                 ));
             }
         }
@@ -202,6 +240,23 @@ pub fn check(engine: &Engine, deep: bool, perf: bool, fix_acl: bool) -> Result<D
             format!("回收站记录读取失败：{}", error.message),
             json!({ "reason": error.reason() }),
         )),
+    }
+
+    // --- Free space (`§10.2`: free_space_low) --------------------------------
+    let min_free = storage_settings.storage_min_free_bytes();
+    if min_free != 0 {
+        match check_write_space(fs2::available_space(engine.data_dir().root()), min_free) {
+            WriteSpace::Short { free, min_free } => issues.push(issue(
+                DOCTOR_FREE_SPACE_LOW,
+                format!(
+                    "磁盘剩余空间 {} 字节低于 storage.minFreeBytes={} 字节；请释放磁盘空间或调低 storage.minFreeBytes",
+                    free, min_free
+                ),
+                json!({ "freeBytes": free, "minFreeBytes": min_free }),
+            )),
+            WriteSpace::Unknown => engine.log_disk_space_unknown("doctor"),
+            WriteSpace::Enough => {}
+        }
     }
 
     // --- Intents -------------------------------------------------------------
@@ -848,6 +903,28 @@ mod tests {
         (dir, engine)
     }
 
+    /// Same harness, but with a persisted `settings.json` so quota thresholds
+    /// (which are read from the effective settings) can be injected.
+    fn harness_with_settings(
+        mutate: impl FnOnce(&mut crate::config::Settings),
+    ) -> (tempfile::TempDir, Engine) {
+        let env_guard = crate::vault::TEST_ENV_LOCK
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        install_vault_test_hooks();
+        let dir = tempdir().unwrap();
+        let data = DataDir::resolve_with(Some(dir.path()), None, None).unwrap();
+        data.ensure_runtime().unwrap();
+        data.ensure_user_skeleton().unwrap();
+        let mut settings = crate::config::Settings::new();
+        mutate(&mut settings);
+        settings.save(&data.settings_path()).unwrap();
+        let engine = Engine::open(data).unwrap();
+        drop(env_guard);
+        crate::recovery::repair_index(&engine).expect("build empty index generation");
+        (dir, engine)
+    }
+
     /// An Engine with a freshly initialized password vault.
     fn vault_harness() -> (tempfile::TempDir, Engine) {
         let (dir, engine) = harness();
@@ -1400,6 +1477,166 @@ mod tests {
             codes(&deep).contains(&"audit.rotation_anomaly"),
             "deep codes: {:?}",
             codes(&deep)
+        );
+    }
+
+    // -----------------------------------------------------------------------
+    // p2-disk-quota: drift_over_limit / free_space_low findings
+    // -----------------------------------------------------------------------
+
+    /// Create one valid drift evidence batch (`<ts>/notes/a.md`, §5.9).
+    fn write_drift_evidence(engine: &Engine, bytes: &[u8]) -> std::path::PathBuf {
+        let path = engine
+            .data_dir()
+            .drift_dir()
+            .join("20260101T000000Z")
+            .join("notes")
+            .join("a.md");
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(&path, bytes).unwrap();
+        path
+    }
+
+    /// Bytes of the user-data trees doctor must never modify.
+    fn user_data_snapshot(root: &std::path::Path) -> std::collections::BTreeMap<String, Vec<u8>> {
+        let mut out = std::collections::BTreeMap::new();
+        let mut stack = vec![root.to_path_buf()];
+        while let Some(current) = stack.pop() {
+            let Ok(entries) = std::fs::read_dir(&current) else {
+                continue;
+            };
+            for entry in entries.flatten() {
+                let path = entry.path();
+                if path.is_dir() {
+                    stack.push(path);
+                    continue;
+                }
+                let Ok(relative) = path.strip_prefix(root) else {
+                    continue;
+                };
+                out.insert(
+                    relative.to_string_lossy().replace('\\', "/"),
+                    std::fs::read(&path).unwrap_or_default(),
+                );
+            }
+        }
+        out
+    }
+
+    fn finding<'a>(report: &'a DoctorReport, code: &str) -> &'a DoctorIssue {
+        report
+            .issues
+            .iter()
+            .find(|issue| issue.code == code)
+            .unwrap_or_else(|| panic!("缺少 finding {code}: {:?}", codes(report)))
+    }
+
+    #[test]
+    fn drift_over_limit_is_reported_and_read_only() {
+        let (_dir, engine) = harness_with_settings(|settings| {
+            settings.set("drift.maxBytes", json!(8)).unwrap();
+        });
+        let evidence = write_drift_evidence(&engine, b"123456789");
+        assert_eq!(std::fs::metadata(&evidence).unwrap().len(), 9);
+        let evidence_before = std::fs::read(&evidence).unwrap();
+        let notes_before = user_data_snapshot(&engine.data_dir().notes_dir());
+        let secrets_before = user_data_snapshot(&engine.data_dir().secrets_dir());
+
+        let report = engine.doctor_check(false, false, false).unwrap();
+        assert!(!report.ok);
+        let issue = finding(&report, DOCTOR_DRIFT_OVER_LIMIT);
+        let details = issue.details.as_ref().expect("details");
+        assert_eq!(details["bytes"], json!(9));
+        assert_eq!(details["maxBytes"], json!(8));
+        assert_eq!(details["keepDays"], json!(30));
+        assert!(
+            issue.message.contains("grain drift purge"),
+            "message must name the remediation command: {}",
+            issue.message
+        );
+
+        // `--fix-acl` must not change these read-only findings or the data.
+        let fixed = engine.doctor_check(false, false, true).unwrap();
+        finding(&fixed, DOCTOR_DRIFT_OVER_LIMIT);
+        assert_eq!(std::fs::read(&evidence).unwrap(), evidence_before);
+        assert_eq!(
+            user_data_snapshot(&engine.data_dir().notes_dir()),
+            notes_before
+        );
+        assert_eq!(
+            user_data_snapshot(&engine.data_dir().secrets_dir()),
+            secrets_before
+        );
+    }
+
+    #[test]
+    fn drift_limit_zero_or_within_limit_reports_nothing() {
+        // Zero limit: capacity is not enforced, usage is irrelevant.
+        let (_dir, engine) = harness_with_settings(|settings| {
+            settings.set("drift.maxBytes", json!(0)).unwrap();
+            settings.set("storage.minFreeBytes", json!(0)).unwrap();
+        });
+        write_drift_evidence(&engine, b"123456789");
+        let report = engine.doctor_check(false, false, false).unwrap();
+        assert!(
+            !codes(&report).contains(&DOCTOR_DRIFT_OVER_LIMIT),
+            "zero drift.maxBytes must never report: {:?}",
+            codes(&report)
+        );
+
+        // Positive limit but usage within it: also silent.
+        let (_dir2, engine2) = harness_with_settings(|settings| {
+            settings.set("drift.maxBytes", json!(1024)).unwrap();
+            settings.set("storage.minFreeBytes", json!(0)).unwrap();
+        });
+        write_drift_evidence(&engine2, b"small");
+        let report = engine2.doctor_check(false, false, false).unwrap();
+        assert!(!codes(&report).contains(&DOCTOR_DRIFT_OVER_LIMIT));
+    }
+
+    #[test]
+    fn free_space_low_is_reported_and_read_only() {
+        const ONE_TIB: u64 = 1024 * 1024 * 1024 * 1024;
+        let (_dir, engine) = harness_with_settings(|settings| {
+            settings
+                .set("storage.minFreeBytes", json!(ONE_TIB))
+                .unwrap();
+        });
+        let notes_before = user_data_snapshot(&engine.data_dir().notes_dir());
+        let secrets_before = user_data_snapshot(&engine.data_dir().secrets_dir());
+
+        let report = engine.doctor_check(false, false, false).unwrap();
+        assert!(!report.ok);
+        let issue = finding(&report, DOCTOR_FREE_SPACE_LOW);
+        let details = issue.details.as_ref().expect("details");
+        let free = details["freeBytes"].as_u64().expect("freeBytes");
+        assert!(free < ONE_TIB, "temporary volume must be below 1 TiB");
+        assert_eq!(details["minFreeBytes"], json!(ONE_TIB));
+        assert!(issue.message.contains("storage.minFreeBytes"));
+
+        // `--fix-acl` keeps the finding and does not modify user data.
+        let fixed = engine.doctor_check(false, false, true).unwrap();
+        finding(&fixed, DOCTOR_FREE_SPACE_LOW);
+        assert_eq!(
+            user_data_snapshot(&engine.data_dir().notes_dir()),
+            notes_before
+        );
+        assert_eq!(
+            user_data_snapshot(&engine.data_dir().secrets_dir()),
+            secrets_before
+        );
+    }
+
+    #[test]
+    fn free_space_check_disabled_by_zero_reports_nothing() {
+        let (_dir, engine) = harness_with_settings(|settings| {
+            settings.set("storage.minFreeBytes", json!(0)).unwrap();
+        });
+        let report = engine.doctor_check(false, false, false).unwrap();
+        assert!(
+            !codes(&report).contains(&DOCTOR_FREE_SPACE_LOW),
+            "minFreeBytes=0 must disable the finding: {:?}",
+            codes(&report)
         );
     }
 }

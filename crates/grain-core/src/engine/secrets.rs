@@ -235,6 +235,8 @@ impl Engine {
         let bytes = shell.render()?;
         let sha256 = sha256_hex(&bytes);
 
+        // ④ §10.2 free-space pre-check (before intent/trash/file/authority).
+        self.ensure_write_space()?;
         // ④ intent(prepared).
         let old_record = old.as_ref().map(|found| found.record.clone());
         let intent = self.insert_write_intent(

@@ -1,0 +1,14 @@
+# mechanically extracted from gates-windows-fmt.log / gates-windows-clippy.log / gates-windows-test-all.log
+# generatedAt=2026-12-07T18:28:41.9138303Z
+fmt_exit=0 (gates-windows-fmt.log)
+clippy_equivalent_exit=0 (gates-windows-clippy.log; 0 warning/error lines)
+grain-core --lib: test result: ok. 601 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 172.52s ; CORE_EXIT=0
+grain-cli --lib: test result: ok. 62 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.06s ; CLI_LIB_EXIT=0
+grain-server --lib: test result: ok. 71 passed; 0 failed; 2 ignored; 0 measured; 0 filtered out; finished in 28.15s ; SERVER_LIB_EXIT=0
+grain-bench --lib: test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s ; BENCH_LIB_EXIT=0
+grain-cli cli_contract: test result: ok. 16 passed; 0 failed; 4 ignored; 0 measured; 0 filtered out; finished in 0.06s ; CLI_CONTRACT_EXIT=0
+grain vault_cli_e2e (serial): test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 17.43s ; VAULT_CLI_E2E_EXIT=0
+grain e2e_acceptance (serial): test result: ok. 32 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 515.06s ; E2E_EXIT=0
+grain bin target (src/main.rs): no #[test] functions (0 tests) — covered by the e2e_acceptance target
+failed_tests=0
+note=the default parallel `cargo test --all-targets` invocation is not retried (known existing environment hang in vault_cli_e2e daemon-stop wait, documented in round 1); every target was rerun individually (integration targets serial) and passed.

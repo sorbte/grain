@@ -1,0 +1,6 @@
+secretEntryFiles=0
+objectFiles=0
+vaultListExitCode=0
+vaultListTotal=0
+notesDirExists=False
+secretsDirEntries=1

@@ -666,6 +666,23 @@ fn e2e_read_commands_against_real_daemon() {
     let json = stdout_json(&disk);
     assert!(json.get("dataDir").is_some());
     assert!(json.get("freeBytes").is_some());
+    // `p2-disk-quota`: additive `quota` object, existing fields unchanged.
+    for field in ["trash", "drift", "storage", "backup"] {
+        assert!(
+            json["quota"].get(field).is_some(),
+            "disk usage quota missing {field}: {json}"
+        );
+    }
+    for field in ["usedBytes", "maxBytes", "keepDays", "over"] {
+        assert!(json["quota"]["trash"].get(field).is_some());
+        assert!(json["quota"]["drift"].get(field).is_some());
+    }
+    for field in ["freeBytes", "minFreeBytes", "below", "objectGcDays"] {
+        assert!(json["quota"]["storage"].get(field).is_some());
+    }
+    for field in ["maxBytes", "partMaxBytes", "maxParts"] {
+        assert!(json["quota"]["backup"].get(field).is_some());
+    }
 
     // daemon ensure is idempotent; logs are readable.
     assert_success(&run(&["daemon", "ensure"]), "daemon ensure");

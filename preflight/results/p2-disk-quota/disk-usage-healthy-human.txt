@@ -1,0 +1,15 @@
+exitCode=0
+---stdout---
+dataDir: <path>
+notes: 0 B
+secrets: 0 B
+authority: 132.6 KiB
+objects: 0 B
+index: 23.4 KiB
+audit: 0 B
+drift: 0 B / 512.0 MiB（keepDays=30）
+trash: 0 B / 1.0 GiB（keepDays=30）
+shares: 0 B
+backup: 0 B（备份限额：maxBytes=128.0 GiB，partMaxBytes=2.0 GiB，maxParts=64）
+freeBytes: 281.0 GiB / minFreeBytes=256.0 MiB
+---stderr---

@@ -1,0 +1,2 @@
+exitCode=3
+{"ok":false,"issues":[{"code":"drift_over_limit","message":"漂移留证占用 25 字节超过 drift.maxBytes=1 字节；运行 grain drift purge","details":{"bytes":25,"keepDays":30,"maxBytes":1}},{"code":"free_space_low","message":"磁盘剩余空间 301690376192 字节低于 storage.minFreeBytes=1099511627776 字节；请释放磁盘空间或调低 storage.minFreeBytes","details":{"freeBytes":301690376192,"minFreeBytes":1099511627776}}],"checkedAt":"2026-12-07T18:28:56.481Z","durationMs":7,"summary":"发现 2 个问题：drift_over_limit, free_space_low"}

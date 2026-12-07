@@ -446,6 +446,78 @@ fn daemon_lifecycle_health_ipc_and_clean_exit() {
     assert!(status.get("indexReady").is_some(), "{status}");
     let usage: Value = ipc.call("disk.usage", None).expect("disk.usage");
     assert!(usage["dataDir"].is_string(), "{usage}");
+    // `p2-disk-quota`: the additive `quota` object is part of the same IPC
+    // result the CLI serializes (12 existing fields stay unchanged).
+    for field in [
+        "dataDir",
+        "notes",
+        "secrets",
+        "authority",
+        "objects",
+        "index",
+        "audit",
+        "drift",
+        "trash",
+        "shares",
+        "backup",
+        "freeBytes",
+        "quota",
+    ] {
+        assert!(usage.get(field).is_some(), "disk.usage 缺少 {field}");
+    }
+    let quota = &usage["quota"];
+    for field in ["trash", "drift", "storage", "backup"] {
+        assert!(quota.get(field).is_some(), "disk.usage quota 缺少 {field}");
+    }
+    for field in ["usedBytes", "maxBytes", "keepDays", "over"] {
+        assert!(
+            quota["trash"].get(field).is_some(),
+            "quota.trash 缺少 {field}"
+        );
+        assert!(
+            quota["drift"].get(field).is_some(),
+            "quota.drift 缺少 {field}"
+        );
+    }
+    for field in ["freeBytes", "minFreeBytes", "below", "objectGcDays"] {
+        assert!(
+            quota["storage"].get(field).is_some(),
+            "quota.storage 缺少 {field}"
+        );
+    }
+    for field in ["maxBytes", "partMaxBytes", "maxParts"] {
+        assert!(
+            quota["backup"].get(field).is_some(),
+            "quota.backup 缺少 {field}"
+        );
+    }
+    assert!(quota["backup"].get("over").is_none());
+    // Default effective settings from appendix A.
+    assert_eq!(quota["trash"]["maxBytes"], json!(1024u64 * 1024 * 1024));
+    assert_eq!(quota["drift"]["maxBytes"], json!(512u64 * 1024 * 1024));
+    assert_eq!(
+        quota["storage"]["minFreeBytes"],
+        json!(256u64 * 1024 * 1024)
+    );
+    assert_eq!(
+        quota["backup"]["maxBytes"],
+        json!(128u64 * 1024 * 1024 * 1024)
+    );
+    assert_eq!(
+        quota["backup"]["partMaxBytes"],
+        json!(2u64 * 1024 * 1024 * 1024)
+    );
+    assert_eq!(quota["backup"]["maxParts"], json!(64));
+    // Zero/positive limits: over/below are derived from the measured values.
+    let free = usage["freeBytes"].as_u64().expect("freeBytes");
+    let min_free = quota["storage"]["minFreeBytes"]
+        .as_u64()
+        .expect("minFreeBytes");
+    assert_eq!(quota["storage"]["freeBytes"], json!(free));
+    assert_eq!(
+        quota["storage"]["below"],
+        json!(min_free > 0 && free < min_free)
+    );
     let doctor: Value = ipc
         .call(
             "doctor.check",
