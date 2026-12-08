@@ -1,2 +1,2 @@
 grain 0.1.0
-./target/x86_64-unknown-linux-musl/release/grain: ELF 64-bit LSB pie executable, x86-64, version 1 (SYSV), static-pie linked, BuildID[sha1]=3a028aa601b0c8b361ff31c9b1d5e089d97858bf, stripped
+./target/x86_64-unknown-linux-musl/release/grain: ELF 64-bit LSB pie executable, x86-64, version 1 (SYSV), static-pie linked, BuildID[sha1]=0dde6fd1711ab4b918f86ac33022115b09329aff, stripped

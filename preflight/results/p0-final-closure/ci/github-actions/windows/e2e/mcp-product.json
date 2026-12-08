@@ -6,14 +6,14 @@
         "tokenFile": {
           "is64hex": true,
           "length": 64,
-          "path": "D:\\a\\grain\\grain\\.buildtmp\\mcp-product-e2e-cd109086\\.grain\\token"
+          "path": "D:\\a\\grain\\grain\\.buildtmp\\mcp-product-e2e-9434e74e\\.grain\\token"
         }
       },
       "group": "env",
       "httpStatus": null,
       "id": "env.token_file",
       "name": "daemon token file is readable and has the documented 64-hex shape",
-      "notes": "read D:\\a\\grain\\grain\\.buildtmp\\mcp-product-e2e-cd109086\\.grain\\token (length 64, lowercase/uppercase hex); value not recorded",
+      "notes": "read D:\\a\\grain\\grain\\.buildtmp\\mcp-product-e2e-9434e74e\\.grain\\token (length 64, lowercase/uppercase hex); value not recorded",
       "ok": true,
       "status": "PASS"
     },
@@ -29,13 +29,13 @@
           "version": "0.1.0"
         },
         "httpStatus": 200,
-        "url": "http://127.0.0.1:54240/health"
+        "url": "http://127.0.0.1:53087/health"
       },
       "group": "env",
       "httpStatus": 200,
       "id": "env.health_reachable",
       "name": "product daemon /health answers (unauthenticated)",
-      "notes": "GET http://127.0.0.1:54240/health -> HTTP 200",
+      "notes": "GET http://127.0.0.1:53087/health -> HTTP 200",
       "ok": true,
       "status": "PASS"
     },
@@ -44,7 +44,7 @@
       "evidence": {
         "request": {
           "method": "GET",
-          "url": "http://127.0.0.1:54240/health"
+          "url": "http://127.0.0.1:53087/health"
         },
         "response": {
           "body": {
@@ -66,7 +66,7 @@
             },
             {
               "name": "date",
-              "value": "Sun, 06 Dec 2026 06:51:28 GMT"
+              "value": "Tue, 08 Dec 2026 21:56:22 GMT"
             }
           ],
           "httpStatus": 200
@@ -122,7 +122,7 @@
             }
           ],
           "method": "POST",
-          "url": "http://127.0.0.1:54240/mcp"
+          "url": "http://127.0.0.1:53087/mcp"
         },
         "response": {
           "body": {
@@ -139,7 +139,7 @@
               "capabilities": {
                 "tools": {}
               },
-              "instructions": "Grain 本地优先知识库。P0 提供 8 个 kb_* 工具；调用 kb_man 获取完整使用手册。",
+              "instructions": "Grain 本地优先知识库。P1 提供 14 个工具：8 个 kb_* + kb_status + 5 个 secret_*（secret_* 需要 Bearer 与 X-Grain-Agent-Key 双凭据）；调用 kb_man 获取完整使用手册。",
               "resultType": "complete",
               "supportedVersions": [
                 "2026-07-28"
@@ -154,11 +154,11 @@
             },
             {
               "name": "content-length",
-              "value": "356"
+              "value": "453"
             },
             {
               "name": "date",
-              "value": "Sun, 06 Dec 2026 06:51:28 GMT"
+              "value": "Tue, 08 Dec 2026 21:56:22 GMT"
             }
           ],
           "httpStatus": 200
@@ -214,259 +214,106 @@
             }
           ],
           "method": "POST",
-          "url": "http://127.0.0.1:54240/mcp"
+          "url": "http://127.0.0.1:53087/mcp"
         },
         "response": {
           "body": {
-            "id": 2,
+            "truncated": "{\"id\":2,\"jsonrpc\":\"2.0\",\"result\":{\"cacheScope\":\"private\",\"resultType\":\"complete\",\"tools\":[{\"annotations\":{\"destructiveHint\":false,\"idempotentHint\":false,\"readOnlyHint\":true},\"description\":\"检索本地知识库；零命中按 reason 契约返回错误而不是空成功\",\"inputSchema\":{\"additionalProperties\":false,\"properties\":{\"limit\":{\"maximum\":100,\"minimum\":1,\"type\":\"integer\"},\"project\":{\"type\":\"string\"},\"query\":{\"type\":\"string\"},\"tags\":{\"items\":{\"type\":\"string\"},\"type\":\"array\"}},\"required\":[\"query\"],\"type\":\"object\"},\"name\":\"kb_search\"},{\"annotations\":{\"destructiveHint\":false,\"idempotentHint\":false,\"readOnlyHint\":true},\"description\":\"按相对路径读取整篇 Markdown 笔记\",\"inputSchema\":{\"additionalProperties\":false,\"properties\":{\"path\":{\"description\":\"数据目录相对路径，如 notes/grain/demo.md\",\"type\":\"string\"}},\"required\":[\"path\"],\"type\":\"object\"},\"name\":\"kb_get\"},{\"annotations\":{\"destructiveHint\":false,\"idempotentHint\":false,\"readOnlyHint\":true},\"description\":\"分页列出笔记（按 path 升序）\",\"inputSchema\":{\"additionalProperties\":false,\"properties\":{\"limit\":{\"maximum\":1000,\"minimum\":1,\"type\":\"integer\"},\"offset\":{\"minimum\":0,\"type\":\"integer\"},\"project\":{\"type\":\"string\"},\"tags\":{\"items\":{\"type\":\"string\"},\"type\":\"array\"}},\"type\":\"object\"},\"name\":\"kb_list\"},{\"annotations\":{\"destructiveHint\":false,\"idempotentHint\":false,\"readOnlyHint\":false},\"description\":\"新建笔记（title/project/keywords 必填）\",\"inputSchema\":{\"additionalProperties\":false,\"properties\":{\"body\":{\"type\":\"string\"},\"created\":{\"type\":\"string\"},\"keywords\":{\"items\":{\"type\":\"string\"},\"type\":\"array\"},\"project\":{\"type\":\"string\"},\"tags\":{\"items\":{\"type\":\"string\"},\"type\":\"array\"},\"title\":{\"type\":\"string\"},\"type\":{\"type\":\"string\"}},\"required\":[\"title\",\"project\",\"keywords\"],\"type\":\"object\"},\"name\":\"kb_store\"},{\"annotations\":{\"destructiveHint\":false,\"idempotentHint\":false,\"readOnlyHint\":false},\"description\":\"更新笔记字段（path + 至少一个字段；路径不变）\",\"inputSchema\":{\"additionalProperties\":false,\"properties\":{\"body\":{\"type\":\"string\"},\"keywords\":{\"items\":{\"type\":\"string\"},\"type\":\"array\"},\"path\":{\"type\":\"string\"},\"tags\":{\"items\":{\"type\":\"string\"},\"type\":\"array\"},\"title\":{\"type\":\"string\"},\"type\":{\"type\":\"string\"}},\"required\":[\"path\"],\"type\":\"object\"},\"name\":\"kb_update\"},{\"annotations\":{\"destructiveHint\":true,\"idempotentHint\":true,\"readOnlyHint\":false},\"description\":\"删除笔记（移入回收站，可恢复）\",\"inputSchema\":{\"additionalProperties\":false,\"properties\":{\"path\":{\"type\":\"string\"}},\"required\":[\"path\"],\"type\":\"object\"},\"name\":\"kb_delete\"},{\"annotations\":{\"destructiveHint\":false,\"idempotentHint\":false,\"readOnlyHint\":false},\"description\":\"重命名笔记（同时改路径与 frontmatter；title/project 至少一项）\",\"inputSchema\":{\"additionalProperties\":false,\"properties\":{\"path\":{\"type\":\"string\"},\"project\":{\"type\":\"string\"},\"title\":{\"type\":\"string\"}},\"required\":[\"path\"],\"type\":\"object\"},\"name\":\"kb_rename\"},{\"annotations\":{\"destructiveHint\":false,\"idempotentHint\":true,\"readOnlyHint\":true},\"description\":\"输出 Grain 内置使用手册（与 grain skill 同源）\",\"inputSchema\":{\"additionalProperties\":false,\"properties\":{},\"type\":\"object\"},\"name\":\"kb_man\"},{\"annotations\":{\"destructiveHint\":false,\"idempotentHint\":false,\"readOnlyHint\":true},\"description\":\"索引健康与建议动作（与 index.status 同形，readOnly）\",\"inputSchema\":{\"additionalProperties\":false,\"properties\":{},\"type\":\"object\"},\"name\":\"kb_status\"},{\"annotations\":{\"destructiveHint\":false,\"idempotentHint\":true,\"readOnlyHint\":true},\"description\":\"分页列出密码条目元数据（path/title/created/updated；无需解锁，不解密、不写审计）\",\"inputSchema\":{\"additionalProperties\":false,\"properties\":{\"limit\":{\"maximum\":1000,\"minimum\":1,\"type\":\"integer\"},\"offset\":{\"minimum\":0,\"type\":\"integer\"}},\"type\":\"object\"},\"name\":\"secret_list\"},{\"annotations\":{\"destructiveHint\":false,\"idempotentHint\":true,\"readOnlyHint\":false},\"description\":\"读取一个密码条目的有序字段（需可解密；返回明文前写审计，HTTP 需 X-Grain-Agent-Key）\",\"inputSchema\":{\"additionalProperties\":false,\"properties\":{\"field\":{\"type\":\"string\"},\"title\":{\"type\":\"string\"}},\"required\":[\"title\"],\"type\":\"object\"},\"name\":\"secret_get\"},{\"annotations\":{\"destructiveHint\":false,\"idempotentHint\":false,\"readOnlyHint\":false},\"description\":\"整体替换一个密码条目（fields 有序且至少一项；需可解…"
+          },
+          "headers": [
+            {
+              "name": "content-type",
+              "value": "application/json"
+            },
+            {
+              "name": "content-length",
+              "value": "5608"
+            },
+            {
+              "name": "date",
+              "value": "Tue, 08 Dec 2026 21:56:22 GMT"
+            }
+          ],
+          "httpStatus": 200
+        }
+      },
+      "group": "product-http",
+      "httpStatus": 200,
+      "id": "product.tools_list",
+      "name": "tools/list returns exactly the fourteen P1 tools (8 kb_* + kb_status + 5 secret_*) with 2026-07-28 shape",
+      "notes": "tools=[\"kb_delete\", \"kb_get\", \"kb_list\", \"kb_man\", \"kb_rename\", \"kb_search\", \"kb_status\", \"kb_store\", \"kb_update\", \"secret_delete\", \"secret_get\", \"secret_list\", \"secret_resolve\", \"secret_set\"]; no Mcp-Session-Id; ttlMs/cacheScope present",
+      "ok": true,
+      "status": "PASS"
+    },
+    {
+      "error": "",
+      "evidence": {
+        "request": {
+          "body": {
+            "id": 4100,
+            "jsonrpc": "2.0",
+            "method": "tools/call",
+            "params": {
+              "_meta": {
+                "io.modelcontextprotocol/clientCapabilities": {},
+                "io.modelcontextprotocol/clientInfo": {
+                  "name": "grain-mcp-e2e/product-mode",
+                  "version": "0.1.0"
+                },
+                "io.modelcontextprotocol/protocolVersion": "2026-07-28"
+              },
+              "arguments": {},
+              "name": "secret_list"
+            }
+          },
+          "headers": [
+            {
+              "name": "Authorization",
+              "value": "<redacted>"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "Accept",
+              "value": "application/json, text/event-stream"
+            },
+            {
+              "name": "MCP-Protocol-Version",
+              "value": "2026-07-28"
+            },
+            {
+              "name": "Mcp-Method",
+              "value": "tools/call"
+            },
+            {
+              "name": "Mcp-Name",
+              "value": "secret_list"
+            }
+          ],
+          "method": "POST",
+          "url": "http://127.0.0.1:53087/mcp"
+        },
+        "response": {
+          "body": {
+            "id": 4100,
             "jsonrpc": "2.0",
             "result": {
-              "cacheScope": "private",
-              "resultType": "complete",
-              "tools": [
+              "content": [
                 {
-                  "annotations": {
-                    "destructiveHint": false,
-                    "idempotentHint": false,
-                    "readOnlyHint": true
-                  },
-                  "description": "检索本地知识库；零命中按 reason 契约返回错误而不是空成功",
-                  "inputSchema": {
-                    "additionalProperties": false,
-                    "properties": {
-                      "limit": {
-                        "maximum": 100,
-                        "minimum": 1,
-                        "type": "integer"
-                      },
-                      "project": {
-                        "type": "string"
-                      },
-                      "query": {
-                        "type": "string"
-                      },
-                      "tags": {
-                        "items": {
-                          "type": "string"
-                        },
-                        "type": "array"
-                      }
-                    },
-                    "required": [
-                      "query"
-                    ],
-                    "type": "object"
-                  },
-                  "name": "kb_search"
-                },
-                {
-                  "annotations": {
-                    "destructiveHint": false,
-                    "idempotentHint": false,
-                    "readOnlyHint": true
-                  },
-                  "description": "按相对路径读取整篇 Markdown 笔记",
-                  "inputSchema": {
-                    "additionalProperties": false,
-                    "properties": {
-                      "path": {
-                        "description": "数据目录相对路径，如 notes/grain/demo.md",
-                        "type": "string"
-                      }
-                    },
-                    "required": [
-                      "path"
-                    ],
-                    "type": "object"
-                  },
-                  "name": "kb_get"
-                },
-                {
-                  "annotations": {
-                    "destructiveHint": false,
-                    "idempotentHint": false,
-                    "readOnlyHint": true
-                  },
-                  "description": "分页列出笔记（按 path 升序）",
-                  "inputSchema": {
-                    "additionalProperties": false,
-                    "properties": {
-                      "limit": {
-                        "maximum": 1000,
-                        "minimum": 1,
-                        "type": "integer"
-                      },
-                      "offset": {
-                        "minimum": 0,
-                        "type": "integer"
-                      },
-                      "project": {
-                        "type": "string"
-                      },
-                      "tags": {
-                        "items": {
-                          "type": "string"
-                        },
-                        "type": "array"
-                      }
-                    },
-                    "type": "object"
-                  },
-                  "name": "kb_list"
-                },
-                {
-                  "annotations": {
-                    "destructiveHint": false,
-                    "idempotentHint": false,
-                    "readOnlyHint": false
-                  },
-                  "description": "新建笔记（title/project/keywords 必填）",
-                  "inputSchema": {
-                    "additionalProperties": false,
-                    "properties": {
-                      "body": {
-                        "type": "string"
-                      },
-                      "created": {
-                        "type": "string"
-                      },
-                      "keywords": {
-                        "items": {
-                          "type": "string"
-                        },
-                        "type": "array"
-                      },
-                      "project": {
-                        "type": "string"
-                      },
-                      "tags": {
-                        "items": {
-                          "type": "string"
-                        },
-                        "type": "array"
-                      },
-                      "title": {
-                        "type": "string"
-                      },
-                      "type": {
-                        "type": "string"
-                      }
-                    },
-                    "required": [
-                      "title",
-                      "project",
-                      "keywords"
-                    ],
-                    "type": "object"
-                  },
-                  "name": "kb_store"
-                },
-                {
-                  "annotations": {
-                    "destructiveHint": false,
-                    "idempotentHint": false,
-                    "readOnlyHint": false
-                  },
-                  "description": "更新笔记字段（path + 至少一个字段；路径不变）",
-                  "inputSchema": {
-                    "additionalProperties": false,
-                    "properties": {
-                      "body": {
-                        "type": "string"
-                      },
-                      "keywords": {
-                        "items": {
-                          "type": "string"
-                        },
-                        "type": "array"
-                      },
-                      "path": {
-                        "type": "string"
-                      },
-                      "tags": {
-                        "items": {
-                          "type": "string"
-                        },
-                        "type": "array"
-                      },
-                      "title": {
-                        "type": "string"
-                      },
-                      "type": {
-                        "type": "string"
-                      }
-                    },
-                    "required": [
-                      "path"
-                    ],
-                    "type": "object"
-                  },
-                  "name": "kb_update"
-                },
-                {
-                  "annotations": {
-                    "destructiveHint": true,
-                    "idempotentHint": true,
-                    "readOnlyHint": false
-                  },
-                  "description": "删除笔记（移入回收站，可恢复）",
-                  "inputSchema": {
-                    "additionalProperties": false,
-                    "properties": {
-                      "path": {
-                        "type": "string"
-                      }
-                    },
-                    "required": [
-                      "path"
-                    ],
-                    "type": "object"
-                  },
-                  "name": "kb_delete"
-                },
-                {
-                  "annotations": {
-                    "destructiveHint": false,
-                    "idempotentHint": false,
-                    "readOnlyHint": false
-                  },
-                  "description": "重命名笔记（同时改路径与 frontmatter；title/project 至少一项）",
-                  "inputSchema": {
-                    "additionalProperties": false,
-                    "properties": {
-                      "path": {
-                        "type": "string"
-                      },
-                      "project": {
-                        "type": "string"
-                      },
-                      "title": {
-                        "type": "string"
-                      }
-                    },
-                    "required": [
-                      "path"
-                    ],
-                    "type": "object"
-                  },
-                  "name": "kb_rename"
-                },
-                {
-                  "annotations": {
-                    "destructiveHint": false,
-                    "idempotentHint": true,
-                    "readOnlyHint": true
-                  },
-                  "description": "输出 Grain 内置使用手册（与 grain skill 同源）",
-                  "inputSchema": {
-                    "additionalProperties": false,
-                    "properties": {},
-                    "type": "object"
-                  },
-                  "name": "kb_man"
+                  "text": "共 0 个密码条目（本页 0 个，仅明文元数据，无需解锁）：\n",
+                  "type": "text"
                 }
               ],
-              "ttlMs": 0
+              "isError": false,
+              "resultType": "complete",
+              "structuredContent": {
+                "entries": [],
+                "limit": 100,
+                "offset": 0,
+                "total": 0
+              }
             }
           },
           "headers": [
@@ -476,11 +323,11 @@
             },
             {
               "name": "content-length",
-              "value": "3237"
+              "value": "264"
             },
             {
               "name": "date",
-              "value": "Sun, 06 Dec 2026 06:51:28 GMT"
+              "value": "Tue, 08 Dec 2026 21:56:22 GMT"
             }
           ],
           "httpStatus": 200
@@ -488,9 +335,197 @@
       },
       "group": "product-http",
       "httpStatus": 200,
-      "id": "product.tools_list",
-      "name": "tools/list returns exactly the eight P0 kb_* tools with 2026-07-28 shape",
-      "notes": "tools=[\"kb_delete\", \"kb_get\", \"kb_list\", \"kb_man\", \"kb_rename\", \"kb_search\", \"kb_store\", \"kb_update\"]; no Mcp-Session-Id; ttlMs/cacheScope present",
+      "id": "product.secret_agent_gate.list",
+      "name": "secret_list is metadata-only: no unlock/agent key required, {entries,total,limit,offset} shape",
+      "notes": "structuredContent={\"entries\":[],\"limit\":100,\"offset\":0,\"total\":0}",
+      "ok": true,
+      "status": "PASS"
+    },
+    {
+      "error": "",
+      "evidence": {
+        "request": {
+          "body": {
+            "id": 4101,
+            "jsonrpc": "2.0",
+            "method": "tools/call",
+            "params": {
+              "_meta": {
+                "io.modelcontextprotocol/clientCapabilities": {},
+                "io.modelcontextprotocol/clientInfo": {
+                  "name": "grain-mcp-e2e/product-mode",
+                  "version": "0.1.0"
+                },
+                "io.modelcontextprotocol/protocolVersion": "2026-07-28"
+              },
+              "arguments": {
+                "title": "GitHub"
+              },
+              "name": "secret_get"
+            }
+          },
+          "headers": [
+            {
+              "name": "Authorization",
+              "value": "<redacted>"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "Accept",
+              "value": "application/json, text/event-stream"
+            },
+            {
+              "name": "MCP-Protocol-Version",
+              "value": "2026-07-28"
+            },
+            {
+              "name": "Mcp-Method",
+              "value": "tools/call"
+            },
+            {
+              "name": "Mcp-Name",
+              "value": "secret_get"
+            }
+          ],
+          "method": "POST",
+          "url": "http://127.0.0.1:53087/mcp"
+        },
+        "response": {
+          "body": {
+            "id": 4101,
+            "jsonrpc": "2.0",
+            "result": {
+              "content": [
+                {
+                  "text": "错误 [E_AUTH]: HTTP MCP 的 secret_* 工具需要 X-Grain-Agent-Key 头（64 个十六进制字符，可带连字符）；kb_* 工具不需要",
+                  "type": "text"
+                }
+              ],
+              "isError": true,
+              "resultType": "complete"
+            }
+          },
+          "headers": [
+            {
+              "name": "content-type",
+              "value": "application/json"
+            },
+            {
+              "name": "content-length",
+              "value": "259"
+            },
+            {
+              "name": "date",
+              "value": "Tue, 08 Dec 2026 21:56:22 GMT"
+            }
+          ],
+          "httpStatus": 200
+        }
+      },
+      "group": "product-http",
+      "httpStatus": 200,
+      "id": "product.secret_agent_gate.missing_key",
+      "name": "HTTP secret_* requires X-Grain-Agent-Key: missing/invalid key is E_AUTH (200 + isError), no plaintext",
+      "notes": "text=错误 [E_AUTH]: HTTP MCP 的 secret_* 工具需要 X-Grain-Agent-Key 头（64 个十六进制字符，可带连字符）；kb_* 工具不需要",
+      "ok": true,
+      "status": "PASS"
+    },
+    {
+      "error": "",
+      "evidence": {
+        "request": {
+          "body": {
+            "id": 4101,
+            "jsonrpc": "2.0",
+            "method": "tools/call",
+            "params": {
+              "_meta": {
+                "io.modelcontextprotocol/clientCapabilities": {},
+                "io.modelcontextprotocol/clientInfo": {
+                  "name": "grain-mcp-e2e/product-mode",
+                  "version": "0.1.0"
+                },
+                "io.modelcontextprotocol/protocolVersion": "2026-07-28"
+              },
+              "arguments": {
+                "title": "GitHub"
+              },
+              "name": "secret_get"
+            }
+          },
+          "headers": [
+            {
+              "name": "Authorization",
+              "value": "<redacted>"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "Accept",
+              "value": "application/json, text/event-stream"
+            },
+            {
+              "name": "MCP-Protocol-Version",
+              "value": "2026-07-28"
+            },
+            {
+              "name": "Mcp-Method",
+              "value": "tools/call"
+            },
+            {
+              "name": "Mcp-Name",
+              "value": "secret_get"
+            },
+            {
+              "name": "X-Grain-Agent-Key",
+              "value": "not-a-valid-agent-key"
+            }
+          ],
+          "method": "POST",
+          "url": "http://127.0.0.1:53087/mcp"
+        },
+        "response": {
+          "body": {
+            "id": 4101,
+            "jsonrpc": "2.0",
+            "result": {
+              "content": [
+                {
+                  "text": "错误 [E_AUTH]: X-Grain-Agent-Key 格式非法：需要 64 个十六进制字符（可带连字符）",
+                  "type": "text"
+                }
+              ],
+              "isError": true,
+              "resultType": "complete"
+            }
+          },
+          "headers": [
+            {
+              "name": "content-type",
+              "value": "application/json"
+            },
+            {
+              "name": "content-length",
+              "value": "217"
+            },
+            {
+              "name": "date",
+              "value": "Tue, 08 Dec 2026 21:56:22 GMT"
+            }
+          ],
+          "httpStatus": 200
+        }
+      },
+      "group": "product-http",
+      "httpStatus": 200,
+      "id": "product.secret_agent_gate.invalid_key",
+      "name": "HTTP secret_* requires X-Grain-Agent-Key: missing/invalid key is E_AUTH (200 + isError), no plaintext",
+      "notes": "text=错误 [E_AUTH]: X-Grain-Agent-Key 格式非法：需要 64 个十六进制字符（可带连字符）",
       "ok": true,
       "status": "PASS"
     },
@@ -518,7 +553,7 @@
                   "product"
                 ],
                 "project": "mcp-e2e",
-                "title": "mcp-e2e 产品探针 539888"
+                "title": "mcp-e2e 产品探针 766982"
               },
               "name": "kb_store"
             }
@@ -550,7 +585,7 @@
             }
           ],
           "method": "POST",
-          "url": "http://127.0.0.1:54240/mcp"
+          "url": "http://127.0.0.1:53087/mcp"
         },
         "response": {
           "body": {
@@ -559,7 +594,7 @@
             "result": {
               "content": [
                 {
-                  "text": "created: notes/mcp-e2e/mcp-e2e 产品探针 539888.md",
+                  "text": "created: notes/mcp-e2e/mcp-e2e 产品探针 766982.md",
                   "type": "text"
                 }
               ],
@@ -567,7 +602,7 @@
               "resultType": "complete",
               "structuredContent": {
                 "action": "created",
-                "path": "notes/mcp-e2e/mcp-e2e 产品探针 539888.md"
+                "path": "notes/mcp-e2e/mcp-e2e 产品探针 766982.md"
               }
             }
           },
@@ -582,7 +617,7 @@
             },
             {
               "name": "date",
-              "value": "Sun, 06 Dec 2026 06:51:28 GMT"
+              "value": "Tue, 08 Dec 2026 21:56:22 GMT"
             }
           ],
           "httpStatus": 200
@@ -592,7 +627,7 @@
       "httpStatus": 200,
       "id": "product.tools_call_kb_store",
       "name": "tools/call kb_store really creates a note through the product daemon",
-      "notes": "created notes/mcp-e2e/mcp-e2e 产品探针 539888.md",
+      "notes": "created notes/mcp-e2e/mcp-e2e 产品探针 766982.md",
       "ok": true,
       "status": "PASS"
     },
@@ -614,7 +649,7 @@
                 "io.modelcontextprotocol/protocolVersion": "2026-07-28"
               },
               "arguments": {
-                "path": "notes/mcp-e2e/mcp-e2e 产品探针 539888.md"
+                "path": "notes/mcp-e2e/mcp-e2e 产品探针 766982.md"
               },
               "name": "kb_get"
             }
@@ -646,7 +681,7 @@
             }
           ],
           "method": "POST",
-          "url": "http://127.0.0.1:54240/mcp"
+          "url": "http://127.0.0.1:53087/mcp"
         },
         "response": {
           "body": {
@@ -663,16 +698,16 @@
               "resultType": "complete",
               "structuredContent": {
                 "body": "product-mode kb_store -> kb_get round trip marker mcp-e2e-product",
-                "created": "2026-12-06",
+                "created": "2026-12-08",
                 "keywords": [
                   "mcp",
                   "product"
                 ],
-                "path": "notes/mcp-e2e/mcp-e2e 产品探针 539888.md",
+                "path": "notes/mcp-e2e/mcp-e2e 产品探针 766982.md",
                 "project": "mcp-e2e",
                 "tags": [],
-                "title": "mcp-e2e 产品探针 539888",
-                "updated": "2026-12-06"
+                "title": "mcp-e2e 产品探针 766982",
+                "updated": "2026-12-08"
               }
             }
           },
@@ -687,7 +722,7 @@
             },
             {
               "name": "date",
-              "value": "Sun, 06 Dec 2026 06:51:28 GMT"
+              "value": "Tue, 08 Dec 2026 21:56:22 GMT"
             }
           ],
           "httpStatus": 200
@@ -697,7 +732,7 @@
       "httpStatus": 200,
       "id": "product.tools_call_kb_get",
       "name": "tools/call kb_get reads back the stored note unchanged",
-      "notes": "body matches (65 chars); path=notes/mcp-e2e/mcp-e2e 产品探针 539888.md",
+      "notes": "body matches (65 chars); path=notes/mcp-e2e/mcp-e2e 产品探针 766982.md",
       "ok": true,
       "status": "PASS"
     },
@@ -751,7 +786,7 @@
             }
           ],
           "method": "POST",
-          "url": "http://127.0.0.1:54240/mcp"
+          "url": "http://127.0.0.1:53087/mcp"
         },
         "response": {
           "body": {
@@ -760,7 +795,7 @@
             "result": {
               "content": [
                 {
-                  "text": "共 1 篇笔记（本页 1 篇）：\nnotes/mcp-e2e/mcp-e2e 产品探针 539888.md  mcp-e2e 产品探针 539888\n",
+                  "text": "共 1 篇笔记（本页 1 篇）：\nnotes/mcp-e2e/mcp-e2e 产品探针 766982.md  mcp-e2e 产品探针 766982\n",
                   "type": "text"
                 }
               ],
@@ -771,16 +806,16 @@
                 "limit": 100,
                 "notes": [
                   {
-                    "created": "2026-12-06",
+                    "created": "2026-12-08",
                     "keywords": [
                       "mcp",
                       "product"
                     ],
-                    "path": "notes/mcp-e2e/mcp-e2e 产品探针 539888.md",
+                    "path": "notes/mcp-e2e/mcp-e2e 产品探针 766982.md",
                     "project": "mcp-e2e",
                     "tags": [],
-                    "title": "mcp-e2e 产品探针 539888",
-                    "updated": "2026-12-06"
+                    "title": "mcp-e2e 产品探针 766982",
+                    "updated": "2026-12-08"
                   }
                 ],
                 "offset": 0,
@@ -799,7 +834,7 @@
             },
             {
               "name": "date",
-              "value": "Sun, 06 Dec 2026 06:51:28 GMT"
+              "value": "Tue, 08 Dec 2026 21:56:22 GMT"
             }
           ],
           "httpStatus": 200
@@ -809,7 +844,7 @@
       "httpStatus": 200,
       "id": "product.tools_call_kb_list",
       "name": "tools/call kb_list includes the newly stored note",
-      "notes": "project=mcp-e2e paths=[\"notes/mcp-e2e/mcp-e2e 产品探针 539888.md\"]",
+      "notes": "project=mcp-e2e paths=[\"notes/mcp-e2e/mcp-e2e 产品探针 766982.md\"]",
       "ok": true,
       "status": "PASS"
     },
@@ -852,7 +887,7 @@
             }
           ],
           "method": "POST",
-          "url": "http://127.0.0.1:54240/mcp"
+          "url": "http://127.0.0.1:53087/mcp"
         },
         "response": {
           "body": {
@@ -874,7 +909,7 @@
             },
             {
               "name": "date",
-              "value": "Sun, 06 Dec 2026 06:51:28 GMT"
+              "value": "Tue, 08 Dec 2026 21:56:22 GMT"
             }
           ],
           "httpStatus": 401
@@ -931,7 +966,7 @@
             }
           ],
           "method": "POST",
-          "url": "http://127.0.0.1:54240/mcp"
+          "url": "http://127.0.0.1:53087/mcp"
         },
         "response": {
           "body": {
@@ -953,7 +988,7 @@
             },
             {
               "name": "date",
-              "value": "Sun, 06 Dec 2026 06:51:28 GMT"
+              "value": "Tue, 08 Dec 2026 21:56:22 GMT"
             }
           ],
           "httpStatus": 401
@@ -1006,7 +1041,7 @@
             }
           ],
           "method": "POST",
-          "url": "http://127.0.0.1:54240/mcp"
+          "url": "http://127.0.0.1:53087/mcp"
         },
         "response": {
           "body": {
@@ -1028,7 +1063,7 @@
             },
             {
               "name": "date",
-              "value": "Sun, 06 Dec 2026 06:51:28 GMT"
+              "value": "Tue, 08 Dec 2026 21:56:22 GMT"
             }
           ],
           "httpStatus": 400
@@ -1081,7 +1116,7 @@
             }
           ],
           "method": "POST",
-          "url": "http://127.0.0.1:54240/mcp"
+          "url": "http://127.0.0.1:53087/mcp"
         },
         "response": {
           "body": {
@@ -1103,7 +1138,7 @@
             },
             {
               "name": "date",
-              "value": "Sun, 06 Dec 2026 06:51:28 GMT"
+              "value": "Tue, 08 Dec 2026 21:56:22 GMT"
             }
           ],
           "httpStatus": 400
@@ -1162,7 +1197,7 @@
             }
           ],
           "method": "POST",
-          "url": "http://127.0.0.1:54240/mcp"
+          "url": "http://127.0.0.1:53087/mcp"
         },
         "response": {
           "body": {
@@ -1184,7 +1219,7 @@
             },
             {
               "name": "date",
-              "value": "Sun, 06 Dec 2026 06:51:28 GMT"
+              "value": "Tue, 08 Dec 2026 21:56:22 GMT"
             }
           ],
           "httpStatus": 400
@@ -1247,7 +1282,7 @@
             }
           ],
           "method": "POST",
-          "url": "http://127.0.0.1:54240/mcp"
+          "url": "http://127.0.0.1:53087/mcp"
         },
         "response": {
           "body": {
@@ -1269,7 +1304,7 @@
             },
             {
               "name": "date",
-              "value": "Sun, 06 Dec 2026 06:51:28 GMT"
+              "value": "Tue, 08 Dec 2026 21:56:22 GMT"
             }
           ],
           "httpStatus": 400
@@ -1326,7 +1361,7 @@
             }
           ],
           "method": "POST",
-          "url": "http://127.0.0.1:54240/mcp"
+          "url": "http://127.0.0.1:53087/mcp"
         },
         "response": {
           "body": {
@@ -1352,7 +1387,7 @@
             },
             {
               "name": "date",
-              "value": "Sun, 06 Dec 2026 06:51:28 GMT"
+              "value": "Tue, 08 Dec 2026 21:56:22 GMT"
             }
           ],
           "httpStatus": 400
@@ -1406,7 +1441,7 @@
             }
           ],
           "method": "POST",
-          "url": "http://127.0.0.1:54240/mcp"
+          "url": "http://127.0.0.1:53087/mcp"
         },
         "response": {
           "body": {
@@ -1434,7 +1469,7 @@
             },
             {
               "name": "date",
-              "value": "Sun, 06 Dec 2026 06:51:28 GMT"
+              "value": "Tue, 08 Dec 2026 21:56:22 GMT"
             }
           ],
           "httpStatus": 200
@@ -1467,7 +1502,7 @@
             }
           ],
           "method": "GET",
-          "url": "http://127.0.0.1:54240/mcp"
+          "url": "http://127.0.0.1:53087/mcp"
         },
         "response": {
           "body": {
@@ -1484,7 +1519,7 @@
             },
             {
               "name": "date",
-              "value": "Sun, 06 Dec 2026 06:51:28 GMT"
+              "value": "Tue, 08 Dec 2026 21:56:22 GMT"
             }
           ],
           "httpStatus": 405
@@ -1517,7 +1552,7 @@
             }
           ],
           "method": "DELETE",
-          "url": "http://127.0.0.1:54240/mcp"
+          "url": "http://127.0.0.1:53087/mcp"
         },
         "response": {
           "body": {
@@ -1534,7 +1569,7 @@
             },
             {
               "name": "date",
-              "value": "Sun, 06 Dec 2026 06:51:28 GMT"
+              "value": "Tue, 08 Dec 2026 21:56:22 GMT"
             }
           ],
           "httpStatus": 405
@@ -1549,8 +1584,8 @@
       "status": "PASS"
     }
   ],
-  "generatedAtUnix": 1796539888,
-  "generatedAtUtc": "2026-12-06T06:51:28Z",
+  "generatedAtUnix": 1796766982,
+  "generatedAtUtc": "2026-12-08T21:56:22Z",
   "host": {
     "arch": "x86_64",
     "cargo": "cargo 1.100.1 (3acc79c0c 2026-11-05)",
@@ -1572,20 +1607,20 @@
     "exitCode": 0,
     "failed": 0,
     "pass": true,
-    "passed": 18,
+    "passed": 21,
     "skipped": 0,
-    "total": 18
+    "total": 21
   },
   "target": {
-    "healthUrl": "http://127.0.0.1:54240/health",
-    "input": "http://127.0.0.1:54240/mcp",
-    "mcpUrl": "http://127.0.0.1:54240/mcp"
+    "healthUrl": "http://127.0.0.1:53087/health",
+    "input": "http://127.0.0.1:53087/mcp",
+    "mcpUrl": "http://127.0.0.1:53087/mcp"
   },
   "task": "p0-closeout task 4.7 - run the 2026-07-28 stateless HTTP assertions against a real Grain product daemon /mcp",
   "tokenFile": {
     "is64hex": true,
     "length": 64,
-    "path": "D:\\a\\grain\\grain\\.buildtmp\\mcp-product-e2e-cd109086\\.grain\\token"
+    "path": "D:\\a\\grain\\grain\\.buildtmp\\mcp-product-e2e-9434e74e\\.grain\\token"
   },
   "uncovered": [
     "server-side concurrency/load behavior",

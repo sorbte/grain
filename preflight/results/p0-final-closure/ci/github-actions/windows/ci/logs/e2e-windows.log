@@ -1,46 +1,142 @@
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.31s
-     Running tests\e2e_acceptance.rs (target\debug\build\grain/71653bb500b2bf08\out\e2e_acceptance-71653bb500b2bf08.exe)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.46s
+     Running tests\e2e_acceptance.rs (target\debug\build\grain/6b76fff75b4cb6f3\out\e2e_acceptance-6b76fff75b4cb6f3.exe)
 
-running 19 tests
-test bench_tolerance_multiplier_contract ... E2E_CASE	bench_tolerance_multiplier_contract	pass	687	默认 1.20 运行成功 docs=4；--tolerance 1.20 接受；0.20/0.9/0/-0.2 均为 E_INVALID exit=2
+running 62 tests
+test acceptance7_secrets_chain ... E2E_CASE	acceptance7_secrets_chain	pass	20684	init→unlock→set→get→resolve(2/3)→passwd→recovery→冷拷贝全部可读；审计 cli read=2 resolve=2，无明文
 ok
-test cli_contract_exit_codes_and_json_stdout ... E2E_CASE	cli_contract_exit_codes_and_json_stdout	pass	8283	status=0、未知命令=2、notes get=3、零命中=1（reason=no_results）
+test audit_append_p95_and_fail_closed_probe ... E2E_CASE	audit_append_p95	pass	25	samples=40 p95Ms=0.426 probe=E_IO notesExit=0
 ok
-test crash_recovery_drift_restore_interrupted ... E2E_CASE	crash_recovery_drift_restore_interrupted	pass	20106	留证 D:\a\grain\grain\.buildtmp\.tmpIN6jTY\.grain\drift\20261206T064116Z\notes\drift\漂移崩溃笔记.md 后 kill；重启 73.9µs 内还原权威 len=176 fnv1a=aca8e040db3b48e9；外部字节仍在留证、无残留 intent
+test audit_child_append_worker ... ok
+test audit_fail_closed_ipc_doctor_and_notes_availability ... E2E_CASE	audit_fail_closed	pass	18926	tailExit=3 summaryExit=3 doctorExit=3 notesExit=0 codes=["audit.damaged", "audit.corrupt_line"]
 ok
-test crash_recovery_index_rebuild_interrupted ... E2E_CASE	crash_recovery_index_rebuild_interrupted	pass	20043	100 篇语料；重建代际 000000000002 出现后 kill daemon（rebuild CLI 退 Some(3)）；重启 status state=ok indexReady=true 检索=100（非诚实 ok=false）；再次 rebuild 后 ok、检索=100
+test audit_fail_closed_secrets ... E2E_CASE	audit_fail_closed_secrets	pass	23122	审计损坏：get/resolve E_IO 零明文，list 仍可用（fail-closed）
 ok
-test crash_recovery_mid_write_kill_has_unique_result ... E2E_CASE	crash_recovery_mid_write_kill_has_unique_result	pass	15390	小笔记 notes/crash/崩溃前小笔记.md 完整；in-flight 请求 1049971B（kill 时已成功返回）；崩溃后 intent=0 个 []；重启 recovery：2026-12-06T06:41:58.344Z INFO pid=7240 recovery 完成 intents=0 converged=0 indexRepaired=0 degraded=false；大笔记 len=1048576 fnv1a=449b98b627a2048f 结果=完整存在且字节一致
+test audit_hard_kill_during_append_is_recoverable ... E2E_CASE	audit_hard_kill	pass	6484	acked=300 retained=300 tailLines=300 repairRepaired=true
 ok
-test crash_recovery_restart_and_second_instance_lock ... E2E_CASE	crash_recovery_restart_and_second_instance_lock	pass	15037	kill pid=6228 → restart pid=9640，2 篇笔记一致；第二实例 E_LOCKED=9640
+test audit_missing_current_continues_from_last_segment ... E2E_CASE	audit_missing_current	pass	20935	records=4 tailLines=4
 ok
-test crash_recovery_sqlite_wal_and_shm_residue ... E2E_CASE	crash_recovery_sqlite_wal_and_shm_residue	pass	17027	硬杀后残留 wal=234872B shm=32768B；重启 recovery：2026-12-06T06:42:28.575Z INFO pid=1912 recovery 完成 intents=0 converged=0 indexRepaired=0 degraded=false；3 篇正文一致、权威行数一致
+test audit_rotation_crash_restart_keeps_fsynced_rows ... E2E_CASE	audit_rotation_crash	pass	6936	step=1 acked=856 retained=856 tailLines=856
+E2E_CASE	audit_rotation_crash	pass	6888	step=2 acked=856 retained=856 tailLines=856
+E2E_CASE	audit_rotation_crash	pass	7656	step=3 acked=1712 retained=1712 tailLines=1000
+E2E_CASE	audit_rotation_crash	pass	9582	step=4 acked=1712 retained=1712 tailLines=1000
+E2E_CASE	audit_rotation_crash	pass	9580	step=5 acked=1712 retained=1712 tailLines=1000
 ok
-test crash_recovery_trash_restore_after_kill ... E2E_CASE	crash_recovery_trash_restore_after_kill	pass	14936	kb_delete → kill → 重启 trash 行 ae9b62a64af799a73a8b945e65b96397 可列；restore 后 len=176 fnv1a=2b686aedf028fc0b 字节一致
+test audit_startup_repair_and_read_queries ... E2E_CASE	audit_startup_repair	pass	31672	truncatedBytes=256 tailLines=1 repairEvents=1
 ok
-test daemon_lifecycle_start_health_record_stop ... E2E_CASE	daemon_lifecycle_start_health_record_stop	pass	20992	pid=2784 port=53439 默认设置；stop 后 pid=null、进程退出、可再次启动
+test backup_curate_kill_9_between_phases_preserves_pending ... E2E_CASE	backup_curate_kill_9_between_phases_preserves_pending	pass	42120	curate 两阶段之间 kill -9 → pending 保留 + doctor backup.curation_pending(exit 3) + resume 完成 通过
 ok
-test daemon_start_fails_fast_when_child_exits_before_ready ... E2E_CASE	daemon_start_fails_fast_when_child_exits_before_ready	pass	82	elapsed=62.9269ms、exit=3、无残留 daemon
+test backup_curate_two_phase_between_daemon_actions_and_resume ... E2E_CASE	backup_curate_two_phase_between_daemon_actions_and_resume	pass	50818	curate phase1 零改动 + 两阶段间 daemon 写入 + resume add/skip + 清理 + 不重复恢复 通过
 ok
-test degraded_startup_reconcile_timeout_write_busy_read_old_and_restart ... E2E_CASE	degraded_startup_reconcile_timeout_write_busy_read_old_and_restart	pass	39201	对账超预算→state=degraded ready=false indexReady=false、写 E_BUSY（无新文件）、读旧代际 notes/grain/降级对账笔记.md 与检索可用、doctor 修复命令、daemon.log 记录一次；重启后 ready/indexReady 恢复
-ok
-test doctor_fix_acl_bootstrap_replaces_explicit_everyone_ace_without_daemon ... E2E_CASE	doctor_fix_acl_bootstrap_replaces_explicit_everyone_ace_without_daemon	pass	6534	bootstrap fix exit=Some(0)；显式 Everyone ACE 已清除
-ok
-test index_rebuild_conflict_and_accept_external ... E2E_CASE	index_rebuild_conflict_and_accept_external	pass	8329	E_CONFLICT 含路径 notes/grain/重建冲突笔记.md（exit 3）；--accept-external 后正文含外部标记并重建 rows=
-ok
-test mcp_http_8mib_round_trip_and_limits ... E2E_CASE	mcp_http_8mib_round_trip_and_limits	pass	17175	len=8388608 fnv1a=c124480f73cbba0d 经 MCP kb_get 与 IPC notes.get 完整往返；8MiB+1/U+0007 被 E_INVALID 拒绝；全换行最坏转义 notes/grainescape/八兆全换行最坏转义.md: HTTP 请求 16777601B → kb_get 响应 33554777B，len=8388608 fnv1a=48d06fbb20222325 字节一致
-ok
-test mcp_http_tools_auth_version_and_crud ... E2E_CASE	mcp_http_tools_auth_version_and_crud	pass	8268	8 tools; CJK note notes/知识库/缓存穿透与连接池.md; 401/400 gates; CRUD 一致
-ok
-test non_ascii_data_dir_and_long_paths ... E2E_CASE	non_ascii_data_dir_and_long_paths	pass	8315	数据目录 D:\a\grain\grain\.buildtmp\.tmpBMNEJP\Grain 数据 目录\知识库 space 层；非 ASCII 笔记 notes/知识库/非ASCII数据目录笔记.md（len=45）；长标题路径 139
-ok
-test stdio_proxy_mirrors_http_and_exits_zero ... E2E_CASE	stdio_proxy_mirrors_http_and_exits_zero	pass	8272	8 个工具、kb_list 1 条与 HTTP 一致；EOF 退出 0，stdout 无日志污染
-ok
-test watch_drift_restore_and_evidence ... E2E_CASE	watch_drift_restore_and_evidence	pass	13590	外部字节已留证 D:\a\grain\grain\.buildtmp\.tmp9NNJqD\.grain\drift\20261206T064456Z\notes\grain\漂移还原笔记.md（len=212 fnv1a=c9bfae2e6e750c94）并还原权威 len=178 fnv1a=e40b7c0ad77aece7
-ok
-test windows_non_ascii_notes_and_doctor ... E2E_CASE	windows_non_ascii_notes_and_doctor	pass	8332	非 ASCII 路径 notes/知识库/非ASCII笔记：缓存穿透与连接池.md；长标题路径 139；doctor 健康=0、发现=3、fix-acl=Some(0)
+test backup_daemon_curate_resume_100_no_watcher_drift ... E2E_CASE	backup_daemon_curate_resume_100_no_watcher_drift	pass	22178	daemon curate+resume 100 notes: 读可用 + drift.restored=0 通过
 ok
 
-test result: ok. 19 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 250.62s
+thread 'backup_daemon_merge_600_reads_and_no_watcher_drift' (5360) panicked at crates\grain\tests\e2e_acceptance.rs:8437:13:
+merge hold: child exited early (ExitStatus(ExitStatus(3))) instead of parking
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+test backup_daemon_merge_600_reads_and_no_watcher_drift ... E2E_CASE	backup_daemon_merge_600_reads_and_no_watcher_drift	fail	19992	merge hold: child exited early (ExitStatus(ExitStatus(3))) instead of parking
+FAILED
+test backup_daemon_replace_600_notes_no_watcher_drift ... E2E_CASE	backup_daemon_replace_600_notes_no_watcher_drift	pass	24833	daemon replace 600 notes: files+authority 与包一致，drift.restored=0，证据目录=0 通过
+ok
+test backup_export_single_package_strict_verifier ... E2E_CASE	backup_export_single_package_strict_verifier	pass	8394	单包 files=5 note_paths=2 bytes=2461 skipped_hint=ok 严格校验通过
+ok
+test backup_export_split_overwrite_and_disk_full ... E2E_CASE	backup_export_split_overwrite_and_disk_full	pass	13077	分包 parts=2->1 bytes=1731820->288640 覆盖/旧卷清理/无关文件保留/无--yes冲突/size_limit零写入/disk_full零写入 全部通过
+ok
+test backup_import_acceptance16_split_package_and_corrupt_part_zero_change ... E2E_CASE	backup_import_acceptance16_split_package_and_corrupt_part_zero_change	pass	20585	parts=2 坏卷/缺卷 E_IO 零改动 + 分包导入 splitacceptmarkx 通过
+ok
+test backup_import_acceptance25_authority_disaster_recovery ... E2E_CASE	backup_import_acceptance25_authority_disaster_recovery	pass	33147	移走 authority → rebuild --accept-external → secret_get 可读；有备份 offline replace 恢复 通过
+ok
+test backup_import_acceptance8_export_then_ipc_merge_matches_package ... E2E_CASE	backup_import_acceptance8_export_then_ipc_merge_matches_package	pass	18800	packageSha256=e6adb48b46b55412a50744f1be9e0aa3f46140f8112606ede082777e5212482d restoreId/mode/counts + notes/search/vault list/secret_get 一致 通过
+ok
+test backup_import_busy_surface_and_no_late_success ... E2E_CASE	backup_import_busy_surface_and_no_late_success	pass	18832	导入期 settings/index/doctor/notes.get/kb_store → E_BUSY 且无迟到成功 通过
+ok
+test backup_import_cli_contract_branches ... E2E_CASE	backup_import_cli_contract_branches	pass	16541	CLI 进程级：replace 无 --yes 退 2、未知 --resume 退 3、curate+replace 退 2，均零改动 通过
+ok
+test backup_merge_conflict_policies_and_observable_state ... E2E_CASE	backup_merge_conflict_policies_and_observable_state	pass	80004	conflict/ours/theirs + trash restore + provenance + search 全部通过
+ok
+test backup_merge_keep_both_and_suffix_exhaustion ... E2E_CASE	backup_merge_keep_both_and_suffix_exhaustion	pass	44828	keep-both 新路径 + provenance + -999 耗尽 E_CONFLICT 零写入 全部通过
+ok
+test backup_merge_kill_9_mid_import_converges_then_resumes ... E2E_CASE	backup_merge_kill_9_mid_import_converges_then_resumes	pass	38053	merge 中途 kill -9 → 启动恢复收敛（行=文件、无半写入）→ 无策略重试 E_CONFLICT → ours 重试补齐 通过
+ok
+test backup_merge_respects_free_space_precheck ... E2E_CASE	backup_merge_respects_free_space_precheck	pass	29312	1 TiB 阈值 → E_IO disk_full 零改动 通过
+ok
+test backup_merge_secrets_and_vault_adoption_locked_state ... E2E_CASE	backup_merge_secrets_and_vault_adoption_locked_state	pass	27213	vaultId=8b3343c4a2814076b3f8d494244b61f5 锁定态导入 + vault list + 解锁后 secret get 通过
+ok
+test backup_merge_vault_mismatch_is_invalid_with_zero_writes ... E2E_CASE	backup_merge_vault_mismatch_is_invalid_with_zero_writes	pass	8276	vault 不一致 → E_INVALID vault_mismatch 零写入 通过
+ok
+test backup_offline_converges_crashed_restore_site_before_import ... E2E_CASE	backup_offline_converges_crashed_restore_site_before_import	pass	25016	offline 导入先收敛 applying 崩溃现场 → daemon start 不回滚、无 rolled_back、doctor 无未收敛提示 通过
+ok
+test backup_offline_merge_and_replace_supported ... E2E_CASE	backup_offline_merge_and_replace_supported	pass	50829	offline merge/replace + marker/index + daemon restart 不重复恢复 通过
+ok
+test backup_offline_quarantines_corrupt_authority ... E2E_CASE	backup_offline_quarantines_corrupt_authority	pass	27277	损坏权威隔离（authority-corrupt-20261208T214029Z+recoveredAuthority）→ 导入 → daemon 启动 通过
+ok
+test backup_offline_requires_the_daemon_lock ... E2E_CASE	backup_offline_requires_the_daemon_lock	pass	18675	daemon 运行中 --offline → E_LOCKED(pid=8860) 且 IPC 导入成功 通过
+ok
+test backup_replace_kill_9_phase_matrix_converges ... E2E_CASE	backup_replace_kill_9_phase_matrix_converges	pass	149941	staging=ok validated=ok moving-aside=ok applying=ok rebuilding-index=ok rolling-back=ok completed=ok
+ok
+test backup_replace_respects_free_space_precheck ... E2E_CASE	backup_replace_respects_free_space_precheck	pass	27214	1 TiB 阈值 → E_IO disk_full 零改动 通过
+ok
+test backup_replace_swap_restores_package_and_preserves_old_data ... E2E_CASE	backup_replace_swap_restores_package_and_preserves_old_data	pass	40119	replace notes=1 marker={"notes":1,"secrets":0} trash=1 全部通过
+ok
+test backup_vault_rollback_restores_vault_session_in_running_daemon ... E2E_CASE	backup_vault_rollback_restores_vault_session_in_running_daemon	pass	27383	startup recovery rollback restored old vault 9df47df8fe44090de17b9c3b5b8941da；同进程 vault status/unlock/secret_get 正确（W-2.1）通过
+ok
+test bench_tolerance_multiplier_contract ... E2E_CASE	bench_tolerance_multiplier_contract	pass	808	默认 1.20 运行成功 docs=4；--tolerance 1.20 接受；0.20/0.9/0/-0.2 均为 E_INVALID exit=2
+ok
+test cli_contract_exit_codes_and_json_stdout ... E2E_CASE	cli_contract_exit_codes_and_json_stdout	pass	8260	status=0、未知命令=2、notes get=3、零命中=1（reason=no_results）
+ok
+test cli_secret_flow ... E2E_CASE	cli_secret_flow	pass	8460	set/list/get/delete/restore + vault get 全链路；stdout 纪律/退出码/审计 cli 通道正确
+ok
+test crash_recovery_drift_restore_interrupted ... E2E_CASE	crash_recovery_drift_restore_interrupted	pass	20073	留证 D:\a\grain\grain\.buildtmp\.tmp5jIMzs\.grain\drift\20261208T214526Z\notes\drift\漂移崩溃笔记.md 后 kill；重启 37.3µs 内还原权威 len=176 fnv1a=c7dac2837edb2f95；外部字节仍在留证、无残留 intent
+ok
+test crash_recovery_index_rebuild_interrupted ... E2E_CASE	crash_recovery_index_rebuild_interrupted	pass	20713	100 篇语料；重建代际 000000000002 出现后 kill daemon（rebuild CLI 退 Some(3)）；重启 status state=ok indexReady=true 检索=100（非诚实 ok=false）；再次 rebuild 后 ok、检索=100
+ok
+test crash_recovery_mid_write_kill_has_unique_result ... E2E_CASE	crash_recovery_mid_write_kill_has_unique_result	pass	15482	小笔记 notes/crash/崩溃前小笔记.md 完整；in-flight 请求 1049971B（kill 时连接被中断（无完整成功响应））；崩溃后 intent=1 个 ["write:authority_committed"]；重启 recovery：2026-12-08T21:46:08.539Z INFO pid=5644 recovery 完成 intents=1 converged=1 indexRepaired=0 degraded=false；大笔记 len=1048576 fnv1a=449b98b627a2048f 结果=完整存在且字节一致
+ok
+test crash_recovery_restart_and_second_instance_lock ... E2E_CASE	crash_recovery_restart_and_second_instance_lock	pass	15063	kill pid=3808 → restart pid=5296，2 篇笔记一致；第二实例 E_LOCKED=5296
+ok
+test crash_recovery_sqlite_wal_and_shm_residue ... E2E_CASE	crash_recovery_sqlite_wal_and_shm_residue	pass	14958	硬杀后残留 wal=234872B shm=32768B；重启 recovery：2026-12-08T21:46:38.514Z INFO pid=1304 recovery 完成 intents=0 converged=0 indexRepaired=0 degraded=false；3 篇正文一致、权威行数一致
+ok
+test crash_recovery_trash_restore_after_kill ... E2E_CASE	crash_recovery_trash_restore_after_kill	pass	14954	kb_delete → kill → 重启 trash 行 618de99c2cd4b6da0bae79f891c678ed 可列；restore 后 len=176 fnv1a=82f2272143dbf1ff 字节一致
+ok
+test daemon_lifecycle_start_health_record_stop ... E2E_CASE	daemon_lifecycle_start_health_record_stop	pass	22978	pid=4152 port=52056 默认设置；stop 后 pid=null、进程退出、可再次启动
+ok
+test daemon_start_fails_fast_when_child_exits_before_ready ... E2E_CASE	daemon_start_fails_fast_when_child_exits_before_ready	pass	133	elapsed=117.417ms、exit=3、无残留 daemon
+ok
+test degraded_startup_reconcile_timeout_write_busy_read_old_and_restart ... E2E_CASE	degraded_startup_reconcile_timeout_write_busy_read_old_and_restart	pass	41269	对账超预算→state=degraded ready=false indexReady=false、写 E_BUSY（无新文件）、读旧代际 notes/grain/降级对账笔记.md 与检索可用、doctor 修复命令、daemon.log 记录一次；重启后 ready/indexReady 恢复
+ok
+test disk_quota_report_doctor_and_write_precheck ... E2E_CASE	disk_quota_report_doctor_and_write_precheck	pass	8717	quota fields/over/below + doctor exit 3 + E_IO refusal + zero reset verified
+ok
+test doctor_fix_acl_bootstrap_replaces_explicit_everyone_ace_without_daemon ... E2E_CASE	doctor_fix_acl_bootstrap_replaces_explicit_everyone_ace_without_daemon	pass	4420	bootstrap fix exit=Some(0)；显式 Everyone ACE 已清除
+ok
+test e2e_internal_replace_phase_crash_helper ... ignored, internal helper: spawned by backup_replace_kill_9_phase_matrix
+test e2e_internal_restore_phase_crash_helper ... ignored, internal helper: spawned by restore_phase_crash_recovery_kill_9
+test index_rebuild_conflict_and_accept_external ... E2E_CASE	index_rebuild_conflict_and_accept_external	pass	8367	E_CONFLICT 含路径 notes/grain/重建冲突笔记.md（exit 3）；--accept-external 后正文含外部标记并重建 rows=
+ok
+test mcp_http_8mib_round_trip_and_limits ... E2E_CASE	mcp_http_8mib_round_trip_and_limits	pass	17920	len=8388608 fnv1a=c124480f73cbba0d 经 MCP kb_get 与 IPC notes.get 完整往返；8MiB+1/U+0007 被 E_INVALID 拒绝；全换行最坏转义 notes/grainescape/八兆全换行最坏转义.md: HTTP 请求 16777601B → kb_get 响应 33554777B，len=8388608 fnv1a=48d06fbb20222325 字节一致
+ok
+test mcp_http_secret_agent_gate ... E2E_CASE	mcp_http_secret_agent_gate	pass	8270	14 工具；无 key/invalid key/吊销后均 E_AUTH；有效 key 读取明文且审计 mcp-agent-ci；kb_* 不受影响；日志/审计无明文
+ok
+test mcp_http_tools_auth_version_and_crud ... E2E_CASE	mcp_http_tools_auth_version_and_crud	pass	8318	8 tools; CJK note notes/知识库/缓存穿透与连接池.md; 401/400 gates; CRUD 一致
+ok
+test non_ascii_data_dir_and_long_paths ... E2E_CASE	non_ascii_data_dir_and_long_paths	pass	8313	数据目录 D:\a\grain\grain\.buildtmp\.tmpeKxjsI\Grain 数据 目录\知识库 space 层；非 ASCII 笔记 notes/知识库/非ASCII数据目录笔记.md（len=45）；长标题路径 139
+ok
+test restore_phase_crash_recovery_kill_9_converges_each_phase ... E2E_CASE	restore_phase_crash_recovery_kill_9_converges_each_phase	pass	122282	staging=ok validated=ok moving-aside=ok applying=ok rebuilding-index=ok rolling-back=ok
+ok
+test scale_50k_restore_observation ... ignored, informational 50k observation (task 10.7); run explicitly with --ignored
+test stdio_proxy_mirrors_http_and_exits_zero ... E2E_CASE	stdio_proxy_mirrors_http_and_exits_zero	pass	8301	14 个工具、kb_list 1 条与 HTTP 一致；EOF 退出 0，stdout 无日志污染
+ok
+test stdio_secret_authorization ... E2E_CASE	stdio_secret_authorization	pass	8315	stdio 锁定 E_AUTH、kb_* 不受影响、解锁后读取成功且审计通道 mcp
+ok
+test watch_drift_restore_and_evidence ... E2E_CASE	watch_drift_restore_and_evidence	pass	8444	外部字节已留证 D:\a\grain\grain\.buildtmp\.tmpZ6K215\.grain\drift\20261208T215129Z\notes\grain\漂移还原笔记.md（len=212 fnv1a=6405abc5e6347698）并还原权威 len=178 fnv1a=2a4ce3838f2e25b3
+ok
+test windows_non_ascii_notes_and_doctor ... E2E_CASE	windows_non_ascii_notes_and_doctor	pass	8398	非 ASCII 路径 notes/知识库/非ASCII笔记：缓存穿透与连接池.md；长标题路径 139；doctor 健康=0、发现=3、fix-acl=Some(0)
+ok
 
+failures:
+
+failures:
+    backup_daemon_merge_600_reads_and_no_watcher_drift
+
+test result: FAILED. 58 passed; 1 failed; 3 ignored; 0 measured; 0 filtered out; finished in 1449.22s
+
+error: test failed, to rerun pass `-p grain --test e2e_acceptance`
 

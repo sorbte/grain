@@ -1,6 +1,11 @@
+[1m[92m   Compiling[0m constant_time_eq v0.6.2
+[1m[92m   Compiling[0m zlib-rs v0.6.9
+[1m[92m   Compiling[0m typed-path v0.13.0
+[1m[92m   Compiling[0m flate2 v1.1.11
+[1m[92m   Compiling[0m zip v9.9.0
 [1m[92m   Compiling[0m grain-core v0.1.0 (/home/runner/work/grain/grain/crates/grain-core)
-[1m[92m   Compiling[0m grain-bench v0.1.0 (/home/runner/work/grain/grain/crates/grain-bench)
 [1m[92m   Compiling[0m grain-cli v0.1.0 (/home/runner/work/grain/grain/crates/grain-cli)
+[1m[92m   Compiling[0m grain-bench v0.1.0 (/home/runner/work/grain/grain/crates/grain-bench)
 [1m[92m   Compiling[0m grain-server v0.1.0 (/home/runner/work/grain/grain/crates/grain-server)
 [1m[92m   Compiling[0m grain v0.1.0 (/home/runner/work/grain/grain/crates/grain)
-[1m[92m    Finished[0m `release` profile [optimized] target(s) in 1m 03s
+[1m[92m    Finished[0m `release` profile [optimized] target(s) in 1m 55s

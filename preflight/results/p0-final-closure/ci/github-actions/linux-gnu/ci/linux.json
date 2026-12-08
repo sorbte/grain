@@ -5,10 +5,10 @@
   "task": "p0-closeout tasks 5.2/5.3/5.5 - local CI matrix (Linux x64, ext4) with machine-readable evidence",
   "status": "pass",
   "statusSemantics": "pass = every stage executed and passed; partial = some stages were skipped via ONLY/SKIP_* (honest partial evidence); failed = at least one executed stage failed; blocked = environment is not a valid ext4/native-Linux environment for the full matrix. No failed stage is reported as pass.",
-  "generatedAt": "2026-12-06T06:40:05Z",
-  "totalWallMs": 222000,
+  "generatedAt": "2026-12-08T21:25:56Z",
+  "totalWallMs": 491000,
   "repoRoot": "/home/runner/work/grain/grain",
-  "gitHead": "cc55a2a81422339a4a3df90669d8a2e4d57d5b24",
+  "gitHead": "f6540358a38e118c560703fa898c18b93da3f7bd",
   "gitDirtyFiles": 13,
   "environment": {
     "kernel": "Linux 6.8.0-1073-azure x86_64",
@@ -40,7 +40,7 @@
       "ok": true,
       "skipped": false,
       "exitCode": 0,
-      "elapsedMs": 977,
+      "elapsedMs": 1207,
       "log": "preflight/results/p0-closeout/ci/logs/smoke-linux.log"
     },
     {
@@ -49,7 +49,7 @@
       "ok": true,
       "skipped": false,
       "exitCode": 0,
-      "elapsedMs": 338,
+      "elapsedMs": 928,
       "log": "preflight/results/p0-closeout/ci/logs/fmt-linux.log"
     },
     {
@@ -58,7 +58,7 @@
       "ok": true,
       "skipped": false,
       "exitCode": 0,
-      "elapsedMs": 98,
+      "elapsedMs": 109,
       "log": "preflight/results/p0-closeout/ci/logs/fmt-mcp-e2e-linux.log"
     },
     {
@@ -67,7 +67,7 @@
       "ok": true,
       "skipped": false,
       "exitCode": 0,
-      "elapsedMs": 4340,
+      "elapsedMs": 12179,
       "log": "preflight/results/p0-closeout/ci/logs/clippy-linux.log"
     },
     {
@@ -76,7 +76,7 @@
       "ok": true,
       "skipped": false,
       "exitCode": 0,
-      "elapsedMs": 1405,
+      "elapsedMs": 906,
       "log": "preflight/results/p0-closeout/ci/logs/clippy-mcp-e2e-linux.log"
     },
     {
@@ -85,7 +85,7 @@
       "ok": true,
       "skipped": false,
       "exitCode": 0,
-      "elapsedMs": 41873,
+      "elapsedMs": 135190,
       "log": "preflight/results/p0-closeout/ci/logs/test-linux.log"
     },
     {
@@ -94,7 +94,7 @@
       "ok": true,
       "skipped": false,
       "exitCode": 0,
-      "elapsedMs": 46994,
+      "elapsedMs": 112129,
       "log": "preflight/results/p0-closeout/ci/logs/e2e-linux.log"
     },
     {
@@ -103,7 +103,7 @@
       "ok": true,
       "skipped": false,
       "exitCode": 0,
-      "elapsedMs": 63284,
+      "elapsedMs": 115147,
       "log": "preflight/results/p0-closeout/ci/logs/build-release-linux.log"
     },
     {
@@ -112,7 +112,7 @@
       "ok": true,
       "skipped": false,
       "exitCode": 0,
-      "elapsedMs": 62102,
+      "elapsedMs": 112828,
       "log": "preflight/results/p0-closeout/ci/logs/build-musl-linux.log"
     },
     {
@@ -130,7 +130,7 @@
       "ok": true,
       "skipped": false,
       "exitCode": 0,
-      "elapsedMs": 319,
+      "elapsedMs": 328,
       "log": "preflight/results/p0-closeout/ci/logs/bench-linux.log"
     }
   ],

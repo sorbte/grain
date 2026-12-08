@@ -4,10 +4,10 @@
   "task": "p0-closeout task 5.4 - Windows cross-session/RDP single-instance probe (WTS session enumeration + scheduled interactive task second instance)",
   "status": "blocked",
   "statusSemantics": "pass = a second interactive WTS session existed, a scheduled interactive task launched grain daemon start --foreground in a different session id, and it was rejected with E_LOCKED mentioning the holding pid; blocked = no second interactive session (or scheduled-task facility unavailable) so the cross-session behavior is UNVERIFIED, no pass is claimed; failed = the probe ran and did not observe the documented rejection.",
-  "generatedAt": "2026-12-06T06:51:37.2876148+00:00",
-  "totalWallMs": 3203,
+  "generatedAt": "2026-12-08T21:56:32.4937499+00:00",
+  "totalWallMs": 3989,
   "repoRoot": "D:\\a\\grain\\grain",
-  "gitHead": "cc55a2a81422339a4a3df90669d8a2e4d57d5b24",
+  "gitHead": "f6540358a38e118c560703fa898c18b93da3f7bd",
   "gitDirtyFiles": 20,
   "host": {
     "os": "Microsoft Windows NT 10.0.26100.0",

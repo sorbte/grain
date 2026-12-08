@@ -5,8 +5,8 @@
   "status": "pass",
   "statusSemantics": "pass = build + temporary real daemon start (/health.ready and indexReady) + grain-mcp-e2e --target-url exit 0 with failed=0 + clean daemon stop. Product cases themselves are in mcp-product.json (written by the tool, not edited here).",
   "failureReason": "",
-  "generatedAt": "2026-12-06T06:51:32.9432700+00:00",
-  "totalWallMs": 133405,
+  "generatedAt": "2026-12-08T21:56:26.8770710+00:00",
+  "totalWallMs": 52849,
   "host": {
     "os": "Microsoft Windows NT 10.0.26100.0",
     "psVersion": "7.6.10",
@@ -15,34 +15,34 @@
     "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
     "cargo": "cargo 1.100.1 (3acc79c0c 2026-11-05)",
     "repoRoot": "D:\\a\\grain\\grain",
-    "gitHead": "cc55a2a81422339a4a3df90669d8a2e4d57d5b24",
+    "gitHead": "f6540358a38e118c560703fa898c18b93da3f7bd",
     "gitDirtyFiles": 17
   },
   "buildMode": "cargo build release (locked for grain)",
   "binaries": {
     "grain": {
       "path": "D:\\a\\grain\\grain\\target\\release\\grain.exe",
-      "bytes": 20478464,
-      "mtime": "2026-12-06T06:49:18.0284826+00:00",
-      "sha256": "b1dd14fc4d9cce1ac6bc3400c85d41bc705d4a82ac7c827ae809fdbf802c7600"
+      "bytes": 25036800,
+      "mtime": "2026-12-08T21:55:32.3303458+00:00",
+      "sha256": "649a9765b9e119105324585f51346079809bad312350dc8bb796d951459631bc"
     },
     "mcpE2e": {
       "path": "D:\\a\\grain\\grain\\target\\mcp-e2e\\release\\grain-mcp-e2e.exe",
-      "bytes": 13150208,
-      "mtime": "2026-12-06T06:51:28.2132834+00:00",
-      "sha256": "42e9b3f31093b35082f471b67dcf2a9e115aa9fce1d183a57003be9c5164d920"
+      "bytes": 13194752,
+      "mtime": "2026-12-08T21:56:22.0120498+00:00",
+      "sha256": "b3ae201bb149067563eccf0c824570c4ef707f48b477f8ce475f7fc82a6bdee2"
     }
   },
   "dataDir": {
-    "path": "D:\\a\\grain\\grain\\.buildtmp\\mcp-product-e2e-cd109086",
+    "path": "D:\\a\\grain\\grain\\.buildtmp\\mcp-product-e2e-9434e74e",
     "retained": false,
-    "settings": "D:\\a\\grain\\grain\\.buildtmp\\mcp-product-e2e-cd109086\\.grain\\settings.json"
+    "settings": "D:\\a\\grain\\grain\\.buildtmp\\mcp-product-e2e-9434e74e\\.grain\\settings.json"
   },
   "daemon": {
-    "port": 54240,
+    "port": 53087,
     "started": true,
     "tokenFile": {
-      "path": "D:\\a\\grain\\grain\\.buildtmp\\mcp-product-e2e-cd109086\\.grain\\token",
+      "path": "D:\\a\\grain\\grain\\.buildtmp\\mcp-product-e2e-9434e74e\\.grain\\token",
       "exists": false
     }
   },
@@ -58,9 +58,9 @@
       "exitCode": 0,
       "failed": 0,
       "pass": true,
-      "passed": 18,
+      "passed": 21,
       "skipped": 0,
-      "total": 18
+      "total": 21
     }
   },
   "steps": [
@@ -68,20 +68,20 @@
       "name": "cargo build -p grain --release --locked",
       "ok": true,
       "exitCode": 0,
-      "elapsedMs": 425
+      "elapsedMs": 474
     },
     {
       "name": "cargo build --release --manifest-path preflight/mcp-e2e/Cargo.toml",
       "ok": true,
       "exitCode": 0,
-      "elapsedMs": 128351
+      "elapsedMs": 47617
     },
     {
       "name": "grain --data-dir <tmp> daemon start",
       "ok": true,
       "exitCode": 0,
-      "elapsedMs": 75,
-      "output": "正在启动 daemon…\r\ndaemon 已就绪（http://127.0.0.1:54240/mcp）\r\npid: 10212\r\nport: 54240"
+      "elapsedMs": 67,
+      "output": "正在启动 daemon…\r\ndaemon 已就绪（http://127.0.0.1:53087/mcp）\r\npid: 4608\r\nport: 53087"
     },
     {
       "name": "wait /health.ready and /health.indexReady",
@@ -106,8 +106,8 @@
       "name": "grain-mcp-e2e --target-url <daemon /mcp> --token-file <tmp> --out-dir <out>",
       "ok": true,
       "exitCode": 0,
-      "elapsedMs": 122,
-      "targetUrl": "http://127.0.0.1:54240/mcp"
+      "elapsedMs": 160,
+      "targetUrl": "http://127.0.0.1:53087/mcp"
     }
   ],
   "limitations": [

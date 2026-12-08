@@ -1,177 +1,26 @@
-[06:49:19] repo: D:\a\grain\grain
-[06:49:19] out:  D:\a\grain\grain\preflight\results\p0-closeout\e2e
-[06:49:19] === cargo build -p grain --release --locked ===
-[31;1m[1m[92m    Finished[0m `release` profile [optimized] target(s) in 0.34s[0m
-[06:49:20] cargo build -p grain --release --locked: exit=0 ok=True elapsed=425ms
-[06:49:20] === cargo build --release --manifest-path preflight/mcp-e2e/Cargo.toml ===
-[31;1m[1m[92m   Compiling[0m proc-macro2 v1.0.107[0m
-[31;1m[1m[92m   Compiling[0m quote v1.0.47[0m
-[31;1m[1m[92m   Compiling[0m unicode-ident v1.0.27[0m
-[31;1m[1m[92m   Compiling[0m windows-link v0.2.1[0m
-[31;1m[1m[92m   Compiling[0m cfg-if v1.0.5[0m
-[31;1m[1m[92m   Compiling[0m futures-core v0.3.34[0m
-[31;1m[1m[92m   Compiling[0m pin-project-lite v0.2.19[0m
-[31;1m[1m[92m   Compiling[0m smallvec v1.16.6[0m
-[31;1m[1m[92m   Compiling[0m stable_deref_trait v1.2.1[0m
-[31;1m[1m[92m   Compiling[0m bytes v1.12.2[0m
-[31;1m[1m[92m   Compiling[0m itoa v1.0.19[0m
-[31;1m[1m[92m   Compiling[0m parking_lot_core v0.9.12[0m
-[31;1m[1m[92m   Compiling[0m windows-sys v0.61.2[0m
-[31;1m[1m[92m   Compiling[0m scopeguard v1.2.0[0m
-[31;1m[1m[92m   Compiling[0m memchr v2.8.3[0m
-[31;1m[1m[92m   Compiling[0m futures-sink v0.3.34[0m
-[31;1m[1m[92m   Compiling[0m syn v3.0.10[0m
-[31;1m[1m[92m   Compiling[0m syn v2.0.119[0m
-[31;1m[1m[92m   Compiling[0m lock_api v0.4.14[0m
-[31;1m[1m[92m   Compiling[0m serde_core v1.0.229[0m
-[31;1m[1m[92m   Compiling[0m socket2 v0.6.5[0m
-[31;1m[1m[92m   Compiling[0m mio v1.2.5[0m
-[31;1m[1m[92m   Compiling[0m parking_lot v0.12.5[0m
-[31;1m[1m[92m   Compiling[0m synstructure v0.14.0[0m
-[31;1m[1m[92m   Compiling[0m futures-channel v0.3.34[0m
-[31;1m[1m[92m   Compiling[0m zmij v1.0.23[0m
-[31;1m[1m[92m   Compiling[0m futures-io v0.3.34[0m
-[31;1m[1m[92m   Compiling[0m slab v0.4.12[0m
-[31;1m[1m[92m   Compiling[0m futures-task v0.3.34[0m
-[31;1m[1m[92m   Compiling[0m http v1.6.0[0m
-[31;1m[1m[92m   Compiling[0m writeable v0.6.4[0m
-[31;1m[1m[92m   Compiling[0m utf_types v1.0.0[0m
-[31;1m[1m[92m   Compiling[0m zerofrom-derive v0.1.8[0m
-[31;1m[1m[92m   Compiling[0m yoke-derive v0.8.4[0m
-[31;1m[1m[92m   Compiling[0m zerovec-derive v0.11.7[0m
-[31;1m[1m[92m   Compiling[0m zerofrom v0.1.8[0m
-[31;1m[1m[92m   Compiling[0m yoke v0.8.4[0m
-[31;1m[1m[92m   Compiling[0m displaydoc v0.2.7[0m
-[31;1m[1m[92m   Compiling[0m tokio-macros v2.7.2[0m
-[31;1m[1m[92m   Compiling[0m futures-macro v0.3.34[0m
-[31;1m[1m[92m   Compiling[0m litemap v0.8.3[0m
-[31;1m[1m[92m   Compiling[0m zerovec v0.11.9[0m
-[31;1m[1m[92m   Compiling[0m tokio v1.54.1[0m
-[31;1m[1m[92m   Compiling[0m zerotrie v0.2.5[0m
-[31;1m[1m[92m   Compiling[0m futures-util v0.3.34[0m
-[31;1m[1m[92m   Compiling[0m tinystr v0.8.5[0m
-[31;1m[1m[92m   Compiling[0m potential_utf v0.1.6[0m
-[31;1m[1m[92m   Compiling[0m icu_locale_core v2.4.0[0m
-[31;1m[1m[92m   Compiling[0m http-body v1.1.0[0m
-[31;1m[1m[92m   Compiling[0m utf8_iter v1.1.0[0m
-[31;1m[1m[92m   Compiling[0m once_cell v1.21.4[0m
-[31;1m[1m[92m   Compiling[0m icu_properties_data v2.4.0[0m
-[31;1m[1m[92m   Compiling[0m icu_normalizer_data v2.4.0[0m
-[31;1m[1m[92m   Compiling[0m tracing-core v0.1.36[0m
-[31;1m[1m[92m   Compiling[0m icu_provider v2.4.0[0m
-[31;1m[1m[92m   Compiling[0m icu_collections v2.4.0[0m
-[31;1m[1m[92m   Compiling[0m tracing-attributes v0.1.31[0m
-[31;1m[1m[92m   Compiling[0m log v0.4.35[0m
-[31;1m[1m[92m   Compiling[0m percent-encoding v2.3.2[0m
-[31;1m[1m[92m   Compiling[0m tracing v0.1.44[0m
-[31;1m[1m[92m   Compiling[0m httparse v1.10.1[0m
-[31;1m[1m[92m   Compiling[0m tower-service v0.3.3[0m
-[31;1m[1m[92m   Compiling[0m serde v1.0.229[0m
-[31;1m[1m[92m   Compiling[0m icu_normalizer v2.4.0[0m
-[31;1m[1m[92m   Compiling[0m icu_properties v2.4.0[0m
-[31;1m[1m[92m   Compiling[0m form_urlencoded v1.2.3[0m
-[31;1m[1m[92m   Compiling[0m serde_derive v1.0.229[0m
-[31;1m[1m[92m   Compiling[0m windows-interface v0.59.3[0m
-[31;1m[1m[92m   Compiling[0m windows-implement v0.60.2[0m
-[31;1m[1m[92m   Compiling[0m sync_wrapper v1.0.2[0m
-[31;1m[1m[92m   Compiling[0m windows-strings v0.5.1[0m
-[31;1m[1m[92m   Compiling[0m windows-result v0.4.1[0m
-[31;1m[1m[92m   Compiling[0m try-lock v0.2.5[0m
-[31;1m[1m[92m   Compiling[0m tower-layer v0.3.3[0m
-[31;1m[1m[92m   Compiling[0m serde_json v1.0.154[0m
-[31;1m[1m[92m   Compiling[0m libc v0.2.191[0m
-[31;1m[1m[92m   Compiling[0m windows-core v0.62.2[0m
-[31;1m[1m[92m   Compiling[0m want v0.3.2[0m
-[31;1m[1m[92m   Compiling[0m idna_adapter v1.2.2[0m
-[31;1m[1m[92m   Compiling[0m http-body-util v0.1.5[0m
-[31;1m[1m[92m   Compiling[0m typenum v1.20.1[0m
-[31;1m[1m[92m   Compiling[0m autocfg v1.5.1[0m
-[31;1m[1m[92m   Compiling[0m atomic-waker v1.1.2[0m
-[31;1m[1m[92m   Compiling[0m httpdate v1.0.3[0m
-[31;1m[1m[92m   Compiling[0m num-traits v0.2.19[0m
-[31;1m[1m[92m   Compiling[0m hyper v1.13.0[0m
-[31;1m[1m[92m   Compiling[0m hybrid-array v0.4.15[0m
-[31;1m[1m[92m   Compiling[0m idna v1.1.0[0m
-[31;1m[1m[92m   Compiling[0m tower v0.5.3[0m
-[31;1m[1m[92m   Compiling[0m base64 v0.23.1[0m
-[31;1m[1m[92m   Compiling[0m strsim v0.11.1[0m
-[31;1m[1m[92m   Compiling[0m ident_case v1.0.1[0m
-[31;1m[1m[92m   Compiling[0m rand_core v0.10.1[0m
-[31;1m[1m[92m   Compiling[0m ipnet v2.12.3[0m
-[31;1m[1m[92m   Compiling[0m getrandom v0.4.3[0m
-[31;1m[1m[92m   Compiling[0m darling_core v0.24.1[0m
-[31;1m[1m[92m   Compiling[0m hyper-util v0.1.21[0m
-[31;1m[1m[92m   Compiling[0m url v2.5.9[0m
-[31;1m[1m[92m   Compiling[0m windows-threading v0.2.1[0m
-[31;1m[1m[92m   Compiling[0m ref-cast v1.0.27[0m
-[31;1m[1m[92m   Compiling[0m cpufeatures v0.3.1[0m
-[31;1m[1m[92m   Compiling[0m bitflags v2.13.2[0m
-[31;1m[1m[92m   Compiling[0m tower-http v0.6.11[0m
-[31;1m[1m[92m   Compiling[0m darling_macro v0.24.1[0m
-[31;1m[1m[92m   Compiling[0m windows-future v0.3.2[0m
-[31;1m[1m[92m   Compiling[0m block-buffer v0.12.1[0m
-[31;1m[1m[92m   Compiling[0m crypto-common v0.2.2[0m
-[31;1m[1m[92m   Compiling[0m windows-collections v0.3.2[0m
-[31;1m[1m[92m   Compiling[0m windows-numerics v0.3.1[0m
-[31;1m[1m[92m   Compiling[0m futures-executor v0.3.34[0m
-[31;1m[1m[92m   Compiling[0m ref-cast-impl v1.0.27[0m
-[31;1m[1m[92m   Compiling[0m serde_derive_internals v0.30.0[0m
-[31;1m[1m[92m   Compiling[0m unicode-general-category v1.1.0[0m
-[31;1m[1m[92m   Compiling[0m const-oid v0.10.3[0m
-[31;1m[1m[92m   Compiling[0m ryu v1.0.23[0m
-[31;1m[1m[92m   Compiling[0m hashbrown v0.17.2[0m
-[31;1m[1m[92m   Compiling[0m thiserror v2.0.21[0m
-[31;1m[1m[92m   Compiling[0m equivalent v1.0.3[0m
-[31;1m[1m[92m   Compiling[0m schemars_derive v1.2.3[0m
-[31;1m[1m[92m   Compiling[0m serde_urlencoded v0.7.1[0m
-[31;1m[1m[92m   Compiling[0m indexmap v2.14.2[0m
-[31;1m[1m[92m   Compiling[0m digest v0.11.3[0m
-[31;1m[1m[92m   Compiling[0m futures v0.3.34[0m
-[31;1m[1m[92m   Compiling[0m windows v0.62.2[0m
-[31;1m[1m[92m   Compiling[0m chrono v0.4.45[0m
-[31;1m[1m[92m   Compiling[0m darling v0.24.1[0m
-[31;1m[1m[92m   Compiling[0m chacha20 v0.10.2[0m
-[31;1m[1m[92m   Compiling[0m tokio-util v0.7.20[0m
-[31;1m[1m[92m   Compiling[0m thiserror-impl v2.0.21[0m
-[31;1m[1m[92m   Compiling[0m jiff-core v1.1.0[0m
-[31;1m[1m[92m   Compiling[0m anyhow v1.0.105[0m
-[31;1m[1m[92m   Compiling[0m rmcp v3.12.1[0m
-[31;1m[1m[92m   Compiling[0m tinyvec v1.13.3[0m
-[31;1m[1m[92m   Compiling[0m mime v0.3.18[0m
-[31;1m[1m[92m   Compiling[0m dyn-clone v1.0.20[0m
-[31;1m[1m[92m   Compiling[0m schemars v1.2.3[0m
-[31;1m[1m[92m   Compiling[0m unicode-normalization v0.1.26[0m
-[31;1m[1m[92m   Compiling[0m jiff v1.1.0[0m
-[31;1m[1m[92m   Compiling[0m axum-core v0.5.6[0m
-[31;1m[1m[92m   Compiling[0m process-wrap v11.0.0[0m
-[31;1m[1m[92m   Compiling[0m reqwest v0.13.5[0m
-[31;1m[1m[92m   Compiling[0m rand v0.10.4[0m
-[31;1m[1m[92m   Compiling[0m rmcp-macros v3.12.1[0m
-[31;1m[1m[92m   Compiling[0m sha2 v0.11.3[0m
-[31;1m[1m[92m   Compiling[0m uuid v1.29.3[0m
-[31;1m[1m[92m   Compiling[0m sse-stream v0.2.6[0m
-[31;1m[1m[92m   Compiling[0m tokio-stream v0.1.19[0m
-[31;1m[1m[92m   Compiling[0m serde_path_to_error v0.1.20[0m
-[31;1m[1m[92m   Compiling[0m async-trait v0.1.92[0m
+[21:55:34] repo: D:\a\grain\grain
+[21:55:34] out:  D:\a\grain\grain\preflight\results\p0-closeout\e2e
+[21:55:34] === cargo build -p grain --release --locked ===
+[31;1m[1m[92m    Finished[0m `release` profile [optimized] target(s) in 0.37s[0m
+[21:55:34] cargo build -p grain --release --locked: exit=0 ok=True elapsed=474ms
+[21:55:34] === cargo build --release --manifest-path preflight/mcp-e2e/Cargo.toml ===
 [31;1m[1m[92m   Compiling[0m grain-mcp-e2e v0.1.0 (D:\a\grain\grain\preflight\mcp-e2e)[0m
-[31;1m[1m[92m   Compiling[0m base64 v0.22.1[0m
-[31;1m[1m[92m   Compiling[0m pastey v0.2.3[0m
-[31;1m[1m[92m   Compiling[0m matchit v0.8.4[0m
-[31;1m[1m[92m   Compiling[0m axum v0.8.9[0m
-[31;1m[1m[92m   Compiling[0m reqwest v0.12.28[0m
-[31;1m[1m[92m    Finished[0m `release` profile [optimized] target(s) in 2m 08s[0m
-[06:51:28] cargo build --release --manifest-path preflight/mcp-e2e/Cargo.toml: exit=0 ok=True elapsed=128351ms
-[06:51:28] grain: D:\a\grain\grain\target\release\grain.exe
-[06:51:28] e2e:   D:\a\grain\grain\target\mcp-e2e\release\grain-mcp-e2e.exe
-[06:51:28] temporary data dir: D:\a\grain\grain\.buildtmp\mcp-product-e2e-cd109086 (daemon.port=54240)
-[06:51:28] daemon start exit=0 elapsed=75ms
-[06:51:28] daemon pid=10212
-[06:51:28] daemon ready: protocolVersion=2026-07-28 state=ready
+[31;1m[1m[92m    Finished[0m `release` profile [optimized] target(s) in 47.55s[0m
+[21:56:22] cargo build --release --manifest-path preflight/mcp-e2e/Cargo.toml: exit=0 ok=True elapsed=47617ms
+[21:56:22] grain: D:\a\grain\grain\target\release\grain.exe
+[21:56:22] e2e:   D:\a\grain\grain\target\mcp-e2e\release\grain-mcp-e2e.exe
+[21:56:22] temporary data dir: D:\a\grain\grain\.buildtmp\mcp-product-e2e-9434e74e (daemon.port=53087)
+[21:56:22] daemon start exit=0 elapsed=67ms
+[21:56:22] daemon pid=4608
+[21:56:22] daemon ready: protocolVersion=2026-07-28 state=ready
 [PASS] env.token_file daemon token file is readable and has the documented 64-hex shape
 [PASS] env.health_reachable product daemon /health answers (unauthenticated) (HTTP 200)
 [PASS] product.health /health has the documented fields and no secrets (HTTP 200)
 [PASS] product.discover server/discover advertises only 2026-07-28, tools capability and serverInfo=grain (HTTP 200)
-[PASS] product.tools_list tools/list returns exactly the eight P0 kb_* tools with 2026-07-28 shape (HTTP 200)
+[PASS] product.tools_list tools/list returns exactly the fourteen P1 tools (8 kb_* + kb_status + 5 secret_*) with 2026-07-28 shape (HTTP 200)
+[PASS] product.secret_agent_gate.list secret_list is metadata-only: no unlock/agent key required, {entries,total,limit,offset} shape (HTTP 200)
+[PASS] product.secret_agent_gate.missing_key HTTP secret_* requires X-Grain-Agent-Key: missing/invalid key is E_AUTH (200 + isError), no plaintext (HTTP 200)
+[PASS] product.secret_agent_gate.invalid_key HTTP secret_* requires X-Grain-Agent-Key: missing/invalid key is E_AUTH (200 + isError), no plaintext (HTTP 200)
 [PASS] product.tools_call_kb_store tools/call kb_store really creates a note through the product daemon (HTTP 200)
 [PASS] product.tools_call_kb_get tools/call kb_get reads back the stored note unchanged (HTTP 200)
 [PASS] product.tools_call_kb_list tools/call kb_list includes the newly stored note (HTTP 200)
@@ -187,14 +36,14 @@
 [PASS] product.stateless_delete_405 stateless DELETE /mcp is rejected with 405 (no session to terminate) (HTTP 405)
 wrote D:\a\grain\grain\preflight\results\p0-closeout\e2e\mcp-product.json and D:\a\grain\grain\preflight\results\p0-closeout\e2e\MCP_PRODUCT_SUMMARY.md
 
-MCP product e2e summary: total=18 pass=18 fail=0 skip=0 -> PASS
+MCP product e2e summary: total=21 pass=21 fail=0 skip=0 -> PASS
 
-[06:51:28] product e2e exit=0 elapsed=122ms
-[06:51:28] product e2e summary: total=18 pass=18 fail=0 skip=0
-[06:51:32] daemon stop: 正在停止 daemon…
+[21:56:22] product e2e exit=0 elapsed=160ms
+[21:56:22] product e2e summary: total=21 pass=21 fail=0 skip=0
+[21:56:26] daemon stop: 正在停止 daemon…
 daemon 已停止
-[06:51:32] removed temporary data dir D:\a\grain\grain\.buildtmp\mcp-product-e2e-cd109086
-[06:51:33] wrote D:\a\grain\grain\preflight\results\p0-closeout\e2e\mcp-product-harness.json
+[21:56:26] removed temporary data dir D:\a\grain\grain\.buildtmp\mcp-product-e2e-9434e74e
+[21:56:27] wrote D:\a\grain\grain\preflight\results\p0-closeout\e2e\mcp-product-harness.json
 
-RESULT mcp-product-e2e: status=pass e2eExit=0 port=54240 evidence=D:\a\grain\grain\preflight\results\p0-closeout\e2e\mcp-product.json
+RESULT mcp-product-e2e: status=pass e2eExit=0 port=53087 evidence=D:\a\grain\grain\preflight\results\p0-closeout\e2e\mcp-product.json
 
