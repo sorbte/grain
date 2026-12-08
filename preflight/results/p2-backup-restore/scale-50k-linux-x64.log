@@ -1,0 +1,14 @@
+
+# command: cargo test -p grain --test e2e_acceptance -- --ignored --nocapture scale_50k_restore_observation
+# cwd: <repo>
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.13s
+     Running tests/e2e_acceptance.rs (target/debug/build/grain/8f826f2b562ac050/out/e2e_acceptance-8f826f2b562ac050)
+
+running 1 test
+test scale_50k_restore_observation has been running for over 60 seconds
+SCALE50K_RESTORE {"fileLimit":{"maxContentFiles":20000,"note":"a 50k-file package exceeds the documented limit; replace observation uses the maximum legal 20000 files","requested":50000},"informational":true,"merge":{"durationMs":2456,"indexStale":true,"mergedNotes":10,"packageBytes":1160,"packageFiles":10,"targetBytes":6477780,"targetNotes":50000},"observedAt":"2026-12-08T19:31:27.612Z","platform":"linux-x86_64","protocol":{"clock":"std::time::Instant around the engine entry; offline Engine path (no IPC overhead)","gateHeldForWholeImport":true,"storage":"temporary directories","writeBlockUpperBound":"merge duration (maintenance gate held for the whole import)"},"replace":{"backupDirCreated":true,"durationMs":366284,"localBytes":12380,"notes":20000,"packageBytes":6068914,"packageFileCount":20000,"replaceSourceBytes":2517780,"targetNotes":100},"v":1}
+test scale_50k_restore_observation ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 61 filtered out; finished in 765.26s
+
+# exit: 0  elapsedMs: 765455

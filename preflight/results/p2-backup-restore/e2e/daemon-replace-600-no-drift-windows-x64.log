@@ -1,0 +1,13 @@
+
+# command: cargo test -p grain --test e2e_acceptance -- --test-threads=1 --nocapture backup_daemon_replace_600_notes_no_watcher_drift
+# exit: 0  elapsedMs: 46171
+# environment: 
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.51s
+     Running tests\e2e_acceptance.rs (target\debug\build\grain/3781f2a34a474cd2\out\e2e_acceptance-3781f2a34a474cd2.exe)
+
+running 1 test
+test backup_daemon_replace_600_notes_no_watcher_drift ... E2E_CASE	backup_daemon_replace_600_notes_no_watcher_drift	pass	45606	daemon replace 600 notes: files+authority 与包一致，drift.restored=0，证据目录=0 通过
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 61 filtered out; finished in 45.61s
+

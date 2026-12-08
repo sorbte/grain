@@ -1,0 +1,45 @@
+{
+  "v": 1,
+  "platform": "linux-x64",
+  "generatedAt": "2026-12-08T19:31:26Z",
+  "package": "linux-x64-export.zip",
+  "packageSha256": "b371be3fd2148ea743c55aa406d4c29c42b7dccad4a6eccd9fd5f45c7277efd6",
+  "manifest": {
+    "backupId": "d817c3a3ef0c4287378e6a82bdee67b8",
+    "createdAt": "2026-12-08T19:31:26.003Z",
+    "counts": {
+      "notes": 1,
+      "secrets": 4
+    },
+    "files": [
+      {
+        "path": "notes/grain/interop.md",
+        "sha256": "b317ffa90af4b36d497c4d45965ee006a246b0324aa5392988b7ce2fdd0f67a2",
+        "bytes": 132
+      },
+      {
+        "path": "secrets/.vault/meta.json",
+        "sha256": "62f4cc82e4080ebedfb599a52564ddaa61a7070516794520ef7e4efb6d07bb54",
+        "bytes": 91
+      },
+      {
+        "path": "secrets/.vault/wraps/61c42ade7d414f38.json",
+        "sha256": "130376a5196cdb070ac20f72df8df8a1cd2576331fba151b09e0342fbf0cf782",
+        "bytes": 281
+      },
+      {
+        "path": "secrets/.vault/wraps/ed660eee9f2e2909.json",
+        "sha256": "a2966a1add4e47786836163e3c5ff68815ef20f2bb1fc562088721d9ad19ee1d",
+        "bytes": 223
+      },
+      {
+        "path": "secrets/Interop Secret.md",
+        "sha256": "3a011532ee97aa3bfa1c52a4cb6fbcd33849fd8ae1afa286cff3248be530102c",
+        "bytes": 341
+      }
+    ]
+  },
+  "notePath": "notes/grain/interop.md",
+  "noteBodyMarker": "markerinteropx",
+  "secretTitle": "Interop Secret"
+}

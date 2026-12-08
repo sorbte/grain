@@ -1,0 +1,30 @@
+{
+  "v": 1,
+  "platform": "windows-x64",
+  "generatedAt": "2026-12-08T18:59:03Z",
+  "package": "windows-x64-export.zip",
+  "packageSha256": "63fe530ce30de768338f6fe17d94debf53a053dad0969ea0c70544e57c1cb7ab",
+  "manifest": {
+    "backupId": "48a866898c7a77676e89db93b379c18a",
+    "createdAt": "2026-12-08T18:58:59.608Z",
+    "counts": {
+      "notes": 1,
+      "secrets": 4
+    },
+    "files": [
+      {
+        "path": "notes/grain/interop.md",
+        "sha256": "b317ffa90af4b36d497c4d45965ee006a246b0324aa5392988b7ce2fdd0f67a2",
+        "bytes": 132
+      },
+      {
+        "path": "secrets/Interop Secret.md",
+        "sha256": "86b1d740c52cd2d13f550a96003c632f943658706bd2e71ef39fc4d62226dda7",
+        "bytes": 341
+      }
+    ]
+  },
+  "notePath": "notes/grain/interop.md",
+  "noteBodyMarker": "markerinteropx",
+  "secretTitle": "Interop Secret"
+}

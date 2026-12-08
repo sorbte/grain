@@ -17,6 +17,8 @@ mod rebuild;
 mod secrets;
 mod write;
 
+pub(crate) use write::AuthoritativeWrite;
+
 use std::sync::Arc;
 
 use parking_lot::Mutex;
@@ -39,6 +41,15 @@ pub(crate) struct EngineState {
     pub lifecycle: HealthState,
     pub index_ready: bool,
     pub maintenance: bool,
+    /// `true` while a `backup.import` request owns the writer (`§6.8`, task 9.2):
+    /// other maintenance-queue write commands (`index.*`) fail fast with
+    /// `E_BUSY` instead of queueing behind the long import and succeeding later.
+    pub import_active: bool,
+    /// `true` during the replace move window (moving old `notes/`/`secrets/`
+    /// aside / applying the package trees): path reads (`notes.get`/`kb_get`)
+    /// return `E_BUSY` instead of lying about a temporarily missing path
+    /// (`§6.8`, task 9.2).
+    pub replace_move_window: bool,
     pub degraded_reasons: Vec<String>,
     pub last_recovery: Option<crate::types::RecoveryReport>,
     /// Startup audit repair report awaiting `announce_audit_repair()` (also kept
@@ -151,6 +162,8 @@ impl Engine {
                 lifecycle: HealthState::Starting,
                 index_ready: false,
                 maintenance: false,
+                import_active: false,
+                replace_move_window: false,
                 degraded_reasons: Vec::new(),
                 last_recovery: None,
                 audit_repair,
@@ -197,6 +210,18 @@ impl Engine {
     /// Password-vault service owned by this engine/daemon.
     pub fn vault(&self) -> &VaultManager {
         &self.vault
+    }
+
+    /// Invalidate any in-memory vault session after the vault files changed
+    /// underneath the engine (`docs/architecture.md` §6.8; OpenSpec change
+    /// `p2-backup-restore` task 6.2).
+    ///
+    /// Used by backup import after adopting the package vault (or replacing the
+    /// old `secrets/` wholesale): the old DEK must never be used against new
+    /// vault metadata. Never unlocks, never writes, never creates the
+    /// `notes/`/`secrets/` skeleton.
+    pub fn invalidate_vault_session(&self) {
+        self.vault.reload_after_external_change();
     }
 
     /// Audit log handle when it could be opened (audit-data damage is reported
@@ -321,8 +346,52 @@ impl Engine {
         self.state.lock().maintenance
     }
 
-    pub(crate) fn set_maintenance(&self, active: bool) {
+    /// Set the engine-wide maintenance flag. Used by the daemon writer around a
+    /// `backup.import` job (cross-crate; verify C1) and by recovery/tests.
+    pub fn set_maintenance(&self, active: bool) {
         self.state.lock().maintenance = active;
+    }
+
+    /// `true` while a `backup.import` request is executing on the writer thread
+    /// (`§6.8`; task 9.2). Maintenance-queue write commands that would otherwise
+    /// queue behind the import (`index.rebuild`) fail fast with `E_BUSY` instead.
+    pub fn import_active(&self) -> bool {
+        self.state.lock().import_active
+    }
+
+    /// Set the import window flag (`§6.8`; used by the daemon writer thread in
+    /// `grain-server` around `Engine::import_backup`).
+    pub fn set_import_active(&self, active: bool) {
+        self.state.lock().import_active = active;
+    }
+
+    /// Atomically claim the single import slot (verify S-4: compare-and-set under
+    /// the engine state lock). Returns `false` when an import is already active or
+    /// the engine-wide maintenance flag is up, so two concurrent `backup.import`
+    /// requests cannot both pass the entry check and race the writer queue.
+    pub fn try_begin_import(&self) -> bool {
+        let mut state = self.state.lock();
+        if state.import_active || state.maintenance {
+            return false;
+        }
+        state.import_active = true;
+        true
+    }
+
+    /// Release the import slot claimed by [`Self::try_begin_import`].
+    pub fn end_import(&self) {
+        self.state.lock().import_active = false;
+    }
+
+    /// `true` during the replace move window (`moving-aside`/`applying` before
+    /// the authoritative rows are rebuilt); path reads return `E_BUSY` then
+    /// (`§6.8`/local-daemon spec; task 9.2).
+    pub fn replace_move_window_active(&self) -> bool {
+        self.state.lock().replace_move_window
+    }
+
+    pub(crate) fn set_replace_move_window(&self, active: bool) {
+        self.state.lock().replace_move_window = active;
     }
 
     pub fn is_degraded(&self) -> bool {
@@ -411,5 +480,43 @@ mod tests {
         assert_eq!(engine.degraded_reasons(), vec!["index_corrupt".to_string()]);
         engine.clear_degraded();
         assert!(!engine.is_degraded());
+    }
+
+    /// S-4 (verify): the single import slot is claimed atomically; two concurrent
+    /// `backup.import` requests can never both pass the entry check.
+    #[test]
+    fn import_slot_is_claimed_atomically_once() {
+        use std::sync::{Arc, Barrier};
+        let dir = tempdir().unwrap();
+        let data = DataDir::resolve_with(Some(dir.path()), None, None).unwrap();
+        let engine = Arc::new(Engine::open(data).unwrap());
+        let barrier = Arc::new(Barrier::new(8));
+        let handles: Vec<_> = (0..8)
+            .map(|_| {
+                let engine = engine.clone();
+                let barrier = barrier.clone();
+                std::thread::spawn(move || {
+                    barrier.wait();
+                    engine.try_begin_import()
+                })
+            })
+            .collect();
+        let wins = handles
+            .into_iter()
+            .map(|handle| handle.join().expect("join claim thread"))
+            .filter(|claimed| *claimed)
+            .count();
+        assert_eq!(wins, 1, "exactly one concurrent import may claim the slot");
+        assert!(engine.import_active());
+        engine.end_import();
+        assert!(!engine.import_active());
+        assert!(engine.try_begin_import(), "slot is reusable after release");
+        engine.end_import();
+        engine.set_maintenance(true);
+        assert!(
+            !engine.try_begin_import(),
+            "engine maintenance must reject a new import slot claim"
+        );
+        engine.set_maintenance(false);
     }
 }

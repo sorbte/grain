@@ -1,0 +1,10 @@
+
+# command: cargo clippy --all-targets -- -D warnings
+# cwd: <repo>
+    Checking grain-core v0.1.0 (<repo>/crates/grain-core)
+    Checking grain-cli v0.1.0 (<repo>/crates/grain-cli)
+    Checking grain-bench v0.1.0 (<repo>/crates/grain-bench)
+    Checking grain-server v0.1.0 (<repo>/crates/grain-server)
+    Checking grain v0.1.0 (<repo>/crates/grain)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 10.87s
+# exit: 0  elapsedMs: 10944

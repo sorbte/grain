@@ -1,0 +1,13 @@
+
+# command: cargo test -p grain --test e2e_acceptance -- --test-threads=1 --nocapture backup_replace_kill_9_phase_matrix
+# cwd: <repo>
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.12s
+     Running tests/e2e_acceptance.rs (target/debug/build/grain/8f826f2b562ac050/out/e2e_acceptance-8f826f2b562ac050)
+
+running 1 test
+test backup_replace_kill_9_phase_matrix_converges ... E2E_CASE	backup_replace_kill_9_phase_matrix_converges	pass	20703	staging=ok validated=ok moving-aside=ok applying=ok rebuilding-index=ok rolling-back=ok completed=ok
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 61 filtered out; finished in 20.70s
+
+# exit: 0  elapsedMs: 20863

@@ -8,6 +8,10 @@ use serde_json::json;
 
 use crate::audit::AuditHoleKind;
 use crate::authority::intent_state;
+use crate::backup::{
+    read_curation_pending, read_journal, restore_site_dirs, JournalPhase, AUTHORITY_CORRUPT_PREFIX,
+    CURATION_PENDING_FILE_NAME,
+};
 use crate::engine::Engine;
 use crate::error::{GrainError, Result};
 use crate::index::BuiltWith;
@@ -27,6 +31,36 @@ const INTENT_FAILURE_LOOKBACK: Duration = Duration::from_secs(7 * 24 * 60 * 60);
 const OBJECT_SAMPLE_MAX: usize = 64;
 /// Path lists included in issue details are capped so reports stay small.
 const DETAIL_SAMPLE_MAX: usize = 20;
+
+/// Stable `doctor check` finding codes for backup restore sites
+/// (`p2-backup-restore`; `§7.7`/`§10.3`, task 9.4). Append-only: the parser in
+/// `tests::backup_restore_doctor_codes_match_architecture` requires the exact
+/// same set to be documented in `§7.7`.
+pub const DOCTOR_BACKUP_RESTORE_INCOMPLETE: &str = "backup.restore_incomplete";
+pub const DOCTOR_BACKUP_CURATION_PENDING: &str = "backup.curation_pending";
+pub const DOCTOR_BACKUP_ROLLBACK_FAILED: &str = "backup.rollback_failed";
+pub const DOCTOR_BACKUP_RESTORE_UNRECOGNIZED: &str = "backup.restore_unrecognized";
+pub const DOCTOR_BACKUP_AUTHORITY_QUARANTINED: &str = "backup.authority_quarantined";
+
+/// Every backup-restore `doctor check` finding code (`§7.7`, task 9.4).
+pub const BACKUP_RESTORE_DOCTOR_CODES: [&str; 5] = [
+    DOCTOR_BACKUP_RESTORE_INCOMPLETE,
+    DOCTOR_BACKUP_CURATION_PENDING,
+    DOCTOR_BACKUP_ROLLBACK_FAILED,
+    DOCTOR_BACKUP_RESTORE_UNRECOGNIZED,
+    DOCTOR_BACKUP_AUTHORITY_QUARANTINED,
+];
+
+/// `engine.degraded_reasons()` entries that mean "backup restore site did not
+/// converge" (S4, verify): exactly what `backup.rollback_failed` reports. Other
+/// `backup.*` strings (scripts/tests, future additions) must not be guessed as
+/// failures.
+pub const BACKUP_MAINTENANCE_REASONS: [&str; 4] = [
+    "backup.site_rollback_failed",
+    "backup.site_forward_failed",
+    "backup.site_unrecoverable",
+    "backup.site_cleanup_failed",
+];
 
 /// Repair hints must name commands that actually exist in the P0 CLI (`§7.1`).
 /// There is no `grain recovery` command: recovery runs inside daemon startup.
@@ -333,6 +367,9 @@ pub fn check(engine: &Engine, deep: bool, perf: bool, fix_acl: bool) -> Result<D
         ));
     }
 
+    // --- Backup restore sites / authority quarantine (task 9.4) -------------
+    check_backup_restore(engine, &mut issues);
+
     // --- Reported degraded state --------------------------------------------
     if engine.is_degraded() {
         issues.push(issue(
@@ -492,6 +529,168 @@ fn issue(code: &str, message: impl Into<String>, details: serde_json::Value) -> 
         code: code.to_string(),
         message: message.into(),
         details: Some(details),
+    }
+}
+
+/// Report backup-restore residue read-only (`§7.7`/§10.3, task 9.4): pending
+/// curation scenes, unterminated replace journals, failed rollbacks (degraded
+/// `backup.*` reasons) and preserved `authority-corrupt-<ts>/` evidence.
+///
+/// The findings are actionable but never repair anything themselves
+/// (`--fix-acl` does not change them): a pending curation is a legitimate
+/// two-phase scene, a non-terminal journal asks for a daemon restart so startup
+/// recovery converges it, and a rollback failure asks for the `daemon.log`
+/// `recovery.backup_site_*` events. Any finding makes `doctor check` exit 3.
+fn check_backup_restore(engine: &Engine, issues: &mut Vec<DoctorIssue>) {
+    match restore_site_dirs(engine.data_dir()) {
+        Ok(sites) => {
+            for site in sites {
+                let site_name = site
+                    .file_name()
+                    .map(|name| name.to_string_lossy().into_owned())
+                    .unwrap_or_else(|| "backup-restore".to_string());
+                // A `curation-pending.json` site is a valid two-phase scene, not
+                // an unfinished import (`§5.13`/§6.13 step 4).
+                if site.join(CURATION_PENDING_FILE_NAME).is_file() {
+                    let mut details = json!({ "site": site_name });
+                    if let Ok(pending) = read_curation_pending(&site) {
+                        details["fileCount"] = json!(pending.file_count);
+                        details["bytes"] = json!(pending.bytes);
+                    }
+                    issues.push(issue(
+                        DOCTOR_BACKUP_CURATION_PENDING,
+                        format!(
+                            "存在待梳理的备份导入现场 .grain/backup-restore/{site_name}：写入 curation.json 后执行 \
+                             grain backup import --resume <restoreId> 完成导入，或确认后人工删除该现场"
+                        ),
+                        details,
+                    ));
+                    continue;
+                }
+                match read_journal(&site) {
+                    Ok(Some(journal)) => {
+                        let phase = journal.phase.as_str();
+                        if journal.phase == JournalPhase::RollingBack {
+                            issues.push(issue(
+                                DOCTOR_BACKUP_ROLLBACK_FAILED,
+                                format!(
+                                    "备份 replace 回滚未完成（现场 .grain/backup-restore/{site_name}，相位 \
+                                     {phase}）：旧数据可能仍在 .grain/backup-<ts>/，请按 daemon.log 的 \
+                                     recovery.backup_site_* 事件人工检查，不要手动删除旧数据"
+                                ),
+                                json!({
+                                    "site": site_name,
+                                    "phase": phase,
+                                    "reasons": engine
+                                        .degraded_reasons()
+                                        .into_iter()
+                                        .filter(|reason| reason.starts_with("backup."))
+                                        .collect::<Vec<_>>(),
+                                }),
+                            ));
+                        } else if journal.phase.is_terminal() {
+                            issues.push(issue(
+                                DOCTOR_BACKUP_RESTORE_INCOMPLETE,
+                                format!(
+                                    "备份导入现场 .grain/backup-restore/{site_name} 已完成（相位 {phase}）但未清理：\
+                                     {REPAIR_RESTART_HINT} 让启动恢复清理残留现场"
+                                ),
+                                json!({ "site": site_name, "phase": phase }),
+                            ));
+                        } else {
+                            issues.push(issue(
+                                DOCTOR_BACKUP_RESTORE_INCOMPLETE,
+                                format!(
+                                    "备份 replace 现场 .grain/backup-restore/{site_name} 尚未收敛（相位 {phase}）：\
+                                     {REPAIR_RESTART_HINT} 会按 journal 相位回滚/前滚；未确认前不要手工移动 notes/ 或 secrets/"
+                                ),
+                                json!({ "site": site_name, "phase": phase }),
+                            ));
+                        }
+                    }
+                    // The journal is written immediately after the site; a site
+                    // without one is a pre-staging residue (package content at
+                    // most, never user data) and startup recovery removes it.
+                    Ok(None) => issues.push(issue(
+                        DOCTOR_BACKUP_RESTORE_INCOMPLETE,
+                        format!(
+                            "备份导入现场 .grain/backup-restore/{site_name} 缺少 journal.json（残留现场）：\
+                             {REPAIR_RESTART_HINT} 让启动恢复清理"
+                        ),
+                        json!({ "site": site_name }),
+                    )),
+                    // Corrupt journal / unknown phase / future version: recovery
+                    // never guesses, so doctor must surface it (`§6.13` step 4).
+                    Err(error) => issues.push(issue(
+                        DOCTOR_BACKUP_RESTORE_UNRECOGNIZED,
+                        format!(
+                            "备份导入现场 .grain/backup-restore/{site_name} 的 journal.json 损坏或相位未知：\
+                             恢复不会改动数据；请人工检查现场与 .grain/backup-<ts>/ 后再处理"
+                        ),
+                        json!({
+                            "site": site_name,
+                            "reason": watch::short_reason(&error),
+                        }),
+                    )),
+                }
+            }
+        }
+        Err(error) => issues.push(issue(
+            DOCTOR_BACKUP_RESTORE_UNRECOGNIZED,
+            "无法扫描 .grain/backup-restore/，无法确认是否有未完成的备份导入现场".to_string(),
+            json!({ "reason": watch::short_reason(&error) }),
+        )),
+    }
+
+    // A failed in-process/startup rollback or forward roll is recorded as a
+    // degraded reason by recovery; the site should also exist above, but the
+    // reason must never be silently hidden just because the site was moved away.
+    // S4 (verify): only the documented recovery-maintenance degraded reasons map
+    // to this finding; do not blanket-match every `backup.*` string (that could
+    // surface script/test-injected reasons as if they were real failures).
+    let backup_reasons: Vec<String> = engine
+        .degraded_reasons()
+        .into_iter()
+        .filter(|reason| BACKUP_MAINTENANCE_REASONS.contains(&reason.as_str()))
+        .collect();
+    if !backup_reasons.is_empty() {
+        issues.push(issue(
+            DOCTOR_BACKUP_ROLLBACK_FAILED,
+            format!(
+                "备份 replace 现场收敛曾失败并保留现场；按 daemon.log 的 recovery.backup_site_* 事件人工处理，\
+                 确认旧数据在 .grain/backup-<ts>/ 后{REPAIR_RESTART_HINT}"
+            ),
+            json!({ "reasons": backup_reasons }),
+        ));
+    }
+
+    // `.grain/authority-corrupt-<ts>/`: `--offline` import quarantined a corrupt
+    // authority database and preserves the evidence forever (`§6.8`).
+    let mut quarantines: Vec<String> = Vec::new();
+    if let Ok(entries) = std::fs::read_dir(engine.data_dir().grain_dir()) {
+        for entry in entries.flatten() {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            if name.starts_with(AUTHORITY_CORRUPT_PREFIX)
+                && entry.file_type().map(|kind| kind.is_dir()).unwrap_or(false)
+            {
+                quarantines.push(name);
+            }
+        }
+    }
+    quarantines.sort();
+    if !quarantines.is_empty() {
+        issues.push(issue(
+            DOCTOR_BACKUP_AUTHORITY_QUARANTINED,
+            format!(
+                "离线备份导入曾隔离损坏的权威库（{} 个目录）：隔离目录是证据、不会自动删除；\
+                 确认当前权威库已恢复后可人工删除 .grain/authority-corrupt-<ts>/",
+                quarantines.len()
+            ),
+            json!({
+                "count": quarantines.len(),
+                "sample": quarantines.iter().take(DETAIL_SAMPLE_MAX).cloned().collect::<Vec<_>>(),
+            }),
+        ));
     }
 }
 
@@ -1637,6 +1836,148 @@ mod tests {
             !codes(&report).contains(&DOCTOR_FREE_SPACE_LOW),
             "minFreeBytes=0 must disable the finding: {:?}",
             codes(&report)
+        );
+    }
+
+    // -------------------------------------------------------------------
+    // p2-backup-restore (task 9.4): backup-restore doctor findings
+    // -------------------------------------------------------------------
+
+    /// All five stable backup-restore finding codes are reported read-only:
+    /// pending curation, unterminated journal, stuck rollback (+ degraded
+    /// reason), corrupt journal, and preserved `authority-corrupt-<ts>/`.
+    #[test]
+    fn backup_restore_sites_and_quarantine_are_reported() {
+        use crate::backup::{
+            advance_journal, create_restore_site, write_curation_pending, write_journal,
+            CurationPending, JournalPhase, RestoreJournal, MODE_REPLACE,
+        };
+
+        let (_dir, engine) = harness();
+        let data = engine.data_dir();
+
+        // 1) Pending curation scene (legitimate two-phase state).
+        let pending_id = "a".repeat(32);
+        let pending_site = create_restore_site(data, &pending_id).unwrap();
+        write_curation_pending(
+            pending_site.path(),
+            &CurationPending::new(
+                &pending_id,
+                "1".repeat(64),
+                None,
+                "2".repeat(64),
+                "2026-12-08T00:00:00.000Z",
+                2,
+                42,
+            ),
+        )
+        .unwrap();
+
+        // 2) Unterminated replace journal (still `staging`).
+        let staging_id = "b".repeat(32);
+        let staging_site = create_restore_site(data, &staging_id).unwrap();
+        write_journal(
+            staging_site.path(),
+            &RestoreJournal::new(&staging_id, MODE_REPLACE, Default::default()),
+        )
+        .unwrap();
+
+        // 3) Rollback failed: journal stuck in `rolling-back`.
+        let rollback_id = "c".repeat(32);
+        let rollback_site = create_restore_site(data, &rollback_id).unwrap();
+        let mut rollback_journal =
+            RestoreJournal::new(&rollback_id, MODE_REPLACE, Default::default());
+        for phase in [
+            JournalPhase::Validated,
+            JournalPhase::MovingAside,
+            JournalPhase::Applying,
+            JournalPhase::RollingBack,
+        ] {
+            advance_journal(rollback_site.path(), &mut rollback_journal, phase).unwrap();
+        }
+        engine.mark_degraded("backup.site_rollback_failed");
+
+        // 4) Corrupt journal.
+        let corrupt_site = data.backup_dir().join("d".repeat(32));
+        std::fs::create_dir_all(&corrupt_site).unwrap();
+        std::fs::write(corrupt_site.join("journal.json"), b"{not a journal").unwrap();
+
+        // 5) Quarantined corrupt authority database (preserved evidence).
+        let quarantine_name = format!("{}{}", AUTHORITY_CORRUPT_PREFIX, "20261208T000000Z");
+        std::fs::create_dir_all(data.grain_dir().join(&quarantine_name)).unwrap();
+
+        let report = engine.doctor_check(false, false, false).unwrap();
+        assert!(!report.ok);
+        for code in BACKUP_RESTORE_DOCTOR_CODES {
+            finding(&report, code);
+        }
+        let pending = finding(&report, DOCTOR_BACKUP_CURATION_PENDING);
+        let details = pending.details.as_ref().expect("details");
+        assert_eq!(details["fileCount"], json!(2));
+        assert_eq!(details["bytes"], json!(42));
+        assert!(
+            pending.message.contains("--resume"),
+            "pending curation must point at --resume: {}",
+            pending.message
+        );
+        let rollback = finding(&report, DOCTOR_BACKUP_ROLLBACK_FAILED);
+        assert!(
+            rollback.message.contains("backup-<ts>"),
+            "rollback failure must name the preserved old data: {}",
+            rollback.message
+        );
+        // `--fix-acl` never changes these read-only findings.
+        let fixed = engine.doctor_check(false, false, true).unwrap();
+        for code in BACKUP_RESTORE_DOCTOR_CODES {
+            finding(&fixed, code);
+        }
+    }
+
+    /// S4 (verify): `backup.rollback_failed` only reflects the documented
+    /// recovery-maintenance degraded reasons; arbitrary `backup.*` strings must
+    /// not be guessed as failures.
+    #[test]
+    fn backup_rollback_failed_only_uses_documented_reasons() {
+        let (_dir, engine) = harness();
+        engine.mark_degraded("backup.custom_future_reason");
+        let report = engine.doctor_check(false, false, false).unwrap();
+        assert!(
+            !codes(&report).contains(&DOCTOR_BACKUP_ROLLBACK_FAILED),
+            "unknown backup.* reason must not produce rollback_failed: {:?}",
+            codes(&report)
+        );
+        engine.mark_degraded("backup.site_rollback_failed");
+        let report = engine.doctor_check(false, false, false).unwrap();
+        assert!(codes(&report).contains(&DOCTOR_BACKUP_ROLLBACK_FAILED));
+    }
+
+    /// `§7.7` documents exactly the registered backup-restore doctor codes
+    /// (append-only contract; a new code must be documented here too).
+    #[test]
+    fn backup_restore_doctor_codes_match_architecture() {
+        const ARCHITECTURE: &str = include_str!("../../../docs/architecture.md");
+        assert!(
+            ARCHITECTURE.contains("### 7.7 输出规范"),
+            "architecture.md §7.7"
+        );
+        let paragraph = ARCHITECTURE
+            .lines()
+            .find(|line| line.contains("备份恢复 finding code"))
+            .unwrap_or_else(|| panic!("§7.7 必须登记备份恢复 finding code 集合"));
+        let mut documented: std::collections::BTreeSet<String> = std::collections::BTreeSet::new();
+        for span in paragraph.split('`').skip(1).step_by(2) {
+            let name = span.trim();
+            if name.starts_with("backup.") {
+                documented.insert(name.to_string());
+            }
+        }
+        let registered: std::collections::BTreeSet<String> = BACKUP_RESTORE_DOCTOR_CODES
+            .iter()
+            .map(|code| code.to_string())
+            .collect();
+        assert_eq!(
+            documented, registered,
+            "§7.7 的备份恢复 finding code 必须与 doctor.rs 常量一致（新增 code 先改文档）"
         );
     }
 }

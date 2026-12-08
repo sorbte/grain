@@ -25,8 +25,8 @@ use std::time::Instant;
 use chrono::{Duration as ChronoDuration, Utc};
 
 use crate::authority::{
-    intent_kind, intent_source, intent_state, new_id, trash_reason, FileRecord, IntentRecord,
-    TrashRecord,
+    intent_kind, intent_source, intent_state, new_id, trash_reason, written_by, FileRecord,
+    IntentRecord, TrashRecord,
 };
 use crate::error::{ErrorContext, ErrorItem, GrainError, Result};
 use crate::index::{BuiltWith, IndexHealth};
@@ -68,6 +68,29 @@ struct DriftItem {
     kind: DriftKind,
 }
 
+/// Counts of one authority rebuild from the working tree (replace apply /
+/// rollback).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) struct AuthorityRebuild {
+    pub notes: usize,
+    pub secrets: usize,
+}
+
+impl AuthorityRebuild {
+    fn count(records: &[FileRecord]) -> Self {
+        Self {
+            notes: records
+                .iter()
+                .filter(|record| record.domain == Domain::Notes)
+                .count(),
+            secrets: records
+                .iter()
+                .filter(|record| record.domain == Domain::Secrets)
+                .count(),
+        }
+    }
+}
+
 /// Release the maintenance gate even when the rebuild panics.
 struct MaintenanceGate<'a> {
     engine: &'a Engine,
@@ -94,6 +117,112 @@ impl Engine {
         self.set_maintenance(true);
         let _gate = MaintenanceGate { engine: self };
         self.rebuild_index_inner(accept_external)
+    }
+
+    /// Recovery-only maintenance entry (`§6.13` step 4, backup restore sites):
+    /// reconcile the authoritative rows with the working tree and rebuild the
+    /// index **without** acquiring the maintenance gate, because startup recovery
+    /// already holds it.
+    ///
+    /// Used by the backup restore-site rollback/roll-forward actions so the
+    /// restored bytes win over a half-written replace: rollback moves the old
+    /// `notes/`/`secrets/` back and this call rebuilds the index from those files
+    /// (a `rebuilding-index` forward roll does the same for the landed package
+    /// content). The replace writer's `applying` phase owns the narrower
+    /// authority rebuild below.
+    pub(crate) fn reconcile_restored_data(&self) -> Result<RebuildResult> {
+        self.rebuild_index_inner(true)
+    }
+
+    /// Rebuild the whole `files` table from the working tree: `notes/**/*.md`
+    /// (recursive) and `secrets/*.md` (top level only; `secrets/.vault/**` is
+    /// never a `files` row, `§5.4`/§6.8).
+    ///
+    /// This is the replace writer's authority step (design D4 step 4): the old
+    /// rows are discarded, every landed file gets a content object and a row with
+    /// `writer` (`import` on the success path). `trash`, unfinished `intents` and
+    /// the audit log are untouched, so overwrite/recycle-bin history survives the
+    /// replace. The caller owns the journal phase (`applying`) and therefore the
+    /// rollback direction when this fails halfway (the row swap itself is one
+    /// transaction, `Authority::replace_files`).
+    pub(crate) fn rebuild_authority_from_files(&self, writer: &str) -> Result<AuthorityRebuild> {
+        let records = self.authority_records_from_working_tree(writer)?;
+        let rebuild = AuthorityRebuild::count(&records);
+        self.authority.replace_files(&records)?;
+        Ok(rebuild)
+    }
+
+    /// Rollback counterpart of [`Engine::rebuild_authority_from_files`]: make the
+    /// `files` rows match the restored working tree **without** writing trash
+    /// history or drift evidence.
+    ///
+    /// A half-applied replace leaves rows that describe package content that is
+    /// being removed; those rows are internal artefacts of the failed import, not
+    /// user history, so they are dropped instead of being registered in `trash`
+    /// (`trash` history is preserved byte-for-byte). Rows whose file and bytes
+    /// are unchanged keep their original `written_by`/`written_at`; only rows
+    /// that actually changed are rewritten as `accept-external` (the documented
+    /// "rebuilt from file bytes" writer, `§5.4`).
+    pub(crate) fn reconcile_authority_after_rollback(&self) -> Result<AuthorityRebuild> {
+        let existing: BTreeMap<String, FileRecord> = self
+            .authority
+            .files()?
+            .into_iter()
+            .map(|record| (record.path.clone(), record))
+            .collect();
+        let scanned = self.authority_records_from_working_tree(written_by::ACCEPT_EXTERNAL)?;
+        let mut records = Vec::with_capacity(scanned.len());
+        for record in scanned {
+            match existing.get(&record.path) {
+                Some(previous)
+                    if previous.sha256 == record.sha256
+                        && previous.size == record.size
+                        && previous.domain == record.domain =>
+                {
+                    records.push(previous.clone());
+                }
+                _ => records.push(record),
+            }
+        }
+        let rebuild = AuthorityRebuild::count(&records);
+        self.authority.replace_files(&records)?;
+        Ok(rebuild)
+    }
+
+    /// Scan the working tree in the `files` scope and store one object per file
+    /// with a row stamped for `writer`.
+    ///
+    /// Uses a **strict** scan: an unreadable directory/file aborts the rebuild
+    /// instead of being silently skipped, because this rebuild replaces the whole
+    /// `files` table — a transient listing failure must never erase rows for the
+    /// files it could not see (the replace writer then rolls the swap back).
+    fn authority_records_from_working_tree(&self, writer: &str) -> Result<Vec<FileRecord>> {
+        let mut records = Vec::new();
+        for path in scan_working_tree_strict(&self.data_dir)? {
+            let domain = domain_of(&path).ok_or_else(|| {
+                GrainError::io_reason(
+                    "restore_site",
+                    format!("从文件重建权威时遇到不在 notes//secrets/ 下的路径：{path}"),
+                )
+            })?;
+            let absolute = self.data_dir.absolute(&path);
+            let bytes = fs::read(&absolute).map_err(|error| {
+                GrainError::io_reason(
+                    "restore_site",
+                    format!("从文件重建权威时读取失败（{path}）：{error}"),
+                )
+            })?;
+            let sha256 = self.objects.put(&bytes)?;
+            records.push(FileRecord {
+                path,
+                domain,
+                sha256,
+                size: bytes.len() as u64,
+                written_by: writer.to_string(),
+                written_at: now_rfc3339(),
+            });
+        }
+        Ok(records)
     }
 
     fn rebuild_index_inner(&self, accept_external: bool) -> Result<RebuildResult> {
@@ -492,6 +621,107 @@ fn scan_working_tree(data_dir: &crate::layout::DataDir) -> Result<Vec<String>> {
     scan_markdown_top_level(&data_dir.secrets_dir(), "secrets", &mut paths)?;
     paths.sort();
     Ok(paths)
+}
+
+/// Strict variant of [`scan_working_tree`] for the replace authority rebuild.
+///
+/// Unlike the drift guard (which can tolerate an unreadable directory because it
+/// only classifies known rows), the replace rebuild **replaces** the whole
+/// `files` table from this scan: silently skipping an unreadable directory would
+/// delete the rows of every file inside it. Any `read_dir`/entry error therefore
+/// aborts the rebuild with `E_IO` and the caller rolls the replace back. Missing
+/// domain roots mean "no files in this domain" (a fresh data directory).
+fn scan_working_tree_strict(data_dir: &crate::layout::DataDir) -> Result<Vec<String>> {
+    let mut paths = Vec::new();
+    scan_markdown_recursive_strict(&data_dir.notes_dir(), "notes", &mut paths)?;
+    scan_markdown_top_level_strict(&data_dir.secrets_dir(), "secrets", &mut paths)?;
+    paths.sort();
+    Ok(paths)
+}
+
+fn scan_markdown_recursive_strict(
+    root: &Path,
+    prefix: &str,
+    paths: &mut Vec<String>,
+) -> Result<()> {
+    scan_dir_strict(root, "", prefix, paths, true)
+}
+
+/// Recursive strict directory walk (see [`scan_working_tree_strict`]).
+fn scan_dir_strict(
+    dir: &Path,
+    relative_prefix: &str,
+    prefix: &str,
+    paths: &mut Vec<String>,
+    allow_missing: bool,
+) -> Result<()> {
+    let entries = match fs::read_dir(dir) {
+        Ok(entries) => entries,
+        Err(error) if allow_missing && error.kind() == std::io::ErrorKind::NotFound => {
+            return Ok(())
+        }
+        Err(error) => {
+            return Err(GrainError::io(format!(
+                "重建权威时读取目录失败（{}）：{error}",
+                dir.display()
+            )))
+        }
+    };
+    for entry in entries {
+        let entry = entry
+            .map_err(|error| GrainError::io(format!("重建权威时读取目录条目失败：{error}")))?;
+        let name = entry.file_name().to_string_lossy().to_string();
+        if name.starts_with('.') {
+            continue;
+        }
+        let file_type = entry
+            .file_type()
+            .map_err(|error| GrainError::io(format!("重建权威时读取条目类型失败：{error}")))?;
+        if file_type.is_symlink() {
+            continue;
+        }
+        let relative = if relative_prefix.is_empty() {
+            name.clone()
+        } else {
+            format!("{relative_prefix}/{name}")
+        };
+        if file_type.is_dir() {
+            scan_dir_strict(&entry.path(), &relative, prefix, paths, false)?;
+            continue;
+        }
+        if !file_type.is_file() || !name.ends_with(".md") {
+            continue;
+        }
+        paths.push(format!("{prefix}/{relative}"));
+    }
+    Ok(())
+}
+fn scan_markdown_top_level_strict(
+    root: &Path,
+    prefix: &str,
+    paths: &mut Vec<String>,
+) -> Result<()> {
+    if !root.is_dir() {
+        return Ok(());
+    }
+    let entries = fs::read_dir(root)
+        .map_err(|error| GrainError::io(format!("重建权威时读取 {prefix}/ 失败：{error}")))?;
+    for entry in entries {
+        let entry = entry
+            .map_err(|error| GrainError::io(format!("重建权威时读取目录条目失败：{error}")))?;
+        let name = entry.file_name().to_string_lossy().to_string();
+        if name.starts_with('.') {
+            continue;
+        }
+        let file_type = entry
+            .file_type()
+            .map_err(|error| GrainError::io(format!("重建权威时读取条目类型失败：{error}")))?;
+        if file_type.is_symlink() || !file_type.is_file() || !name.ends_with(".md") {
+            continue;
+        }
+        paths.push(format!("{prefix}/{name}"));
+    }
+    Ok(())
 }
 
 /// Recursive scan used for the `notes/**/*.md` domain.

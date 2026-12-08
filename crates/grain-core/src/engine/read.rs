@@ -22,6 +22,16 @@ use super::Engine;
 impl Engine {
     /// `kb_get`: whole Markdown from the authoritative object.
     pub fn get_note(&self, path: &str) -> Result<Note> {
+        // `§6.8`/local-daemon spec (task 9.2): while a replace import moves the
+        // `notes/`/`secrets/` trees (or rebuilds the authority from them), a
+        // path read must report the documented `E_BUSY` instead of a transient
+        // `E_NOT_FOUND`/stale row.
+        if self.replace_move_window_active() {
+            return Err(GrainError::busy(
+                "备份 replace 正在搬移 notes/ 与 secrets/（维护门开启），按路径读取暂不可用；请稍后重试",
+            )
+            .with_reason(crate::backup::MAINTENANCE_REASON));
+        }
         let record = self.authority.file(path)?.ok_or_else(|| {
             GrainError::not_found(format!("笔记不存在：{path}")).with_context(ErrorContext {
                 path: Some(path.to_string()),

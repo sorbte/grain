@@ -537,9 +537,11 @@ pub enum SyncSub {
 
 /// `grain backup ...`: backup package commands (`docs/architecture.md` §6.8).
 ///
-/// Only the export half exists in `p2-backup-export`; `backup import` and
-/// `--offline` restore belong to `p2-backup-restore`. Export is a write command,
-/// so `--json` is not registered (passing it is an unknown option, exit 2).
+/// Export and import are write commands, so `--json` is not registered
+/// (passing it is an unknown option, exit 2). Import is a long task: the default
+/// path goes through `backup.import` IPC (daemon writer lock + maintenance
+/// gate), `--offline` runs in this process under the exclusive data-directory
+/// lock.
 #[derive(Debug, Clone, Args)]
 pub struct BackupCmd {
     #[command(subcommand)]
@@ -560,6 +562,36 @@ pub enum BackupSub {
         #[arg(long = "part-max-bytes", value_name = "BYTES")]
         part_max_bytes: Option<u64>,
         /// Replace an existing target and remove stale old `part-NNNN.zip` volumes.
+        #[arg(long)]
+        yes: bool,
+    },
+    /// Import/restore a backup package (`--from <zip|dir>` or `--resume <restoreId>`).
+    ///
+    /// Default: daemon-side `backup.import` IPC (writer lock + maintenance gate).
+    /// `--offline` runs in this process under the exclusive data-directory lock.
+    /// `--curate` creates a pending curation scene; `--resume <restoreId>`
+    /// applies the `curation.json` written into that scene.
+    Import {
+        /// `.zip` file or split-package directory (omit with `--resume`).
+        #[arg(long, value_name = "ZIP|DIR")]
+        from: Option<PathBuf>,
+        /// Restore id of a pending `--curate` scene (phase 2 of the two-phase
+        /// curation import).
+        #[arg(long, value_name = "RESTOREID")]
+        resume: Option<String>,
+        /// `merge` (default) or `replace` (`replace` also needs `--yes`).
+        #[arg(long, value_name = "MODE")]
+        mode: Option<String>,
+        /// `ours` / `theirs` / `keep-both` (merge conflicts only).
+        #[arg(long = "on-conflict", value_name = "POLICY")]
+        on_conflict: Option<String>,
+        /// Only validate the package and create a pending curation scene.
+        #[arg(long)]
+        curate: bool,
+        /// Run without a daemon over an exclusive data-directory lock.
+        #[arg(long)]
+        offline: bool,
+        /// Explicit confirmation for `--mode replace` (moves the old data aside).
         #[arg(long)]
         yes: bool,
     },

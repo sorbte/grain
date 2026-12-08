@@ -1,0 +1,13 @@
+
+# command: cargo test -p grain --test e2e_acceptance -- --test-threads=1 --nocapture backup_offline_requires_the_daemon_lock
+# cwd: <repo>
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.12s
+     Running tests/e2e_acceptance.rs (target/debug/build/grain/8f826f2b562ac050/out/e2e_acceptance-8f826f2b562ac050)
+
+running 1 test
+test backup_offline_requires_the_daemon_lock ... E2E_CASE	backup_offline_requires_the_daemon_lock	pass	6561	daemon 运行中 --offline → E_LOCKED(pid=46958) 且 IPC 导入成功 通过
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 61 filtered out; finished in 6.56s
+
+# exit: 0  elapsedMs: 6723

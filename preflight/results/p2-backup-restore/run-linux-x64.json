@@ -1,0 +1,70 @@
+{
+  "v": 1,
+  "change": "p2-backup-restore",
+  "platform": "linux-x64",
+  "generatedAt": "2026-12-08T19:44:18Z",
+  "grainBinSha256": "ec6b567f3ac51a65662e252c525017741201c8ac5634c7f21ae2924a6889d7ed",
+  "grainBinSha256AtStart": "ada4c1190f11a8c75b4272601d2b132620dc41a867995f6574d17cb7b07017ba",
+  "grainBuildCommand": "cargo build -p grain",
+  "cargoVersion": "cargo 1.100.1 (3acc79c0c 2026-11-05)",
+  "rustcVersion": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+  "grainBinProjectPath": "<repo>/target/debug/grain",
+  "gates": [
+    {
+      "name": "cargo fmt --all --check",
+      "status": "pass",
+      "exit": 0,
+      "detail": ""
+    },
+    {
+      "name": "cargo clippy --all-targets -- -D warnings",
+      "status": "pass",
+      "exit": 0,
+      "detail": "standard entry"
+    },
+    {
+      "name": "cargo build -p grain (binary for process-level tests)",
+      "status": "pass",
+      "exit": 0,
+      "detail": ""
+    },
+    {
+      "name": "grain-core lib",
+      "status": "pass",
+      "exit": 0,
+      "detail": "passed=812 failed=0 ignored=1"
+    },
+    {
+      "name": "grain-server lib",
+      "status": "pass",
+      "exit": 0,
+      "detail": "passed=75 failed=0 ignored=2"
+    },
+    {
+      "name": "grain-cli lib",
+      "status": "pass",
+      "exit": 0,
+      "detail": "passed=62 failed=0 ignored=0"
+    },
+    {
+      "name": "cli_contract",
+      "status": "pass",
+      "exit": 0,
+      "detail": "passed=18 failed=0 ignored=4"
+    },
+    {
+      "name": "vault_cli_e2e",
+      "status": "pass",
+      "exit": 0,
+      "detail": "passed=2 failed=0 ignored=0"
+    },
+    {
+      "name": "e2e_acceptance",
+      "status": "pass",
+      "exit": 0,
+      "detail": "passed=59 failed=0 ignored=3"
+    }
+  ],
+  "interop": "pass",
+  "scale": "recorded"
+}

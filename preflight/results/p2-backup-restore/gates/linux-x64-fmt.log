@@ -1,0 +1,4 @@
+
+# command: cargo fmt --all --check
+# cwd: <repo>
+# exit: 0  elapsedMs: 1225

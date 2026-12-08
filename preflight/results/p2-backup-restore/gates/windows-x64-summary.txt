@@ -1,0 +1,15 @@
+# p2-backup-restore gates (windows-x64)
+# 'cargo test --all-targets' was executed as the documented per-test-target serial sequence:
+#   grain-core lib / grain-server lib / grain-cli lib / cli_contract / vault_cli_e2e / e2e_acceptance
+# (parallel runs hit a pre-existing hang in this environment; see p2-backup-export/README.md).
+# Standard clippy entry on this REP: exit 101 recorded in clippy.log; gate detail: standard entry failed (exit 101); documented equivalent RUSTC_WORKSPACE_WRAPPER=clippy-driver RUSTFLAGS='-D warnings' cargo check --workspace --all-targets exit=0
+
+cargo fmt --all --check	pass	exit=0	
+clippy (-D warnings; equivalent if standard entry unavailable)	pass	exit=0	standard entry failed (exit 101); documented equivalent RUSTC_WORKSPACE_WRAPPER=clippy-driver RUSTFLAGS='-D warnings' cargo check --workspace --all-targets exit=0
+cargo build -p grain (binary for process-level tests)	pass	exit=0	
+grain-core lib	pass	exit=0	passed=813 failed=0 ignored=1
+grain-server lib	pass	exit=0	passed=75 failed=0 ignored=2
+grain-cli lib	pass	exit=0	passed=62 failed=0 ignored=0
+cli_contract	pass	exit=0	passed=18 failed=0 ignored=4
+vault_cli_e2e	pass	exit=0	passed=2 failed=0 ignored=0
+e2e_acceptance	pass	exit=0	passed=59 failed=0 ignored=3

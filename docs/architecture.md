@@ -550,6 +550,9 @@ CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT NOT NULL);
 - **暂存目录与 `stagingId` 的映射**：分享快照 `<key>` = `snapshotId`（32 个十六进制字符），`<version>` = 快照版本；单文件快照 `<key>` = 内容 SHA-256（64 个十六进制字符），`<version>` = `1`。`stagingId = <key>@<version>`。
 - 出站登记、导入现场、合并产物等控制文件的字段见 §5.13；它们都在暂存/恢复目录内，不进入清单、不索引、不进主仓库。
 - 默认布局全部位于 `.grain/`，不进主仓库与备份；`share --out` 指向数据目录外时按绝对路径登记、不参与启动/登记扫描重建，分享仓库本身是独立 git 仓库，其 remote 与历史不受主仓库影响。
+- **restore 现场命名冲突**：`restoreId` 由清单 `backupId`（32 个十六进制字符）派生；现场目录为 `backup-restore/<restoreId>/`。创建现场时若同名现场已存在且未完成（`journal.json` 相位不是 `completed`/`rolled-back`，或存在 `curation-pending.json`）→ `E_CONFLICT` 并指出现场，不得覆盖；已完成的同名现场不再参与，新现场名追加 `-2`、`-3`… 后缀（清单 `backupId` 不变，后缀只作用于目录名）。
+- **restore 现场清理规则**：`completed`/`rolled-back` 后删除整个现场（`journal.json`、`data/`、可选 `curation.json`）；`staging`/`validated` 视为尚未写用户数据，启动恢复直接清理；`moving-aside`/`applying`/`rolling-back` 回滚完成后清理；`rebuilding-index` 前滚（重建索引）完成后清理；存在 `curation-pending.json` 的现场是合法待梳理现场，启动恢复与清理都跳过，`--resume` 成功或显式清理后才删除。清理失败保留现场并报告，不得只删一半；清理只作用于 `.grain/backup-restore/<restoreId>/`，不触碰 `notes/`、`secrets/`、权威库与索引。
+- **replace 快照 `backup-<ts>` 命名**：`<ts>` 为 UTC 时间戳 `YYYYMMDD-HHMMSS`；同名目录已存在时追加 `-2`、`-3`… 后缀，**绝不覆盖**已存在的 `backup-<ts>/`。`backup-<ts>/` 中的旧数据**永不自动删除**（人工确认后删除）；replace 成功完成时写入 `marker.json`（见 §5.13），完成前崩溃留下的目录由 `journal.json` 的 `backupDir` 字段关联（见 §5.13）。
 
 ### 5.11 运行时状态文件
 
@@ -598,6 +601,8 @@ CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT NOT NULL);
 | `backup.json`（分包目录） | `{kind:"backup",v:1,backupId,createdAt,counts:{notes,secrets,files},files:[{path,sha256,bytes}],parts:[{name,bytes,sha256}]}`；`parts` 按名称升序，每卷 sha256 为整卷字节哈希；`files` 为全集 |
 | `authority.json` | `{v:1,records:[{path,domain,sha256,size,written_by,written_at}]}`；不含对象字节，导入时用文件重建；分包时只在第 1 卷 |
 
+- **`packageSha256`（`--curate`/`--resume` 绑定）**：单包 = `manifest.json` 原始字节的 SHA-256；分包 = 对"`backup.json` 原始字节的 SHA-256（64 个十六进制字符的 ASCII 文本）"后串联各 `parts[]` 按 `name` 升序的 `name\0sha256\0bytes\n` ASCII 记录（`sha256` 为该卷 sha256，`bytes` 为十进制）再取 SHA-256。它同时绑定清单与卷集合；`manifestSha256` 只是 `manifest.json`/`backup.json` 字节哈希的展示副本，不单独作为绑定依据。
+
 **分享包**
 
 | 文件 | v1 字段 |
@@ -613,8 +618,8 @@ CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT NOT NULL);
 | `review.json` | `{v,stagingId,snapshotId?,version,keyId?,status,generatedAt,signals:{pathCollisions,exactDuplicates,suspectedDuplicates,topicOverlaps,sameProjectHints,details},secrets:{total,hasSecrets,payloadCompared,payloadCompareSkipped?,entries},artifacts:{reviewMarkdown,reviewJson,reviewPrompt,decisionsTemplate},summary:{notes,secrets}}`；`entries` 不含明文 |
 | `decisions.json` | `{v,stagingId,version,items:[{sourcePath,decision:"add"\|"skip"\|"replace"\|"rename",newTitle?,project?,tags?,reason?}],secrets:[{title,decision:"add"\|"skip"\|"replace"}]}`；`rename` 必须给 `newTitle` |
 | `curation.json`（share） | `{v,stagingId,version,sourceSetSha256,generatedAt,items:[{sourcePath,title,project,type?,tags?,keywords?,decision:"add"\|"skip"\|"replace"}],secrets:[{sourcePath,title,decision}]}`；`sourceSetSha256` = 文件集合按 path 升序拼接 `path\0sha256\0bytes` 的 SHA-256 |
-| `curation.json`（backup） | 同上，以 `restoreId`/`packageSha256` 替代 `stagingId`/`version` |
-| `curation-pending.json` | `{v,restoreId,packageSha256,manifestSha256?,sourceSetSha256,createdAt,fileCount,bytes}`；存在即"待梳理现场"，`--resume` 成功后清理 |
+| `curation.json`（backup） | 同上，以 `restoreId`/`packageSha256` 替代 `stagingId`/`version`；`packageSha256` 定义见上（单包 = `manifest.json` 字节 sha256；分包 = `backup.json` 字节 sha256 与按名称升序的 `parts[]` 记录串联后的 sha256）；备份 v1 只应用 `items`/`secrets` 的 `decision`（`add`/`skip`/`replace`），`title`/`project`/`type`/`tags`/`keywords` 元数据字段被接受但忽略；`generatedAt` 可选、不参与绑定；`items`/`secrets` 必须按 `sourcePath` 严格升序且不重复 |
+| `curation-pending.json` | `{v,restoreId,packageSha256,manifestSha256?,sourceSetSha256,createdAt,fileCount,bytes}`；`packageSha256` 定义见上；`fileCount` = 内容文件数（含 `secrets/.vault/**`），`bytes` = 内容总字节；存在即"待梳理现场"，启动恢复保留，`--resume` 成功后清理 |
 
 **合并**
 
@@ -624,7 +629,7 @@ CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT NOT NULL);
 | `merged.json` | `{v,stagingId,snapshotId,version,keyId,completedAt,items:[{sourcePath,targetPath,action}],counts:{notes,secrets},force,hasSecrets,curated?}` |
 | `.keep-staging` | `{v,stagingId,completedAt,reason:"keep-staging"}`；存在即保留现场（内容损坏按存在处理） |
 
-**备份 replace 的 `journal.json`**：`{v,restoreId,mode:"replace",phase,counts,createdAt,updatedAt}`，`phase` 取值与恢复动作：
+**备份 replace 的 `journal.json`**：`{v,restoreId,mode:"replace",phase,counts,createdAt,updatedAt,backupDir?,sourceZip?,movedAside?,restored?}`，`phase` 取值与恢复动作：
 
 | phase | 恢复动作 |
 |---|---|
@@ -632,6 +637,9 @@ CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT NOT NULL);
 | `moving-aside` / `applying` / `rolling-back` | 回滚（移回旧数据、删除新数据） |
 | `rebuilding-index` | 前滚（重建索引后完成） |
 | 未知/损坏 | 不改数据，保留现场并报错 |
+
+- `backupDir` 是可选字段（读取端忽略未知字段）：进入 `moving-aside` **之前**写入本次 replace 使用的 `.grain/backup-<ts>/` 目录名并持久化，回滚按该名精确定位旧数据；写入 `backupDir` 之前崩溃时尚未搬移任何用户数据，按 `moving-aside` 回滚只需清理空现场。`movedAside`/`restored` 为可选进度数组（`notes`/`secrets`，按名称升序、不重复）：进入 `moving-aside` 前登记 `movedAside`、每完成一个目录的移回后登记 `restored`，使崩溃在 `moving-aside`/`rolling-back` 中途时可幂等收敛、不会把已移回的旧数据当新数据删除。
+- `journal.json` 原子写（同目录临时文件 + fsync + rename；Linux 上 rename 后 fsync 父目录），每次相位推进后立即持久化；相位只在对应的文件系统步骤持久化之后推进，恢复不得把未完成导入报告为成功。`v>1` → `E_UNSUPPORTED`；未知相位或文件损坏 → 不改数据、保留现场并报告（§6.13 第 4 步）。
 
 **合并笔记的 provenance**：合并/导入产生的新笔记在 frontmatter 追加未知字段 `provenance:{source,imported_at,original_path}`；字段顺序固定字段之后；已有 provenance 保留原值不覆盖（不追加链）。
 
@@ -928,18 +936,27 @@ CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT NOT NULL);
   - 目标目录已存在时：无 `--yes` → `E_CONFLICT`（`target_exists`，不修改目录）；`--yes` 先读旧 `backup.json`，导出成功后**只删除旧 `parts[]` 中列出且新清单不再引用的 `part-*.zip`**，不删除目录内其它文件（命名/清理规则不作用于非 `part-NNNN.zip` 形态的文件）。**失败的 `--yes` 重导不得破坏已有可用包**：旧 `backup.json` 只能在新清单成功发布后被替换/删除；新清单尚未发布前失败，必须保留旧清单与旧卷，使上一份备份仍可按旧清单读取（新写出的临时卷清理即可）。
 - **限额**：单文件 ≤64 MiB、单卷 ≤`backup.partMaxBytes`（默认 2 GiB）、总字节 ≤`backup.maxBytes`（默认 128 GiB）、文件数 ≤20000、卷数 ≤`backup.maxParts`（默认 64）、manifest/backup.json ≤8 MiB（`authority.json` 防御性同限 8 MiB）；超限 → `E_INVALID`（`context.reason: size_limit`）。
 
-**导入** `grain backup import --from <zip|dir> [--offline]`；两阶段恢复用 `grain backup import --resume <restoreId> [--offline]`（现场已含包，`--from` 可省略）：
+**导入** `grain backup import (--from <zip|dir> | --resume <restoreId>) [--mode merge|replace] [--on-conflict ours|theirs|keep-both] [--curate] [--offline] [--yes]`（默认经 `backup.import` IPC 在 daemon writer 维护队列上执行；`--resume` 时现场已含包、`--from` 可省略；`--offline` 在 CLI 进程内以独占数据目录锁执行）：
 - 单包：读 `manifest.json`；分包目录：读 `backup.json`，先按 `parts[]` 校验每卷 sha256/字节，再把各卷解到 `.grain/backup-restore/<restoreId>/data/`，最后用顶层 `files[]` 做逐文件校验（路径白名单、集合严格相等、各卷文件不重叠、sha256/bytes、zip-slip/符号链接、限额）。
 - 失败零改动；`restoreId` 由 `backup.json.backupId` 或单包 `manifest.json.backupId` 派生。
 - `--mode merge`（默认）：同路径同内容跳过；不同且未给 `--on-conflict` → `E_CONFLICT` 零写入；`ours`/`theirs`/`keep-both` 显式处理。
-- `--mode replace`：必须 `--yes`；旧 `notes/`、`secrets/` 移入 `.grain/backup-<ts>/`；新数据写入；重建索引；失败在同一恢复状态机内回滚；旧目录永不自动删除。
+  - **冲突预检**（只读，第一次写之前完成）：对整个包的 `files[]` 逐项与目标比对，分类 `same`（跳过多）/`new`（新增）/`diff`（同路径不同内容）/`case-collision`（NFC+casefold 后与目标已有路径相同但精确路径不同）；目标存在性以 `files` 表为准，未登记但磁盘存在的文件同样算占用（不得静默覆盖外部字节）。任一 `diff`/`case-collision` 且未给 `--on-conflict` → `E_CONFLICT`，`data.items` 列出**全部**冲突路径、`data.count` 为总数，零写入。
+  - `ours` 保留目标并跳过（计入 `skipped`）；`theirs` 覆盖（旧版本先登记 trash `reason=overwrite`；`case-collision` 时写入目标现有路径以保持只有一个文件）；`keep-both` 仅适用于 notes，在同一 project 内用 §5.2 的 slug 冲突函数生成 `-2…-999` 新路径，新笔记 `provenance.original_path` 记包内原路径，后缀耗尽 → `E_CONFLICT`（`keep_both_exhausted`）零写入。secrets 的密文 AAD 绑定精确路径（§5.3），merge 不解密，因此 `keep-both` 对 secrets 冲突保留目标并计入 `skipped`，`theirs` 对 secrets 的 `case-collision` 返回 `E_CONFLICT`。
+  - 包内 `secrets/*.md` 外壳的 `vault` 字段必须与导入后生效的密码库一致（包内 vault 被采纳/保留时取包内 `vaultId`，否则取目标现有 `vaultId`）；不一致或没有任何可用密码库 → `E_INVALID`（`vault_mismatch`，指出条目）零写入。
+  - 导入写入按 §6.1 的 intent → 文件 → 对象 → 权威顺序，`written_by=import`；索引逐文件增量更新、批量 commit 并同步 `notes_scan`（§6.1 ⑥）。首次写之前调用 `Engine::ensure_write_space()`（§10.2）。
+- `--mode replace`：必须 `--yes`；旧 `notes/`、`secrets/` 移入 `.grain/backup-<ts>/`（`backupDir`/`movedAside`/`restored` 进度按先进 `journal.json`，见 §5.13）；新数据写入；权威从落位文件重建（清空 `files` 行后按 `notes/**` + `secrets/*.md` 逐文件写对象与行，`written_by=import`，**保留** `trash`/`intents`/审计）；索引全量重建（新代际，旧代际保留到无 reader）；失败在同一恢复状态机内回滚（删除新数据、移回旧目录、按恢复后的文件重建权威与索引、清理本次新增且无引用的对象）；旧目录永不自动删除。
 - **vault 建立规则**：目标目录没有 vault → 采用包内 `secrets/.vault/**`（校验 meta/wraps 后启用，失效会话）；已有同 `vaultId` → 保留目标 vault，跳过包内 vault 文件；不同 `vaultId` → merge 返回 `E_CONFLICT`，replace 允许整体采用包内 vault（需 `--yes`）。
 - `authority.json` 与文件逐项校验：哈希不符 → `E_INVALID`；导入后按文件重建对象与权威记录（`written_by=import`）。
 - 索引：`--mode merge` 逐文件增量索引（Tantivy doc 删旧/插新 + `notes_scan` 删旧/插新 + 批量 commit，同 §6.1 ⑥）；`--mode replace` 全量重建（§6.5）。
 - 包内文件若会被解析为笔记（`notes/**` 或 curation 指定），须按 §5.2 校验正文（>8 MiB 或含被禁止控制字符 → `E_INVALID`，与 §8.6 一致）；不作为笔记处理的文件（如 file 快照原件）不受 8 MiB 限制，仅受包限额约束。
-- 写入阶段：`--mode replace` 全程进入维护门；`--mode merge` 逐文件 intent 写入、同样持写锁与维护门（不阻塞读，检索用旧/当前代际），`notes.*`、`index.*`、`doctor.check`、`share.create/update/review/merge` 与 MCP `kb_*` 返回 `E_BUSY`；按路径读取（`notes.get`/`kb_get`）在 replace 搬移窗口返回 `E_BUSY`；`backup.*` 不受影响。大批量 merge 的写阻断时长与包规模成正比，导入前应由 `--mode replace`（离线）或分批包控制时长。
-- `--curate` 两阶段：首次只建待梳理现场并返回 `restoreId` 与 `curationPath`；AI/用户写 `curation.json` 后 `--resume <restoreId>` 校验绑定再写入。`items`/`secrets` 未列出的文件默认 `add`（只加不覆盖），显式 `skip` 才不导入；`--resume` 找不到现场 → `E_NOT_FOUND`；curation 缺失/格式错 → `E_INVALID`；绑定不符 → `E_CONFLICT`；均零写入。两阶段之间**不持锁**：daemon 可以启动，pending 现场保留；`--resume` 按当时目标状态执行 merge/冲突规则。
-- **`--offline`**：不依赖 daemon，以独占方式打开数据目录（临时单写者），用于权威库损坏、daemon 无法启动时的恢复；支持 `--mode merge|replace`、索引重建、**以及 `--curate`/`--resume`**（curation 是文件协议，不依赖 MCP；AI 直接写返回的 `curationPath`）。离线导入期间 daemon 必须已停止；成功后释放锁，daemon 下次启动正常。
+- 写入阶段：`--mode replace` 全程进入维护门；`--mode merge` 逐文件 intent 写入、同样持写锁与维护门（不阻塞读，检索用旧/当前代际），`notes.*`、`index.*`、`doctor.check`、`share.create/update/review/merge` 与 MCP `kb_*` 返回 `E_BUSY`；按路径读取（`notes.get`/`kb_get`）在 replace 搬移窗口返回 `E_BUSY`；`backup.*` 不受影响。**watcher/对账必须退出整个导入窗口**：`import_active`（IPC 入队前至响应后）与 `replace_move_window`（replace 搬移窗口）置位期间，`reconcile_paths`/`startup_reconcile`/watcher 全量扫描一律跳过，绝不把导入的目录搬移/逐文件写入判为外部漂移并 `drift.restore` 旧对象覆盖新树（导入自身按包与 journal 重建权威与索引）。新导入在维护门已被其他长任务（重建/同步窗口/启动对账）占用时立即 `E_BUSY`、不排队。`syncWindow` 卡住（`window_stuck`）时 merge/replace/resume 均 `E_BUSY` 零改动。大批量 merge 的写阻断时长与包规模成正比，导入前应由 `--mode replace`（离线）或分批包控制时长。
+- `--curate` 两阶段：首次只建待梳理现场并返回 `restoreId` 与 `curationPath`（`curationPath` 是期望写入的 `<site>/curation.json` 路径，phase 1 不生成该文件）；phase 1 除包校验外也执行 merge 只读预检里不依赖写锁的包 vault 采纳规则校验（例如目标 vaultId 不同 → `E_CONFLICT`），避免生成一个永远无法应用的现场。AI/用户写 `curation.json` 后 `--resume <restoreId>` 校验绑定再写入。`curation-pending.json` 记录 `packageSha256`（定义见 §5.13：单包 = `manifest.json` 字节 sha256；分包 = `backup.json` 字节 sha256 与按名称升序的 `parts[]` 记录串联后的 sha256）与 `sourceSetSha256`；`curation.json` 的 `restoreId`/`packageSha256`/`sourceSetSha256` 必须与之相等。`--resume` 会按现场的 `fileCount`/`bytes`/`sourceSetSha256` 复验现场内容，不符 → `E_IO`（`site_invalid`）零写入并保留现场。`items`/`secrets` 未列出的文件默认 `add`（只加不覆盖：目标路径已存在无论内容相同与否都跳过并计入 `skipped`，**永不 `E_CONFLICT`**），显式 `skip` 才不导入，显式 `replace` 覆盖并把旧版本登记 trash（`reason=overwrite`；内容相同则不写、计入 `skipped`；secrets 的 `case-collision` 与 merge `theirs` 同规则拒绝）。`--resume` 找不到现场 → `E_NOT_FOUND`（`site_missing`）；curation 缺失/格式错/路径不属于包 → `E_INVALID`（`curation_invalid`）；`v>1` → `E_UNSUPPORTED`（`curation_version`）；绑定不符 → `E_CONFLICT`（`curation_binding`）；均零写入并保留现场。`--curate` 与 `--resume` 互斥、`--curate` 只使用 merge 语义（与 `--mode replace` 同用 → `E_INVALID`），`--resume` 忽略 `from`/`onConflict`。两阶段之间**不持锁**：daemon 可以启动，pending 现场保留；`--resume` 按当时目标状态执行 merge/冲突规则（不做阶段 1 快照一致性承诺）。
+- **`--offline`**：不依赖 daemon，以独占方式打开数据目录（临时单写者），用于权威库损坏、daemon 无法启动时的恢复；支持 `--mode merge|replace`、索引重建、**以及 `--curate`/`--resume`**（curation 是文件协议，不依赖 MCP；AI 直接写返回的 `curationPath`）。离线导入期间 daemon 必须已停止；成功后释放锁，daemon 下次启动正常。锁在成功或失败后都释放（进程退出/崩溃由 OS 释放），后续 daemon 启动不得要求人工清理。**打开数据目录时先收敛崩溃的 restore 现场（verify W-1）**：与启动恢复第 4 步完全同一实现（`recovery::backup`，幂等），在导入前把 `moving-aside`/`applying`/`rolling-back` 现场回滚、`rebuilding-index` 前滚、`staging`/`validated`/完成现场清理；`curation-pending.json` 现场保留。若存在无法收敛的现场（journal 损坏/未知相位/回滚失败）→ `E_IO`（`restore_site`）保留现场并提示先 `grain daemon start` 让启动恢复收敛，**不得在未收敛现场上报告导入成功**（否则下次 daemon 启动会按 journal 静默回滚本次导入）；收敛成功后才继续导入。
+- **覆盖与回收站**：merge 的 `--on-conflict theirs` 与 `--curate` 的 `replace` 覆盖已有内容时，旧版本先登记 trash（`reason=overwrite`，与 `kb_update` 一致），保证导入后可撤销；secrets 覆盖同样以旧密文字节入 trash。`ours` 保留目标不改；`keep-both` 写新路径、不覆盖。
+- **`--curate` 的 `add` 语义**：`add` 只加不覆盖。目标路径已存在（无论内容是否相同）即跳过：内容相同视为无操作、内容不同也不报冲突，两者都计入结果 `skipped`；显式 `skip` 不导入；只有显式 `replace` 覆盖并进 trash。因此 `add` 永不产生 `E_CONFLICT`。
+- **`E_LOCKED` 语义**：`--offline` 用与 daemon 相同的 `daemon.lock` 独占打开数据目录；锁被占用（daemon 正在运行，或另一个离线导入/离线进程持有）→ `E_LOCKED`（`data.context.pid` 尽量给出），零改动、不等待、不抢占、不自动杀进程。daemon 运行时收到 `offline:true` 的 `backup.import` IPC 请求 → `E_INVALID` 并提示改用 CLI 离线模式（`offline` 只存在于 CLI，不经 IPC）。
+- **`--offline` 权威损坏隔离**：离线打开数据目录时若权威库（`.grain/authority/`）不可读/损坏，导入前把该目录整体改名为 `.grain/authority-corrupt-<ts>/`（`<ts>` 为 UTC 时间戳 `YYYYMMDDTHHMMSSZ`，与漂移留证同口径）保留证据，初始化空权威库后继续；该行为在导入结果中以 `recoveredAuthority:true` 报告，并写入日志与 `doctor`。只改名不删除，用户可人工回退；隔离失败 → `E_IO` 零改动。
+- **包路径判定（两平台同一）**：包内路径一律 `/` 分隔、必须是 NFC 形式；`..`、绝对路径、盘符、反斜杠、控制字符、符号链接条目、以及 NFC+casefold 后重复的条目一律按路径非法拒绝，`E_INVALID`（`data.context.reason: path_escape`），不因平台不同而放行。
 
 ### 6.9 分享出站
 
@@ -995,7 +1012,7 @@ CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT NOT NULL);
 1. **整理索引代际**：若 `current` 缺失或指向的目录不可用，标记"索引需构建"。
 2. **扫描 `intents`**（按 `created_at` 升序，逐条收敛，见下表）。
 3. **同步窗口**：若 `sync-state.json` 存在未清除的 `syncWindow`，按 §6.7/§6.13.1 的规则用流式 diff 从 `preHead..HEAD` **重算完整收敛集合**（不依赖持久化样本）并逐路径收敛，失败置 `stuck` 保留窗口，成功后清除窗口。
-4. **备份现场**：扫描 `backup-restore/*/journal.json` 与 `backup-restore/*/curation-pending.json`；前者按 `phase` 前滚/回滚 replace，后者视为合法待梳理现场、跳过清理。
+4. **备份现场**：扫描 `backup-restore/*/journal.json` 与 `backup-restore/*/curation-pending.json`。按 §5.13 的相位表收敛：`staging`/`validated` 清理残留（尚未写用户数据），`moving-aside`/`applying`/`rolling-back` 回滚（移回旧 `notes/`/`secrets/`、删除新数据），`rebuilding-index` 前滚（第 7 步按恢复后的文件重建索引后标记 `completed` 并清理现场），`completed`/`rolled-back` 只清理残留；未知或损坏相位不改数据、保留现场并由 `doctor` 报告；存在 `curation-pending.json` 的现场视为合法待梳理现场、跳过清理。清理失败保留现场并报告，不把未完成导入当作成功。收敛必须幂等。回滚按 journal 的 `backupDir` 关联 `.grain/backup-<ts>/`：`moving-aside` 只把已搬走的目录移回（工作区中新数据尚未落位，不删除工作区目录）；`applying`/`rolling-back` 先删除半写入的新数据再移回旧目录；回滚完成后在**同一轮启动恢复内**按恢复后的文件重建权威与索引，保证权威不残留半写入内容（第 7 步的索引修复因此是幂等的）。`rebuilding-index` 前滚在第 7 步按恢复后的文件重建权威与索引，成功后写 `backup-<ts>/marker.json`、journal 置 `completed` 并清理现场；同一现场只完成一次。
 5. **分享出站现场**：扫描 `shares/outbound/*/repo`、`.tmp-*`、`.prev-*`。判据：先比 `grain-share.json.version` 与登记 `version`；版本相同但 `rotate-key` 刚发生（版本不递增）时再比 `keyId`——manifest 的 `keyId` 等于登记 `keyId` 或属于 `retiredKeyIds` 即视为一致。一致 → 保留并删 `.prev-*`/`.tmp-*`；不一致 → 恢复 `.prev-*` 并删 `.tmp-*`，回滚后新 key 文件若无人引用由 GC 处理。登记缺失时按 §5.13 从仓库清单对账补登记。扫描不完整时不得删除任何目录，只报告。
 6. **合并现场**：扫描 `shares/staging/*/*/merge.journal`，只报告（写 `health.json` 与日志），不自动前滚。
 7. **补索引 pending / 构建索引**：按权威记录补写或新建代际（§6.5）。
@@ -1240,7 +1257,7 @@ CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT NOT NULL);
 | `sync.doctor` | — | `{ok,issues,checkedAt,durationMs,summary}` |
 | `sync.trust` | `{host,force?,confirm?}` | `{host,fingerprint,written:boolean}` |
 | `backup.export` | `{out,partMaxBytes?,confirm?}` | `{createdAt,counts,bytes,parts?,skipped}` |
-| `backup.import` | `{from?,resume?,mode?,onConflict?,curate?,offline?,confirm?}` | `{restoreId,mode,counts,curationPath?:string,awaiting}`；`resume` 时 `from` 可省；`awaiting` 为 `null` 或 `"curation"`；`--curate` 首次返回 `curationPath` |
+| `backup.import` | `{from?,resume?,mode?,onConflict?,curate?,offline?,confirm?}` | `{restoreId,mode,counts,skipped?,curationPath?:string,awaiting,recoveredAuthority?}`；`resume` 时 `from` 可省；`awaiting` 为 `null` 或 `"curation"`；`--curate` 首次返回 `curationPath`；`offline` 仅 CLI |
 | `share.*` | 见下方参数表 | 与 CLI 人类可读结果同源的结构化结果（关键字段见 §7.7） |
 | `drift.list` | `{limit?,offset?}` | `{items:[{ts,count,bytes}],total,limit,offset}` |
 | `drift.show` | `{ts}` | `{ts,items:[{path,bytes}]}` |
@@ -1296,7 +1313,8 @@ CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT NOT NULL);
     - 规则：`remote` 只给布尔，远端 URL（含 userinfo/凭据）**不输出**；`backend=none` 返回 `repo.configured=false` 且**不 spawn git**（`git.available=false`、`version=null`，不得为探测版本启动子进程）；`git.available=false` 时 `version=null`。
   - `sync.init{remote}` → `{ok:true,backend:"git"}`；`sync.config{任意子集}` → `{ok:true,settings}`（只回显 `sync.*` 有效值）；`sync.pull`/`sync.push` → `{ok:true,result}`（`result` 为本次操作的结构化摘要，含 `op/result/at` 与受影响计数）；`sync.doctor` → `{ok,issues,checkedAt,durationMs,summary}`（issue code 见 §7.7）；`sync.trust` → `{host,fingerprint,written}`（未确认时 `E_INVALID`，见 §7.4 参数 `{host,force?,confirm?}`）。
 - 长任务（重建、备份、分享、合并）不设全局请求超时；客户端按需设置。
-- **`backup.export`（`p2-backup-export` 登记）**：参数 `{out,partMaxBytes?,confirm?}`，返回 `{createdAt,counts,bytes,parts?,skipped}`（`counts` 含 `notes`/`secrets`/`files`；`parts` 仅在分包时存在，元素为 `{name,bytes,sha256}`；`bytes` 为包内内容文件字节合计）。`confirm` 对应 CLI `--yes`；目标已存在且未确认 → `E_CONFLICT`（`data.context.reason: target_exists`），不修改目标。`skipped` 为未登记/符号链接等被排除的磁盘条目数（不进入包）。方法集以 `protocol.rs::IPC_METHODS` 为单一来源（登记见任务 7.1）；未登记方法仍 `E_UNSUPPORTED`。`backup.import` 由 `p2-backup-restore` 登记。
+- **`backup.export`（`p2-backup-export` 登记）**：参数 `{out,partMaxBytes?,confirm?}`，返回 `{createdAt,counts,bytes,parts?,skipped}`（`counts` 含 `notes`/`secrets`/`files`；`parts` 仅在分包时存在，元素为 `{name,bytes,sha256}`；`bytes` 为包内内容文件字节合计）。`confirm` 对应 CLI `--yes`；目标已存在且未确认 → `E_CONFLICT`（`data.context.reason: target_exists`），不修改目标。`skipped` 为未登记/符号链接等被排除的磁盘条目数（不进入包）。方法集以 `protocol.rs::IPC_METHODS` 为单一来源（登记见任务 7.1）；未登记方法仍 `E_UNSUPPORTED`。
+- **`backup.import`（`p2-backup-restore` 登记）**：参数 `{from?,resume?,mode?,onConflict?,curate?,offline?,confirm?}`，返回 `{restoreId,mode,counts,skipped?,curationPath?,awaiting,recoveredAuthority?}`。`from`（`<zip|dir>`）与 `resume` 至少给一个，`resume` 时 `from` 可省（现场已含包）；`mode` ∈ `merge`（默认）`|replace`，`replace` 必须 `confirm:true`（CLI `--yes`），否则 `E_INVALID` 零改动；`onConflict` ∈ `ours|theirs|keep-both`，只对 merge 有效；`curate:true` 只校验并建立待梳理现场，返回 `restoreId`/`curationPath` 且 `awaiting:"curation"`，不改用户数据、不持写锁（`curationPath` 是期望写入的 `<site>/curation.json`，phase 1 不生成该文件）；`resume` 校验绑定后应用 `curation.json` 并清理现场，返回 `awaiting:null`。非 curate 时 `awaiting:null`。`counts` 为包内内容计数 `{notes,secrets,files}`；`skipped` 为未写入而跳过的条目数（merge 同内容、`--curate` 的 `add` 目标已存在），无跳过时省略；`recoveredAuthority` 仅在 `--offline` 隔离了损坏权威库时出现且为 `true`。**`offline` 只存在于 CLI**：daemon 侧收到 `offline:true` → `E_INVALID`（`data.context.reason: offline_required`，提示在 daemon 停止后用 `grain backup import --offline`），离线路径在 CLI 进程内执行、不经 IPC。merge/replace/`resume` 在 daemon writer 的维护队列上执行（写锁 + 维护门全长持有；`--curate` phase 1 走阻塞池、不持写锁）；维护门已由其他长任务持有时新请求立即 `E_BUSY`、不排队，`index.rebuild`/`doctor.check` 在导入期间同样立即 `E_BUSY`（不出现“迟到的成功”）。方法集同样以 `protocol.rs::IPC_METHODS` 为单一来源。
 - `ipc.mode` 控制本机通道：`auto`（默认）= Linux 用 AF_UNIX、Windows 用 `127.0.0.1` + Bearer；`socket` 在 Linux 强制 AF_UNIX（失败即启动失败）、在 Windows 不支持（启动失败并给出可操作原因）；`http` 强制回环 HTTP + Bearer。启动日志与 `daemon.json.ipcMode` 记录实际通道。
 - `share.*` 参数：`share.create{selection:{projects?,tags?,since?,withSecrets?},out?,remote?}`、`share.update{snapshotId,message?}`、`share.list{}`、`share.status{snapshotId}`、`share.delete{snapshotId,remote?,confirm?}`、`share.export{snapshotId,out,format?:zip\|dir,embedKey?,confirm?}`、`share.rotate{snapshotId}`、`share.key.show{snapshotId?\|keyId?}`、`share.key.export{snapshotId?\|keyId?,out,confirm?}`、`share.key.import{stagingId,file}`、`share.pull{source,kind?}`、`share.importFile{files,group?}`、`share.verify{stagingId}`、`share.staging.list{}`、`share.staging.inspect{stagingId}`、`share.clean{stagingId}`、`share.review{stagingId}`、`share.merge{stagingId,mode:"decisions"\|"curated"\|"force",decisions?,force?,dryRun?,keepStaging?,confirm?}`。
 - 列表方法（`notes.list`/`vault.list`/`drift.list`/`trash.list`）统一分页：`limit` 默认 100、上限 1000，`offset` 默认 0；越界返回空数组。`vault.list` 在无 vault 时返回空页（`entries:[]`、`total:0`，退出 0），结果按 `path` 升序；条目元数据从权威对象外壳读取（§5.5：不回退磁盘 `secrets/*.md`），不创建 `secrets/` 骨架、不解锁、不取写锁、不写审计。`vault.get`/`vault.set`/`vault.delete`/`vault.resolve` 与 MCP `secret_*` 同源实现（返回明文前需审计 fail-closed）；`p1-vault-core` 只提供 `vault.status/list/create/unlock/lock/passwd` 与 `vault.agent.create/list/revoke` 的底层能力。
@@ -1317,7 +1335,7 @@ CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT NOT NULL);
 | `E_BUSY` | 忙/维护中 | 3 | 写锁占用、恢复中、backup import 写入期、share merge、索引重建；backup export/share create 只短暂占用写锁 |
 | `E_IO` | IO/完整性失败 | 3 | 磁盘错误、密文校验失败、审计不可写 |
 | `E_UNSUPPORTED` | 版本/能力不支持 | 3 | 格式版本过高、未知方法 |
-| `E_LOCKED` | 单实例锁被占用 | 3 | 已有 daemon 运行 |
+| `E_LOCKED` | 单实例锁被占用 | 3 | 已有 daemon 运行；`--offline` 导入时数据目录锁被 daemon/另一离线进程占用 |
 
 - 错误结构：`{code, message, data?}`；`data.context` 只允许 `path|field|pid|reason`（**所有 `reason` 一律位于 `data.context.reason`**）；`data.items` 为可选明细数组，元素形如 `{path?,field?,reason,count?}`（用于重建冲突、批量导入失败等），`data.count` 为明细总数。
 - 消息格式：`错误 [E_XXX]: <可操作中文消息>`，必要时附 `提示：<修正方式>`。
@@ -1325,6 +1343,7 @@ CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT NOT NULL);
 - 检索零命中的 `E_NOT_FOUND` 额外带 `data.context.reason`：`no_results`（完整执行且确实没有）、`index_stale`（索引不完整）、`fallback_skipped`（兜底未执行）、`fallback_truncated`（兜底被截断）；文案规则见 §6.4，只有 `no_results` 才允许"知识库没有"。
 - 同步（`sync.*`）**不新增错误码**，只用上表既有码：参数/未配置/未确认信任 `E_INVALID`（`data.context.reason` 取 `remote_missing|detached_head|no_commits|not_ssh_remote|host_key_changed|confirmation_required|sync_not_configured`）；rebase 冲突与非快进 push `E_CONFLICT`（`data.items` 给出冲突路径；`non_fast_forward`）；git 不存在、超时、IO 失败、诊断输出截断标志、路径清单超限、收敛失败、SSH 工具失败 `E_IO`（`data.context.reason` 取 `git_unavailable|timeout|git_failed|git_spawn|paths_overflow|sync_converge|sync_read|sync_state_encode|sync_result_decode|index|dir_fsync_failed|ssh_unavailable|ssh_keyscan_failed|ssh_fingerprint_failed|ssh_tool_io|ssh_tool_failed|known_hosts_read`；`paths_overflow` 即 §6.7 流式路径清单上限，丢弃部分结果、未应用收敛；`sync_converge` 表示窗口收敛失败并置 stuck）；窗口卡住/维护中/同步单飞忙时 `E_BUSY`（`window_stuck|maintenance|sync_busy`；`sync_busy` = 已有手动/调度同步操作在进行且单飞 gate 等待超时，区别于 `window_stuck` 的“窗口未收敛”）；未登记 IPC 方法 `E_UNSUPPORTED`。诊断 stdout/stderr 被截断本身是内部标志，**不再**作为 `context.reason`；旧的 output_truncated reason 已移除，不得再产生。`§7.6` 退出码不变。
 - 备份导出（`backup.*`）**不新增错误码**，只用上表既有码：参数非法、限额或清单超限 `E_INVALID`（`data.context.reason: size_limit`；`backup.json` 写出阶段才发现超限时同样零残留）、目标已存在且未确认 `E_CONFLICT`（`target_exists`）、对象/`.vault` 字节缺失或哈希不符、磁盘满、目录 fsync 失败与其它 I/O 失败 `E_IO`（`object_integrity|vault_integrity|disk_full|dir_fsync_failed`，以及导出内部阶段 `backup_snapshot|backup_target|backup_plan|backup_write|backup_zip|part_overflow|cleanup_failed`）、维护门占用导致快照不可取 `E_BUSY`（`maintenance`）。`chmod`/`mkdir` 等平台级 reason 仅在对应系统调用失败时出现。`§7.6` 退出码不变。
+- 备份导入（`backup.import`）**不新增错误码**，只用上表既有码：清单或 backup.json 缺失、字段缺失或类型错、kind/backupId/排序/counts 不符、解出内容与 files[] 集合不等、authority.json 结构与记录和 files[] 不一致 `E_INVALID`（`data.context.reason: manifest_invalid|package_integrity`）；路径白名单、`..`、绝对路径、盘符、反斜杠、控制字符、符号链接条目、非 NFC 或 NFC+casefold 重复 `E_INVALID`（`path_escape`）；清单 v>1 `E_UNSUPPORTED`（`manifest_version`）；分包卷缺失、整卷 bytes/sha256 不符、解出文件 sha256/bytes 不符 `E_IO`（`part_integrity`），包/zip 读取或解码失败 `E_IO`（`package_read`），解包写盘失败 `E_IO`（`package_extract`；磁盘满为 `disk_full`）；限额（单文件 64 MiB、总 backup.maxBytes、文件数 20000、卷数 backup.maxParts、清单与 authority.json 8 MiB）`E_INVALID`（`size_limit`）；`--offline` 锁被占用 `E_LOCKED`（带 pid）；daemon 侧收到 IPC 参数 offline=true 的 `backup.import` → `E_INVALID`（`offline_required`，提示改用 CLI 离线模式）；现场冲突、curation 绑定不符 `E_CONFLICT`；`--resume` 现场缺失 `E_NOT_FOUND`；维护门占用 `E_BUSY`；`--mode replace` 缺少 `--yes`（对应 IPC 的 confirm 参数）`E_INVALID`（`confirmation_required`）零改动。恢复现场读写/损坏 `E_IO`（`site_invalid`），journal 持久化失败 `E_IO`（`journal_write`），现场目录创建/清理/搬移、以及 replace 的落位/权威重建/索引重建/回滚失败 `E_IO`（`restore_site`）；restore 现场同名未完成 `E_CONFLICT`（`restore_site_conflict`）；`--resume` 现场缺失 `E_NOT_FOUND`（`site_missing`）；curation.json 缺失/结构非法/排序或路径不属于包 `E_INVALID`（`curation_invalid`），curation v>1 `E_UNSUPPORTED`（`curation_version`），curation 绑定不符 `E_CONFLICT`（`curation_binding`）；`--offline` 权威库损坏隔离失败或隔离后初始化失败 `E_IO`（`authority_quarantine`）零改动；包内 `secrets/*.md` 密文外壳结构非法 `E_INVALID`（`secret_shell_invalid`）；包内 `secrets/.vault/**` 结构非法 `E_INVALID`（`vault_invalid`）；merge 的包 vault 与目标 vaultId 不同 `E_CONFLICT`（`vault_conflict`）；merge 冲突（`merge_conflict`，`data.items` 列出全部冲突路径）、keep-both 后缀耗尽 `E_CONFLICT`（`keep_both_exhausted`）；包内笔记不符合 §5.2 文档规则 `E_INVALID`（`note_invalid`）；包内密码条目的 vault 字段与导入后生效的密码库不一致或没有可用密码库 `E_INVALID`（`vault_mismatch`，`data.items` 指出条目）。`§7.6` 退出码不变。
 
 ### 7.6 退出码
 
@@ -1384,6 +1403,7 @@ CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT NOT NULL);
   - 命令只读（不创建 `notes/`/`secrets/` 骨架），超限仍退 0；人类输出展示限额并标出 `over limit`/`below limit` 与建议命令（`grain trash purge`/`grain drift purge`/释放磁盘空间）。`doctor` 的对应风险 finding（`trash_over_limit`/`drift_over_limit`/`free_space_low`）见 §10.2。
 - `audit tail`/`audit summary` 是只读命令：JSON 形状固定为上表字段，不新增"篡改证明/完整性"字段（§5.7）；扫描范围含损坏 → `E_IO`（退出码 3），非法 `limit` → `E_INVALID`（退出码 2）；`audit summary` 人类输出固定声明「审计不是防篡改日志：同用户进程可改写；哈希链只能发现截断/删除。」。
 - **`sync doctor` 固定 issue code 集合**（`p2-sync-git` 定稿，只增不替换，不新增其他 code）：`sync.not_configured`（`sync.backend=none`，同步未启用）、`sync.remote_missing`（`backend=git` 但没有远端）、`sync.git_unavailable`（`backend=git` 但找不到 git 可执行文件）、`sync.window_stuck`（持久化 `syncWindow` 存在且未收敛：无论原因是仓库不可用/HEAD 不可读、`paths_overflow`、I/O 或完整性/索引提交失败，见 §6.13.1；业务写同时返回 `E_BUSY`）、`sync.known_hosts_missing`（SSH 远端但 `.grain/known_hosts` 缺失或为空）、`sync.eol_risk`（`.gitattributes` 缺失或缺少 `* text eol=lf` 且仓库已有提交）。发现任一 issue 退出 3，干净退出 0；报告只读，不联网、不改文件。`doctor check` 也复用同一组 code，但只在 `backend=git` 且发现真实缺陷（窗口卡住/git 不可用/远端缺失/known_hosts 缺失/eol_risk）时报告，不把 `backend=none` 当成问题（否则默认安装的 `doctor check` 会从健康变成退出 3）。
+- **`doctor check` 的备份恢复 finding code 集合**（`p2-backup-restore` 定稿，只增不替换，不新增其他 code）：`backup.restore_incomplete`（`.grain/backup-restore/*/journal.json` 相位非终态（`staging`/`validated`/`moving-aside`/`applying`/`rebuilding-index`）、已完成/已回滚但现场未清理、或现场缺少 `journal.json`：重启 daemon 让启动恢复按相位收敛）、`backup.curation_pending`（存在 `curation-pending.json` 的合法待梳理现场：写入 `curation.json` 后 `grain backup import --resume <restoreId>`）、`backup.rollback_failed`（journal 卡在 `rolling-back`，或恢复已记录 backup.site_rollback_failed/backup.site_forward_failed/backup.site_unrecoverable/backup.site_cleanup_failed 降级原因：旧数据可能仍在 `.grain/backup-<ts>/`，按 `daemon.log` 的 `recovery.backup_site_*` 事件人工处理，不得手动删除旧数据）、`backup.restore_unrecognized`（journal 损坏/未知相位或 `.grain/backup-restore/` 不可扫描：不改数据、保留现场，人工检查）、`backup.authority_quarantined`（存在 `--offline` 隔离损坏权威库产生的 `.grain/authority-corrupt-<ts>/` 证据目录：永不自动删除，确认权威库已恢复后可人工删除）。发现任一 issue 退出 3；报告只读，`doctor --fix-acl` 不改变这些 finding。
 
 ---
 
@@ -1622,6 +1642,8 @@ wrap = AES-256-GCM(KEK, 12 B nonce, DEK) + KDF 参数 + salt → secrets/.vault/
 | 审计损坏 | 密码读取 fail-closed（append `E_IO`）；`audit tail`/`audit summary` 在扫描范围含损坏时返回 `E_IO`（不呈现部分完整结果）；`doctor`（普通检查报缓存 fail-closed 状态，`--deep` 报 `audit.corrupt_line`/`audit.chain_gap`/`audit.rotation_anomaly`）给人工归档指引；不自动截断/删除；损坏段之后的行仍可读；归档损坏段并重启后从存活尾部续链，链起始空洞只报告不阻断。审计损坏不改变全局 `ready`/`degraded`（见 §10.2 澄清） |
 | 设置非法 | 启动失败并指出字段；不覆盖原文件 |
 | `syncWindow` 卡住 | 写命令返回 `E_BUSY`；`doctor` 报 `sync.window_stuck`；人工修复后重启 |
+| 备份 restore 现场未收敛 | 启动恢复按 `journal.json` 相位回滚/前滚；`--offline` 导入打开数据目录时先执行同一收敛，无法收敛 → `E_IO`（`restore_site`）保留现场并提示先 `grain daemon start`（不得在未收敛现场上报告导入成功，否则下次启动会静默回滚）；`doctor` 报 `backup.restore_incomplete`/`backup.rollback_failed`/`backup.restore_unrecognized`（退出 3），人工处理前不得删除 `.grain/backup-<ts>/`（旧数据永不自动删除） |
+| `--offline` 隔离的损坏权威库 | 隔离目录 `.grain/authority-corrupt-<ts>/` 永不自动删除；`doctor` 报 `backup.authority_quarantined`；确认权威库已恢复后可人工删除 |
 
 **从 `notes/`+`secrets/` 重建权威（无备份的灾难恢复）**：停 daemon → 把损坏的 `.grain/authority/` 整目录改名保留 → 启动（初始化空权威库）→ `grain index rebuild --accept-external`。扫描范围 = `files` 收录范围（`notes/**/*.md` + `secrets/*.md`，排除 `secrets/.vault/**` 与非 `.md`）；所有磁盘条目被视为"未登记"，按磁盘字节重建对象、权威与索引（`written_by=accept-external`，secrets 只搬密文不解密）。该流程不恢复回收站、审计链、漂移留证、分享登记等历史，属于已知代价；`doctor` 必须在报告中明示这一降级状态。
 

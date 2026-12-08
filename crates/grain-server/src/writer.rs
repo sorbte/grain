@@ -104,6 +104,11 @@ pub(crate) enum WriteOp {
     },
     /// Quiet local commit (scheduler debounce; never pushes).
     SyncCommit,
+    /// `backup.import` (merge/replace/resume; `p2-backup-restore` task 9.1).
+    /// Long task: holds the write lock + maintenance gate for the whole import.
+    BackupImport {
+        request: grain_core::backup::ImportRequest,
+    },
 }
 
 /// Notifier fired after a successful write to a tracked path so the daemon's
@@ -139,6 +144,7 @@ impl WriteOp {
             WriteOp::SyncPush => "sync.push",
             WriteOp::SyncTrust { .. } => "sync.trust",
             WriteOp::SyncCommit => "sync.commit",
+            WriteOp::BackupImport { .. } => "backup.import",
         }
     }
 
@@ -155,6 +161,9 @@ impl WriteOp {
                 | WriteOp::SyncPush
                 | WriteOp::SyncTrust { .. }
                 | WriteOp::SyncCommit
+                // `§6.8`: import holds the write lock + maintenance gate for the
+                // whole write/rebuild (merge does not block reads).
+                | WriteOp::BackupImport { .. }
         )
     }
 
@@ -640,6 +649,19 @@ fn execute_inner(engine: &Engine, op: WriteOp) -> Result<Value> {
         } => to_value(engine.secret_set(&credential, &title, fields)?),
         WriteOp::SecretDelete { title, credential } => {
             to_value(engine.secret_delete(&credential, &title)?)
+        }
+        WriteOp::BackupImport { request } => {
+            // The IPC handler sets `Engine::set_import_active` before queueing
+            // this job and clears it after the reply, so `index.rebuild` /
+            // `doctor.check` / concurrent imports fail fast with `E_BUSY`
+            // instead of queueing behind the import (task 9.2). The engine-wide
+            // maintenance flag is raised for the executing window too: the
+            // watcher (verify C1) must never classify the import's tree swap as
+            // external drift and `drift.restore` old bytes over the new tree.
+            engine.set_maintenance(true);
+            let result = engine.import_backup(&request);
+            engine.set_maintenance(false);
+            to_value(result?)
         }
     }
 }

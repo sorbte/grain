@@ -1,0 +1,13 @@
+
+# command: cargo test -p grain --test e2e_acceptance -- --test-threads=1 --nocapture backup_curate_two_phase
+# exit: 0  elapsedMs: 51214
+# environment: 
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.50s
+     Running tests\e2e_acceptance.rs (target\debug\build\grain/3781f2a34a474cd2\out\e2e_acceptance-3781f2a34a474cd2.exe)
+
+running 1 test
+test backup_curate_two_phase_between_daemon_actions_and_resume ... E2E_CASE	backup_curate_two_phase_between_daemon_actions_and_resume	pass	50660	curate phase1 零改动 + 两阶段间 daemon 写入 + resume add/skip + 清理 + 不重复恢复 通过
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 61 filtered out; finished in 50.66s
+

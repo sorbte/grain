@@ -1,0 +1,16 @@
+{
+  "v": 1,
+  "platform": "windows-x64",
+  "generatedAt": "2026-12-08T19:44:34Z",
+  "counterpart": "linux-x64-export.zip",
+  "counterpartSha256": "b371be3fd2148ea743c55aa406d4c29c42b7dccad4a6eccd9fd5f45c7277efd6",
+  "result": "pass",
+  "importedNoteBody": "interop body markerinteropx\n",
+  "secretVerified": true,
+  "importedSecretFiles": [
+    {
+      "path": "secrets/Interop Secret.md",
+      "sha256": "3a011532ee97aa3bfa1c52a4cb6fbcd33849fd8ae1afa286cff3248be530102c"
+    }
+  ]
+}

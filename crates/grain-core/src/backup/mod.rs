@@ -13,12 +13,19 @@
 //!   mtime, permissions, `System::Unix`, fixed DEFLATE level, optional Zip64);
 //! - [`export`]: `Engine::export_backup` / `backup_snapshot` /
 //!   `export_backup_from_snapshot`, temp file + fsync + atomic replacement,
-//!   `--yes` overwrite + stale part cleanup, disk-full pre-check, pin release.
+//!   `--yes` overwrite + stale part cleanup, disk-full pre-check, pin release;
+//! - [`import`]: package reader and strict validator for `grain backup import`
+//!   (`p2-backup-restore` tasks 2.1–2.6, 3.1/3.4, 6.1/6.2), the merge writer
+//!   (tasks 4.1–4.5: conflict pre-check, `ours`/`theirs`/`keep-both`,
+//!   provenance, secrets ciphertext import, vault consistency), the replace
+//!   writer/rollback (5.1–5.5), the two-phase curation writer (7.1–7.4) and the
+//!   `--offline` exclusive session (8.1–8.4).
 //!
-//! Import/restore (`grain backup import`, `--offline`, `--curate`) belongs to
-//! `p2-backup-restore` and is intentionally absent here.
+//! The replace writer, the two-phase curation writer and the exclusive offline
+//! session live in [`import`] (stages C–E of `p2-backup-restore`).
 
 mod export;
+mod import;
 mod limits;
 mod manifest;
 mod plan;
@@ -29,6 +36,37 @@ mod zip_writer;
 mod tests;
 
 pub use export::{BackupExportRequest, BackupExportResult};
+/// Stage-A/B import `data.context.reason` set (`§7.5`); the export-side set
+/// stays [`REASONS`] so the two surfaces stay separately single-sourced.
+pub use import::REASONS as IMPORT_REASONS;
+pub use import::{
+    advance_journal, allocate_authority_quarantine, allocate_backup_snapshot,
+    allocate_backup_snapshot_at, apply_vault_adoption, backup_snapshot_from_name,
+    backup_snapshot_path, create_restore_site, find_pending_site, incomplete_backup_snapshots,
+    is_backup_snapshot_name, marker_counts, plan_restore_site, plan_vault_adoption, read_curation,
+    read_curation_pending, read_journal, read_replace_marker, remove_restore_site, restore_id_for,
+    restore_site_dirs, site_state, source_set_sha256, validate_package_secret_shells,
+    validate_package_vault, write_curation_pending, write_journal, write_replace_marker,
+    BackupPackage, BackupSnapshotDir, ConflictPolicy, Curation, CurationDecision, CurationItem,
+    CurationPending, CurationSecretItem, ExtractedPackage, ImportLimits, ImportMode, ImportRequest,
+    ImportResult, JournalPhase, MarkerCounts, MergeCounts, MergeOutcome, OfflineSession,
+    PackageFile, PackageKind, PackageSecretShell, PackageVault, ReplaceMarker, ReplaceOutcome,
+    RestoreJournal, RestoreSite, SiteState, VaultAdoptionOutcome, VaultAdoptionPlan,
+    AUTHORITY_CORRUPT_PREFIX, AUTHORITY_QUARANTINE_REASON, BACKUP_SNAPSHOT_PREFIX,
+    BACKUP_SNAPSHOT_STAMP_FORMAT, CONFIRMATION_REQUIRED_REASON, CURATION_BINDING_REASON,
+    CURATION_FILE_NAME, CURATION_INVALID_REASON, CURATION_PENDING_FILE_NAME,
+    CURATION_PENDING_VERSION, CURATION_VERSION, CURATION_VERSION_REASON, IMPORT_PARAM_FIELDS,
+    IMPORT_RESULT_FIELDS, JOURNAL_FILE_NAME, JOURNAL_VERSION, KEEP_BOTH_EXHAUSTED_REASON,
+    MARKER_FILE_NAME, MARKER_VERSION, MERGE_CONFLICT_REASON, MODE_REPLACE, NOTE_INVALID_REASON,
+    OFFLINE_VIA_IPC_REASON, PACKAGE_VAULT_RELATIVE, PROVENANCE_FIELD, PROVENANCE_SOURCE,
+    RECOVERED_AUTHORITY_FIELD, RESTORE_ID_HEX_LEN, RESTORE_SITE_CONFLICT_REASON,
+    RESTORE_SITE_DIR_NAME, RESTORE_SITE_INVALID_REASON, RESTORE_SITE_IO_REASON,
+    RESUME_SITE_MISSING_REASON, SECRET_SHELL_INVALID_REASON, VAULT_CONFLICT_REASON,
+    VAULT_INVALID_REASON, VAULT_MISMATCH_REASON,
+};
+/// Journal-driven replace rollback/roll-forward shared by the writer and
+/// `recovery::run` step 4 (`§6.13`).
+pub(crate) use import::{complete_replace_forward, rollback_replace_site};
 pub use manifest::{BackupCounts, BackupPart};
 pub use snapshot::BackupSnapshot;
 

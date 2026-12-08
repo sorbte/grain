@@ -1,0 +1,13 @@
+
+# command: cargo test -p grain --test e2e_acceptance -- --test-threads=1 --nocapture backup_import_busy_surface
+# exit: 0  elapsedMs: 18576
+# environment: 
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.50s
+     Running tests\e2e_acceptance.rs (target\debug\build\grain/3781f2a34a474cd2\out\e2e_acceptance-3781f2a34a474cd2.exe)
+
+running 1 test
+test backup_import_busy_surface_and_no_late_success ... E2E_CASE	backup_import_busy_surface_and_no_late_success	pass	18017	导入期 settings/index/doctor/notes.get/kb_store → E_BUSY 且无迟到成功 通过
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 61 filtered out; finished in 18.02s
+

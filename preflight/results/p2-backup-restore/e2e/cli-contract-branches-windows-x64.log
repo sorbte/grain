@@ -1,0 +1,13 @@
+
+# command: cargo test -p grain --test e2e_acceptance -- --test-threads=1 --nocapture backup_import_cli_contract_branches
+# exit: 0  elapsedMs: 18032
+# environment: 
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.50s
+     Running tests\e2e_acceptance.rs (target\debug\build\grain/3781f2a34a474cd2\out\e2e_acceptance-3781f2a34a474cd2.exe)
+
+running 1 test
+test backup_import_cli_contract_branches ... E2E_CASE	backup_import_cli_contract_branches	pass	17473	CLI 进程级：replace 无 --yes 退 2、未知 --resume 退 3、curate+replace 退 2，均零改动 通过
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 61 filtered out; finished in 17.47s
+

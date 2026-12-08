@@ -1,0 +1,245 @@
+{
+  "v": 1,
+  "platform": "windows-x64",
+  "generatedAt": "2026-12-08T18:58:58Z",
+  "informational": false,
+  "acceptance": {
+    "8": {
+      "status": "pass",
+      "cases": [
+        {
+          "name": "backup_import_acceptance8_export_then_ipc_merge_matches_package",
+          "status": "pass",
+          "ms": 17925,
+          "detail": "packageSha256=c6fec986722e414579ae61dc724ac69ffa04150254bce567920a65d2509071ae restoreId/mode/counts + notes/search/vault list/secret_get 一致 通过\r"
+        }
+      ]
+    },
+    "16": {
+      "status": "pass",
+      "cases": [
+        {
+          "name": "backup_import_acceptance16_split_package_and_corrupt_part_zero_change",
+          "status": "pass",
+          "ms": 19185,
+          "detail": "parts=2 坏卷/缺卷 E_IO 零改动 + 分包导入 splitacceptmarkx 通过\r"
+        }
+      ]
+    },
+    "25": {
+      "status": "pass",
+      "cases": [
+        {
+          "name": "backup_import_acceptance25_authority_disaster_recovery",
+          "status": "pass",
+          "ms": 34895,
+          "detail": "移走 authority → rebuild --accept-external → secret_get 可读；有备份 offline replace 恢复 通过\r"
+        }
+      ]
+    },
+    "17": {
+      "status": "pass",
+      "cases": [
+        {
+          "name": "backup_curate_two_phase_between_daemon_actions_and_resume",
+          "status": "pass",
+          "ms": 50660,
+          "detail": "curate phase1 零改动 + 两阶段间 daemon 写入 + resume add/skip + 清理 + 不重复恢复 通过\r"
+        },
+        {
+          "name": "backup_curate_kill_9_between_phases_preserves_pending",
+          "status": "pass",
+          "ms": 39371,
+          "detail": "curate 两阶段之间 kill -9 → pending 保留 + doctor backup.curation_pending(exit 3) + resume 完成 通过\r"
+        }
+      ]
+    },
+    "e-busy": {
+      "status": "pass",
+      "cases": [
+        {
+          "name": "backup_import_busy_surface_and_no_late_success",
+          "status": "pass",
+          "ms": 18017,
+          "detail": "导入期 settings/index/doctor/notes.get/kb_store → E_BUSY 且无迟到成功 通过\r"
+        }
+      ]
+    },
+    "fault-injection": {
+      "status": "pass",
+      "cases": [
+        {
+          "name": "backup_replace_kill_9_phase_matrix_converges",
+          "status": "pass",
+          "ms": 147172,
+          "detail": "staging=ok validated=ok moving-aside=ok applying=ok rebuilding-index=ok rolling-back=ok completed=ok\r"
+        },
+        {
+          "name": "backup_merge_kill_9_mid_import_converges_then_resumes",
+          "status": "pass",
+          "ms": 39321,
+          "detail": "merge 中途 kill -9 → 启动恢复收敛（行=文件、无半写入）→ 无策略重试 E_CONFLICT → ours 重试补齐 通过\r"
+        }
+      ]
+    },
+    "ipc-offline-lock": {
+      "status": "pass",
+      "cases": [
+        {
+          "name": "backup_offline_requires_the_daemon_lock",
+          "status": "pass",
+          "ms": 17612,
+          "detail": "daemon 运行中 --offline → E_LOCKED(pid=22992) 且 IPC 导入成功 通过\r"
+        }
+      ]
+    },
+    "c1-watcher-drift": {
+      "status": "pass",
+      "cases": [
+        {
+          "name": "backup_daemon_replace_600_notes_no_watcher_drift",
+          "status": "pass",
+          "ms": 45606,
+          "detail": "daemon replace 600 notes: files+authority 与包一致，drift.restored=0，证据目录=0 通过\r"
+        },
+        {
+          "name": "backup_daemon_merge_600_reads_and_no_watcher_drift",
+          "status": "pass",
+          "ms": 67814,
+          "detail": "daemon merge 600 notes: 读可用 + 无半写入 + drift.restored=0 通过\r"
+        },
+        {
+          "name": "backup_daemon_curate_resume_100_no_watcher_drift",
+          "status": "pass",
+          "ms": 27579,
+          "detail": "daemon curate+resume 100 notes: 读可用 + drift.restored=0 通过\r"
+        }
+      ]
+    },
+    "cli-errors": {
+      "status": "pass",
+      "cases": [
+        {
+          "name": "backup_import_cli_contract_branches",
+          "status": "pass",
+          "ms": 17473,
+          "detail": "CLI 进程级：replace 无 --yes 退 2、未知 --resume 退 3、curate+replace 退 2，均零改动 通过\r"
+        }
+      ]
+    },
+    "offline-converge": {
+      "status": "pass",
+      "cases": [
+        {
+          "name": "backup_offline_converges_crashed_restore_site_before_import",
+          "status": "pass",
+          "ms": 26822,
+          "detail": "offline 导入先收敛 applying 崩溃现场 → daemon start 不回滚、无 rolled_back、doctor 无未收敛提示 通过\r"
+        }
+      ]
+    },
+    "vault-rollback-session": {
+      "status": "pass",
+      "cases": [
+        {
+          "name": "backup_vault_rollback_restores_vault_session_in_running_daemon",
+          "status": "pass",
+          "ms": 28367,
+          "detail": "startup recovery rollback restored old vault 4d0a5634b3423f9642fac8447dcb3ca1；同进程 vault status/unlock/secret_get 正确（W-2.1）通过\r"
+        }
+      ]
+    }
+  },
+  "cases": [
+    {
+      "name": "backup_import_acceptance8_export_then_ipc_merge_matches_package",
+      "status": "pass",
+      "ms": 17925,
+      "detail": "packageSha256=c6fec986722e414579ae61dc724ac69ffa04150254bce567920a65d2509071ae restoreId/mode/counts + notes/search/vault list/secret_get 一致 通过\r"
+    },
+    {
+      "name": "backup_import_acceptance16_split_package_and_corrupt_part_zero_change",
+      "status": "pass",
+      "ms": 19185,
+      "detail": "parts=2 坏卷/缺卷 E_IO 零改动 + 分包导入 splitacceptmarkx 通过\r"
+    },
+    {
+      "name": "backup_import_acceptance25_authority_disaster_recovery",
+      "status": "pass",
+      "ms": 34895,
+      "detail": "移走 authority → rebuild --accept-external → secret_get 可读；有备份 offline replace 恢复 通过\r"
+    },
+    {
+      "name": "backup_curate_two_phase_between_daemon_actions_and_resume",
+      "status": "pass",
+      "ms": 50660,
+      "detail": "curate phase1 零改动 + 两阶段间 daemon 写入 + resume add/skip + 清理 + 不重复恢复 通过\r"
+    },
+    {
+      "name": "backup_curate_kill_9_between_phases_preserves_pending",
+      "status": "pass",
+      "ms": 39371,
+      "detail": "curate 两阶段之间 kill -9 → pending 保留 + doctor backup.curation_pending(exit 3) + resume 完成 通过\r"
+    },
+    {
+      "name": "backup_import_busy_surface_and_no_late_success",
+      "status": "pass",
+      "ms": 18017,
+      "detail": "导入期 settings/index/doctor/notes.get/kb_store → E_BUSY 且无迟到成功 通过\r"
+    },
+    {
+      "name": "backup_replace_kill_9_phase_matrix_converges",
+      "status": "pass",
+      "ms": 147172,
+      "detail": "staging=ok validated=ok moving-aside=ok applying=ok rebuilding-index=ok rolling-back=ok completed=ok\r"
+    },
+    {
+      "name": "backup_merge_kill_9_mid_import_converges_then_resumes",
+      "status": "pass",
+      "ms": 39321,
+      "detail": "merge 中途 kill -9 → 启动恢复收敛（行=文件、无半写入）→ 无策略重试 E_CONFLICT → ours 重试补齐 通过\r"
+    },
+    {
+      "name": "backup_offline_requires_the_daemon_lock",
+      "status": "pass",
+      "ms": 17612,
+      "detail": "daemon 运行中 --offline → E_LOCKED(pid=22992) 且 IPC 导入成功 通过\r"
+    },
+    {
+      "name": "backup_daemon_replace_600_notes_no_watcher_drift",
+      "status": "pass",
+      "ms": 45606,
+      "detail": "daemon replace 600 notes: files+authority 与包一致，drift.restored=0，证据目录=0 通过\r"
+    },
+    {
+      "name": "backup_daemon_merge_600_reads_and_no_watcher_drift",
+      "status": "pass",
+      "ms": 67814,
+      "detail": "daemon merge 600 notes: 读可用 + 无半写入 + drift.restored=0 通过\r"
+    },
+    {
+      "name": "backup_daemon_curate_resume_100_no_watcher_drift",
+      "status": "pass",
+      "ms": 27579,
+      "detail": "daemon curate+resume 100 notes: 读可用 + drift.restored=0 通过\r"
+    },
+    {
+      "name": "backup_import_cli_contract_branches",
+      "status": "pass",
+      "ms": 17473,
+      "detail": "CLI 进程级：replace 无 --yes 退 2、未知 --resume 退 3、curate+replace 退 2，均零改动 通过\r"
+    },
+    {
+      "name": "backup_offline_converges_crashed_restore_site_before_import",
+      "status": "pass",
+      "ms": 26822,
+      "detail": "offline 导入先收敛 applying 崩溃现场 → daemon start 不回滚、无 rolled_back、doctor 无未收敛提示 通过\r"
+    },
+    {
+      "name": "backup_vault_rollback_restores_vault_session_in_running_daemon",
+      "status": "pass",
+      "ms": 28367,
+      "detail": "startup recovery rollback restored old vault 4d0a5634b3423f9642fac8447dcb3ca1；同进程 vault status/unlock/secret_get 正确（W-2.1）通过\r"
+    }
+  ]
+}

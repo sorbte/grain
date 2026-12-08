@@ -1,6 +1,10 @@
-# Spec Delta
+# backup-restore Specification
 
-## ADDED Requirements
+## Purpose
+
+Defines backup import and disaster recovery for Grain: strict package reading and validation, restore sites with journal-based crash convergence, merge and replace modes with rollback, vault adoption, two-phase curation, offline single-writer recovery, write coordination and the observable error surface.
+
+## Requirements
 
 ### Requirement: Package reading and strict validation
 `backup import` SHALL read a single package through `manifest.json` and a split package through `backup.json`, verify every `parts[]` name/bytes/sha256 before extraction, extract into `.grain/backup-restore/<restoreId>/`, and then validate the top-level `files[]` against the extracted set. Validation SHALL enforce: `kind`/`v` (v>1 → `E_UNSUPPORTED`), sorted `files[]`, matching `counts`, path whitelist (only `notes/**` and `secrets/**`, including `secrets/.vault/**`), strict set equality between manifest and extracted content, non-overlapping parts, per-file sha256/bytes, zip-slip/symlink/absolute-path rejection, NFC+casefold duplicate rejection, and the document limits (single file ≤64 MiB, part ≤`backup.partMaxBytes`, total ≤`backup.maxBytes`, files ≤20000, parts ≤`backup.maxParts`, manifest ≤8 MiB). `authority.json` SHALL be validated as v1 with records whose `path`/`domain`/`sha256`/`size` agree with `files[]`; an inconsistent record SHALL fail with `E_INVALID` and MUST NOT be trusted to rebuild the authority. `restoreId` SHALL be derived from the manifest `backupId`. Any validation failure SHALL leave the user's `notes/`, `secrets/`, authority and index unchanged (zero change) and SHALL clean temporary extraction.

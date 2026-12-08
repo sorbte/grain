@@ -1,0 +1,13 @@
+
+# command: cargo test -p grain --test e2e_acceptance -- --test-threads=1 --nocapture backup_import_acceptance8
+# exit: 0  elapsedMs: 18529
+# environment: 
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.55s
+     Running tests\e2e_acceptance.rs (target\debug\build\grain/3781f2a34a474cd2\out\e2e_acceptance-3781f2a34a474cd2.exe)
+
+running 1 test
+test backup_import_acceptance8_export_then_ipc_merge_matches_package ... E2E_CASE	backup_import_acceptance8_export_then_ipc_merge_matches_package	pass	17925	packageSha256=c6fec986722e414579ae61dc724ac69ffa04150254bce567920a65d2509071ae restoreId/mode/counts + notes/search/vault list/secret_get 一致 通过
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 61 filtered out; finished in 17.93s
+

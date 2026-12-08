@@ -1,0 +1,13 @@
+
+# command: cargo test -p grain --test e2e_acceptance -- --test-threads=1 --nocapture backup_merge_kill_9
+# cwd: <repo>
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.12s
+     Running tests/e2e_acceptance.rs (target/debug/build/grain/8f826f2b562ac050/out/e2e_acceptance-8f826f2b562ac050)
+
+running 1 test
+test backup_merge_kill_9_mid_import_converges_then_resumes ... E2E_CASE	backup_merge_kill_9_mid_import_converges_then_resumes	pass	5978	merge 中途 kill -9 → 启动恢复收敛（行=文件、无半写入）→ 无策略重试 E_CONFLICT → ours 重试补齐 通过
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 61 filtered out; finished in 5.98s
+
+# exit: 0  elapsedMs: 6142

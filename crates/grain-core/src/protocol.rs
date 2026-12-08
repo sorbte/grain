@@ -9,7 +9,7 @@ use crate::error::GrainError;
 
 /// Every IPC method registered by the P0/P1/P2 daemon. Used by the contract
 /// tests and by clients to fail fast on typos.
-pub const IPC_METHODS: [&str; 43] = [
+pub const IPC_METHODS: [&str; 44] = [
     "runtime.info",
     "daemon.stop",
     "mcp.info",
@@ -51,6 +51,7 @@ pub const IPC_METHODS: [&str; 43] = [
     "sync.doctor",
     "sync.trust",
     "backup.export",
+    "backup.import",
     "audit.tail",
     "audit.summary",
 ];
@@ -368,6 +369,37 @@ pub struct BackupExportParams {
     pub confirm: bool,
 }
 
+/// Params for `backup.import` (`§7.4`):
+/// `{from?,resume?,mode?,onConflict?,curate?,offline?,confirm?}`.
+///
+/// `from` (`<zip|dir>`) is resolved by the CLI against the operator's current
+/// directory (the daemon's working directory is unrelated), so the daemon side
+/// requires an absolute path. `offline` only exists in the CLI: a daemon request
+/// with `offline:true` is `E_INVALID` (`offline_required`).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BackupImportParams {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub from: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub resume: Option<String>,
+    /// `merge` (default) or `replace`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mode: Option<String>,
+    /// `ours` / `theirs` / `keep-both` (merge only).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub on_conflict: Option<String>,
+    /// Validation + pending curation scene only (phase 1).
+    #[serde(default)]
+    pub curate: bool,
+    /// CLI-only (`--offline`); never accepted over IPC.
+    #[serde(default)]
+    pub offline: bool,
+    /// `--yes` / replace confirmation (`§6.8` task 5.5).
+    #[serde(default)]
+    pub confirm: bool,
+}
+
 /// One line of the `audit.tail` result (`§7.4`/§7.7).
 ///
 /// The public shape intentionally omits `hash`/`prev_hash`/`v`: the chain is an
@@ -532,6 +564,103 @@ mod tests {
         );
     }
 
+    /// `§7.4`/`§6.8` (`p2-backup-restore`, task 9.1): `backup.import` is
+    /// registered exactly once, its params follow `{from?,resume?,mode?,
+    /// onConflict?,curate?,offline?,confirm?}`, and the result serialises to the
+    /// documented `{restoreId,mode,counts,skipped?,curationPath?,awaiting,
+    /// recoveredAuthority?}` shape.
+    #[test]
+    fn backup_import_method_params_and_result_follow_the_contract() {
+        assert!(IPC_METHODS.contains(&"backup.import"));
+        assert_eq!(
+            IPC_METHODS
+                .iter()
+                .filter(|method| **method == "backup.import")
+                .count(),
+            1,
+            "backup.import 只能登记一次"
+        );
+        assert!(!IPC_EMPTY_PARAMS.contains(&"backup.import"));
+
+        // Params: optional fields default, `resume` alone is valid.
+        let params = BackupImportParams::default();
+        assert!(params.from.is_none() && params.resume.is_none());
+        assert!(params.mode.is_none() && params.on_conflict.is_none());
+        assert!(!params.curate && !params.offline && !params.confirm);
+        let params: BackupImportParams = serde_json::from_value(json!({
+            "from": "C:/tmp/backup.zip",
+            "resume": null,
+            "mode": "replace",
+            "onConflict": "theirs",
+            "curate": false,
+            "offline": false,
+            "confirm": true
+        }))
+        .unwrap();
+        assert_eq!(params.from.as_deref(), Some("C:/tmp/backup.zip"));
+        assert_eq!(params.mode.as_deref(), Some("replace"));
+        assert_eq!(params.on_conflict.as_deref(), Some("theirs"));
+        assert!(params.confirm);
+        let resume: BackupImportParams =
+            serde_json::from_value(json!({"resume": "a".repeat(32), "curate": true})).unwrap();
+        assert_eq!(resume.resume.as_deref(), Some("a".repeat(32).as_str()));
+        assert!(resume.curate);
+
+        // Serialization keeps the documented camelCase keys.
+        let value = serde_json::to_value(&params).unwrap();
+        for key in ["from", "mode", "onConflict", "curate", "offline", "confirm"] {
+            assert!(
+                value.get(key).is_some(),
+                "backup.import 参数序列化缺少 {key}: {value}"
+            );
+        }
+
+        // Result: `{restoreId,mode,counts,skipped?,curationPath?,awaiting,recoveredAuthority?}`.
+        let result = crate::backup::ImportResult {
+            restore_id: "a".repeat(32),
+            mode: crate::backup::ImportMode::Merge,
+            counts: crate::backup::BackupCounts {
+                notes: 2,
+                secrets: 1,
+                files: 3,
+            },
+            skipped: None,
+            curation_path: None,
+            awaiting: None,
+            recovered_authority: false,
+        };
+        let value = serde_json::to_value(&result).unwrap();
+        assert_eq!(value["restoreId"], json!("a".repeat(32)));
+        assert_eq!(value["mode"], json!("merge"));
+        assert_eq!(
+            value["counts"],
+            json!({"notes": 2, "secrets": 1, "files": 3})
+        );
+        assert_eq!(value["awaiting"], Value::Null);
+        assert!(value.get("skipped").is_none(), "无跳过时省略 skipped");
+        assert!(value.get("curationPath").is_none());
+        assert!(
+            value.get("recoveredAuthority").is_none(),
+            "非离线恢复时省略 recoveredAuthority"
+        );
+
+        let curated = crate::backup::ImportResult {
+            skipped: Some(1),
+            curation_path: Some(".grain/backup-restore/site/curation.json".to_string()),
+            awaiting: Some("curation".to_string()),
+            recovered_authority: true,
+            ..result
+        };
+        let value = serde_json::to_value(&curated).unwrap();
+        assert_eq!(value["skipped"], json!(1));
+        assert_eq!(value["awaiting"], json!("curation"));
+        assert_eq!(
+            value["curationPath"],
+            json!(".grain/backup-restore/site/curation.json")
+        );
+        assert_eq!(value["recoveredAuthority"], json!(true));
+    }
+
     #[test]
     fn audit_methods_and_shapes_follow_the_contract() {
         assert!(IPC_METHODS.contains(&"audit.tail"));
@@ -614,8 +743,9 @@ mod tests {
             "§7.4 方法表解析异常（只解析到 {} 个方法）",
             documented.len()
         );
-        // Documented but intentionally registered by a later change.
-        const DOCUMENTED_PENDING: &[&str] = &["backup.import"];
+        // Documented but intentionally registered by a later change: none left
+        // after `p2-backup-restore` registered `backup.import` (task 9.1).
+        const DOCUMENTED_PENDING: &[&str] = &[];
         for pending in DOCUMENTED_PENDING {
             assert!(
                 documented.remove(*pending),

@@ -1133,12 +1133,74 @@ pub fn fail_next_dir_fsync() {
     FAIL_DIR_FSYNC.with(|flag| flag.set(1));
 }
 
+/// `data.context.reason` of a failed directory rename (replace move window,
+/// `§6.8`/§7.5). Callers map it to their documented phase reason (`restore_site`
+/// for backup replace) so the import reason surface stays single-sourced.
+pub const DIR_RENAME_FAILED_REASON: &str = "dir_rename_failed";
+
 /// Test-only fault injection: the next [`replace_with_retry`] fails with a real
 /// `replace_failed` error whose message contains absolute paths (used by the
 /// backup-export error-sanitizer test, task W5).
 #[cfg(test)]
 pub fn fail_next_replace() {
     fail_replace_on_calls(&[1]);
+}
+
+/// Test-only fault injection: fail the next [`rename_dir_with_retry`] call
+/// (replace moving-aside/rollback directory moves).
+#[cfg(test)]
+pub fn fail_next_dir_rename() {
+    fail_dir_rename_on_calls(&[1]);
+}
+
+/// Test-only fault injection: allow `successes` successful
+/// [`rename_dir_with_retry`] calls and fail the following one (replace
+/// `moving-aside` interrupted between the two domain directories).
+#[cfg(test)]
+pub fn fail_dir_rename_after(successes: u32) {
+    fail_dir_rename_on_calls(&[successes.saturating_add(1)]);
+}
+
+/// Test-only fault injection: fail [`rename_dir_with_retry`] at the given
+/// 1-based positions relative to now.
+#[cfg(test)]
+pub fn fail_dir_rename_on_calls(calls: &[u32]) {
+    let base = DIR_RENAME_CALLS.with(std::cell::Cell::get);
+    DIR_RENAME_SCHEDULE.with(|schedule| {
+        let mut schedule = schedule.borrow_mut();
+        schedule.extend(calls.iter().map(|call| base.saturating_add(*call)));
+        schedule.sort_unstable();
+    });
+}
+
+#[cfg(test)]
+thread_local! {
+    static DIR_RENAME_CALLS: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
+    static DIR_RENAME_SCHEDULE: std::cell::RefCell<Vec<u32>> =
+        const { std::cell::RefCell::new(Vec::new()) };
+}
+
+#[cfg(test)]
+fn take_injected_dir_rename_failure() -> bool {
+    let call = DIR_RENAME_CALLS.with(|count| {
+        let next = count.get().saturating_add(1);
+        count.set(next);
+        next
+    });
+    DIR_RENAME_SCHEDULE.with(|schedule| {
+        let mut schedule = schedule.borrow_mut();
+        if schedule.first() == Some(&call) {
+            schedule.remove(0);
+            true
+        } else {
+            false
+        }
+    })
+}
+
+#[cfg(not(test))]
+fn take_injected_dir_rename_failure() -> bool {
+    false
 }
 
 /// Test-only fault injection: allow `successes` calls of [`replace_with_retry`]
@@ -1403,6 +1465,72 @@ pub fn replace_with_retry(source: &Path, target: &Path) -> Result<()> {
     ))
 }
 
+/// Rename one directory with the same bounded retry policy as
+/// [`replace_with_retry`] (`docs/architecture.md` §5.10/§6.8 replace move
+/// window; design D4).
+///
+/// The backup replace writer moves the whole `notes/`/`secrets/` trees (and the
+/// rollback moves them back), never a single file, so this is a directory-only
+/// variant of the retry loop:
+///
+/// - Windows: a directory rename fails with `ERROR_SHARING_VIOLATION` while a
+///   handle opened without `FILE_SHARE_DELETE` exists on the directory or on one
+///   of its entries (the watcher/index readers are paused, but external editors
+///   are not). The same `FS_RETRY_ATTEMPTS` exponential backoff applies; the
+///   caller rolls the whole replace back when it is exhausted, never reports
+///   success.
+/// - Linux: `rename(2)` is atomic and there are no sharing violations; a real
+///   I/O error is returned immediately (`E_IO`).
+///
+/// Unlike [`replace_with_retry`] an existing `target` is an error, not an
+/// overwrite: the restore-snapshot allocator guarantees a free name and a race
+/// must never clobber preserved data.
+pub fn rename_dir_with_retry(source: &Path, target: &Path) -> Result<()> {
+    if take_injected_dir_rename_failure() {
+        return Err(GrainError::io_reason(
+            DIR_RENAME_FAILED_REASON,
+            format!(
+                "目录搬移失败（测试注入）{} -> {}: 模拟共享冲突",
+                source.display(),
+                target.display()
+            ),
+        ));
+    }
+    let mut delay = FS_RETRY_MIN_MS;
+    let mut last_error = None;
+    for attempt in 0..FS_RETRY_ATTEMPTS {
+        match fs::rename(source, target) {
+            Ok(()) => return Ok(()),
+            Err(error) if is_transient(&error) && attempt + 1 < FS_RETRY_ATTEMPTS => {
+                last_error = Some(error);
+                std::thread::sleep(Duration::from_millis(delay));
+                delay = (delay * 2).min(FS_RETRY_MAX_MS);
+            }
+            Err(error) => {
+                return Err(GrainError::io_reason(
+                    DIR_RENAME_FAILED_REASON,
+                    format!(
+                        "目录搬移失败 {} -> {}: {error}",
+                        source.display(),
+                        target.display()
+                    ),
+                ));
+            }
+        }
+    }
+    Err(GrainError::io_reason(
+        DIR_RENAME_FAILED_REASON,
+        format!(
+            "目录搬移失败（重试耗尽）{} -> {}: {}",
+            source.display(),
+            target.display(),
+            last_error
+                .map(|error| error.to_string())
+                .unwrap_or_default()
+        ),
+    ))
+}
+
 /// Write bytes to `path` with bounded retries (used for drift restoration).
 pub fn atomic_replace_with_retry(path: &Path, bytes: &[u8]) -> Result<()> {
     atomic_write(path, bytes)
@@ -1499,8 +1627,14 @@ fn is_transient(error: &std::io::Error) -> bool {
         _ => {
             #[cfg(windows)]
             {
-                // ERROR_SHARING_VIOLATION (32) / ERROR_ACCESS_DENIED (5)
-                matches!(error.raw_os_error(), Some(5) | Some(32))
+                // ERROR_SHARING_VIOLATION (32) / ERROR_ACCESS_DENIED (5):
+                // `ReplaceFileW`/delete of the old target while a handle without
+                // FILE_SHARE_DELETE is open. ERROR_UNABLE_TO_REMOVE_REPLACED
+                // (1175) is `ReplaceFileW`'s own variant of the same condition
+                // (large merges are much more likely to hit a transient scanner
+                // handle), so it must take the same bounded backoff instead of
+                // failing the whole import (`§5.11` write-side retry).
+                matches!(error.raw_os_error(), Some(5) | Some(32) | Some(1175))
             }
             #[cfg(not(windows))]
             {
@@ -1659,6 +1793,16 @@ mod tests {
         // Nothing to open: the Windows implementation must swallow the failure
         // (§5.11/C-13 — no documented directory fsync), never block the writer.
         fsync_dir(&dir.path().join("does-not-exist")).unwrap();
+    }
+
+    /// `ERROR_UNABLE_TO_REMOVE_REPLACED` (1175) is the `ReplaceFileW` variant of
+    /// a transient sharing conflict (verify C1 large-merge regression): it must
+    /// take the bounded backoff instead of failing the write immediately.
+    #[cfg(windows)]
+    #[test]
+    fn unable_to_remove_replaced_is_transient() {
+        let error = std::io::Error::from_raw_os_error(1175);
+        assert!(is_transient(&error));
     }
 
     #[test]

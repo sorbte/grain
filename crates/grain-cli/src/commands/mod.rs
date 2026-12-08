@@ -79,9 +79,10 @@ const M_SYNC_PUSH: &str = "sync.push";
 const M_SYNC_DOCTOR: &str = "sync.doctor";
 const M_SYNC_TRUST: &str = "sync.trust";
 const M_BACKUP_EXPORT: &str = "backup.export";
+const M_BACKUP_IMPORT: &str = "backup.import";
 
 #[cfg(test)]
-const ALL_METHODS: [&str; 40] = [
+const ALL_METHODS: [&str; 41] = [
     M_NOTES_LIST,
     M_NOTES_GET,
     M_NOTES_SEARCH,
@@ -122,6 +123,7 @@ const ALL_METHODS: [&str; 40] = [
     M_SYNC_DOCTOR,
     M_SYNC_TRUST,
     M_BACKUP_EXPORT,
+    M_BACKUP_IMPORT,
 ];
 
 /// Execute an ordinary command and return the documented exit code.

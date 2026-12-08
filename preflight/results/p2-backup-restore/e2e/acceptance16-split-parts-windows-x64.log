@@ -1,0 +1,13 @@
+
+# command: cargo test -p grain --test e2e_acceptance -- --test-threads=1 --nocapture backup_import_acceptance16
+# exit: 0  elapsedMs: 19736
+# environment: 
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.49s
+     Running tests\e2e_acceptance.rs (target\debug\build\grain/3781f2a34a474cd2\out\e2e_acceptance-3781f2a34a474cd2.exe)
+
+running 1 test
+test backup_import_acceptance16_split_package_and_corrupt_part_zero_change ... E2E_CASE	backup_import_acceptance16_split_package_and_corrupt_part_zero_change	pass	19185	parts=2 坏卷/缺卷 E_IO 零改动 + 分包导入 splitacceptmarkx 通过
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 61 filtered out; finished in 19.19s
+

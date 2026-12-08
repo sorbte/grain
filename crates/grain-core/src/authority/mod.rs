@@ -312,6 +312,29 @@ impl Authority {
         Ok(())
     }
 
+    /// Replace the whole `files` table with `records` in one transaction
+    /// (`§5.4` transaction boundary; `backup import --mode replace` authority
+    /// rebuild, design D4 step 4).
+    ///
+    /// `trash`, `intents`, `meta` and the audit/index state are untouched by
+    /// design: replace rebuilds the authoritative rows from the restored files
+    /// while the recycle-bin history stays recoverable. The transaction makes
+    /// the swap all-or-nothing, so a crash either keeps the previous rows (the
+    /// restore-site journal then rolls back) or has the fully rebuilt set.
+    ///
+    /// The caller is the single writer (maintenance gate/write lock, `§10.4`)
+    /// and owns the journal phase semantics; this method only commits the rows.
+    pub fn replace_files(&self, records: &[FileRecord]) -> Result<()> {
+        let mut connection = self.write.lock();
+        let transaction = connection.transaction()?;
+        transaction.execute("DELETE FROM files", [])?;
+        for record in records {
+            upsert_file_on(&transaction, record)?;
+        }
+        transaction.commit()?;
+        Ok(())
+    }
+
     // --- intents ----------------------------------------------------------
 
     /// Insert an intent row.

@@ -528,6 +528,15 @@ pub struct RecoveryReport {
     /// (`§6.13.1`); `0` when no window was pending or it had not taken effect.
     #[serde(default)]
     pub sync_window_converged: usize,
+    /// Backup restore sites seen by step 4 (`§6.13`, `p2-backup-restore`).
+    #[serde(default)]
+    pub backup_sites_seen: usize,
+    /// Restore sites cleaned up, rolled back or rolled forward.
+    #[serde(default)]
+    pub backup_sites_converged: usize,
+    /// Restore sites kept for manual action (unknown phase, ambiguous rollback).
+    #[serde(default)]
+    pub backup_sites_kept: usize,
     pub degraded: bool,
     #[serde(default)]
     pub reasons: Vec<String>,

@@ -116,8 +116,9 @@ impl BackupSnapshot {
         self.skipped
     }
 
-    /// The `files[]` view used by `manifest.json`/`backup.json` (`§5.13`).
-    pub(crate) fn manifest_files(&self) -> Vec<super::manifest::ManifestFile<'_>> {
+    /// The `files[]` view used by `manifest.json`/`backup.json` (`§5.13`); the
+    /// same `ManifestFile` type is deserialized by the importer.
+    pub(crate) fn manifest_files(&self) -> Vec<super::manifest::ManifestFile> {
         self.entries
             .iter()
             .map(super::manifest::ManifestFile::from_entry)

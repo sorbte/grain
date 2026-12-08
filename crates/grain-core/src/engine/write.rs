@@ -30,6 +30,26 @@ use crate::types::{
 
 use super::Engine;
 
+/// One authoritative content write performed by a non-AI writer (currently
+/// `backup import --mode merge`, `§6.8`).
+///
+/// The intent/trash/file/object/authority sequence is identical to
+/// `kb_store`/`kb_update`/`secret_set`; the only differences are the explicit
+/// `written_by` value (`import`) and that the index is updated by the caller in
+/// one batch (`§6.1` ⑥) instead of per file.
+pub(crate) struct AuthoritativeWrite<'a> {
+    /// Data-directory-relative target path (`notes/...` or `secrets/...`).
+    pub path: &'a str,
+    pub domain: Domain,
+    /// Exact authoritative bytes to publish.
+    pub bytes: &'a [u8],
+    /// Previous version; `Some` registers it in the trash (`overwrite`) before
+    /// the new bytes land and makes a crash rollback restore it.
+    pub old: Option<&'a FileRecord>,
+    /// `intents.written_by` / `files.written_by` (`§5.4`).
+    pub written_by: &'a str,
+}
+
 impl Engine {
     /// `kb_store`: create a note, auto-suffixing `-2`..`-999` on content-write
     /// path collisions (`E_CONFLICT` when exhausted).
@@ -698,6 +718,28 @@ impl Engine {
         new_sha256: Option<&str>,
         old_sha256: Option<&str>,
     ) -> Result<IntentRecord> {
+        self.insert_write_intent_as(
+            kind,
+            path,
+            target_path,
+            new_sha256,
+            old_sha256,
+            written_by::AI,
+        )
+    }
+
+    /// [`Self::insert_write_intent`] with an explicit `written_by` (§5.4: the
+    /// intent writer is decided when the intent is created and carried forward
+    /// into `files.written_by`; `backup import` records `import`).
+    pub(crate) fn insert_write_intent_as(
+        &self,
+        kind: &str,
+        path: &str,
+        target_path: Option<&str>,
+        new_sha256: Option<&str>,
+        old_sha256: Option<&str>,
+        writer: &str,
+    ) -> Result<IntentRecord> {
         // §10.3: a stuck sync window freezes business writes (E_BUSY) until the
         // window converges; every note/secret mutation starts here.
         self.ensure_sync_window_writable()?;
@@ -710,7 +752,7 @@ impl Engine {
             target_path: target_path.map(str::to_string),
             new_sha256: new_sha256.map(str::to_string),
             old_sha256: old_sha256.map(str::to_string),
-            written_by: written_by::AI.to_string(),
+            written_by: writer.to_string(),
             state: intent_state::PREPARED.to_string(),
             reason: None,
             created_at: timestamp.clone(),
@@ -850,6 +892,17 @@ impl Engine {
         &self,
         old: &FileRecord,
     ) -> Result<(Option<String>, bool)> {
+        self.register_overwrite_trash_as(old, written_by::AI)
+    }
+
+    /// [`Self::register_overwrite_trash`] with an explicit `written_by` (the
+    /// trash row records who overwrote the previous version; `backup import`
+    /// uses `import`).
+    pub(crate) fn register_overwrite_trash_as(
+        &self,
+        old: &FileRecord,
+        writer: &str,
+    ) -> Result<(Option<String>, bool)> {
         let record = TrashRecord {
             id: new_id(),
             path: old.path.clone(),
@@ -857,7 +910,7 @@ impl Engine {
             sha256: old.sha256.clone(),
             size: old.size,
             deleted_at: now_rfc3339(),
-            written_by: Some(written_by::AI.to_string()),
+            written_by: Some(writer.to_string()),
             reason: Some(trash_reason::OVERWRITE.to_string()),
         };
         let inserted = self.authority.register_trash(&record)?;
@@ -878,6 +931,139 @@ impl Engine {
                 let _ = self.authority.delete_trash(id);
             }
         }
+    }
+
+    /// Batch step ⑥ for import-style writes (`§6.1` ⑥: 批量导入/合并按批提交):
+    /// upsert every note doc (`Tantivy` delete-by-path + add) + its `notes_scan`
+    /// row, then commit once and reload the reader.
+    ///
+    /// Mirrors [`Self::sync_index_after_commit`]: an index failure never fails
+    /// the authoritative write; the caller keeps the `authority_committed`
+    /// intents so startup recovery repairs the index (`§6.13`).
+    pub(crate) fn sync_index_after_commit_batch(&self, upserts: &[String]) -> bool {
+        let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| -> Result<()> {
+            for path in upserts {
+                let record = self.authority.file(path)?.ok_or_else(|| {
+                    GrainError::io_reason("index", format!("索引补写时权威记录缺失：{path}"))
+                })?;
+                let bytes = self.objects.get(&record.sha256)?;
+                let document = search::index_doc_for(path, &bytes, &self.settings)?;
+                self.index.upsert_document(&document)?;
+            }
+            self.index.commit_and_reload()
+        }));
+        match outcome {
+            Ok(Ok(())) => {
+                let payload = serde_json::json!({
+                    "commitMs": self.index.last_commit_ms(),
+                    "docs": upserts.len(),
+                });
+                self.emit_log_line(&format!("index.commit.timing {payload}"));
+                true
+            }
+            Ok(Err(_)) | Err(_) => false,
+        }
+    }
+
+    /// Publish one authoritative content entry with an explicit writer
+    /// (`backup import`): intent(prepared) → overwrite trash → atomic file →
+    /// object → authority commit (leaving the intent `authority_committed`).
+    ///
+    /// The caller owns the index step and therefore the decision to clear the
+    /// returned intent: on batch-index success it clears it, on failure it
+    /// leaves it so startup recovery converges (`§6.13`).
+    pub(crate) fn commit_authoritative_write(
+        &self,
+        spec: AuthoritativeWrite<'_>,
+    ) -> Result<String> {
+        let sha256 = sha256_hex(spec.bytes);
+        let old_sha = spec.old.map(|record| record.sha256.as_str());
+        // §5.4: the intent writer decides `files.written_by` on forward roll.
+        let intent = self.insert_write_intent_as(
+            intent_kind::WRITE,
+            spec.path,
+            None,
+            Some(&sha256),
+            old_sha,
+            spec.written_by,
+        )?;
+        // An overwrite keeps the previous version recoverable (§6.2/§6.8).
+        let (trash_id, trash_inserted) = match spec.old {
+            Some(old) => match self.register_overwrite_trash_as(old, spec.written_by) {
+                Ok(result) => result,
+                Err(error) => {
+                    self.fail_intent(&intent.id, "trash_register");
+                    return Err(error);
+                }
+            },
+            None => (None, false),
+        };
+        if let Err(error) = self.write_note_file(spec.path, spec.bytes) {
+            let (error, cleanup_allowed) = self.abort_file_write(
+                &intent.id,
+                || match spec.old {
+                    Some(old) => self.rollback_file(spec.path, Some(&old.sha256)),
+                    None => self.remove_file(spec.path),
+                },
+                error,
+            );
+            if cleanup_allowed {
+                self.cleanup_trash(trash_inserted, trash_id.as_deref());
+            }
+            return Err(error);
+        }
+        if let Err(error) =
+            self.authority
+                .update_intent_state(&intent.id, intent_state::FILE_WRITTEN, None)
+        {
+            let rollback = match spec.old {
+                Some(old) => self.rollback_file(spec.path, Some(&old.sha256)),
+                None => self.remove_file(spec.path),
+            };
+            if rollback.is_ok() {
+                self.cleanup_trash(trash_inserted, trash_id.as_deref());
+            }
+            return Err(self.abort_after_file_change(&intent.id, rollback, "intent_state", error));
+        }
+        if let Err(error) = self.objects.put(spec.bytes) {
+            let rollback = match spec.old {
+                Some(old) => self.rollback_file(spec.path, Some(&old.sha256)),
+                None => self.remove_file(spec.path),
+            };
+            if rollback.is_ok() {
+                self.cleanup_trash(trash_inserted, trash_id.as_deref());
+            }
+            return Err(self.abort_after_file_change(&intent.id, rollback, "object_write", error));
+        }
+        let record = FileRecord {
+            path: spec.path.to_string(),
+            domain: spec.domain,
+            sha256,
+            size: spec.bytes.len() as u64,
+            written_by: spec.written_by.to_string(),
+            written_at: now_rfc3339(),
+        };
+        if let Err(error) = self.authority.commit_write(
+            std::slice::from_ref(&record),
+            &[],
+            &intent.id,
+            intent_state::AUTHORITY_COMMITTED,
+        ) {
+            let rollback = match spec.old {
+                Some(old) => self.rollback_file(spec.path, Some(&old.sha256)),
+                None => self.remove_file(spec.path),
+            };
+            if rollback.is_ok() {
+                self.cleanup_trash(trash_inserted, trash_id.as_deref());
+            }
+            return Err(self.abort_after_file_change(
+                &intent.id,
+                rollback,
+                "authority_commit",
+                error,
+            ));
+        }
+        Ok(intent.id)
     }
 
     /// Read the authoritative bytes of a registered note and parse them.

@@ -25,6 +25,8 @@ use crate::platform;
 use crate::types::{Domain, IndexHealthState, RecoveryReport};
 use crate::{search, watch};
 
+pub(crate) mod backup;
+
 /// How many objects recovery samples per run (`§6.13` 校验对象: 抽查哈希).
 const OBJECT_SAMPLE_MAX: usize = 64;
 
@@ -164,11 +166,43 @@ pub fn run(engine: &Engine) -> Result<RecoveryReport> {
         .to_string(),
     );
 
-    // 4-6. Backup/share/merge (P2/P3) sites: explicitly skipped, never reported
+    // 4. Backup restore sites (`§6.13` step 4 / `p2-backup-restore` task 3.2):
+    //    clean staging/finished sites, roll back interrupted replaces and collect
+    //    `rebuilding-index` sites for the step-7 forward roll. All actions are
+    //    idempotent and never report an unfinished import as successful.
+    let mut backup_forward: Vec<std::path::PathBuf> = Vec::new();
+    let mut backup_converged = 0usize;
+    match backup::converge_sites(engine) {
+        Ok(outcome) => {
+            report.backup_sites_seen = outcome.seen;
+            report.backup_sites_kept = outcome.kept;
+            backup_converged += outcome.converged;
+            backup_forward = outcome.forward;
+            reasons.extend(outcome.reasons);
+        }
+        Err(error) => {
+            reasons.push(format!(
+                "backup_sites_failed:{}",
+                watch::short_reason(&error)
+            ));
+            engine.mark_degraded("backup.recovery_failed");
+        }
+    }
+
+    // 5-6. Share outbound / merge (P3) sites: explicitly skipped, never reported
     //      as fabricated success.
     reasons.extend(p2_site_notes(engine.data_dir()));
 
-    // 7. Repair pending index rows or build the generation.
+    // 7. Roll-forward backup replace sites detected in step 4, then repair
+    //    pending index rows or build the generation. A `rebuilding-index` journal
+    //    is only completed after the index was rebuilt from the restored files
+    //    (`§6.13` step 4: "第 7 步按恢复后的文件重建索引后标记 completed 并清理现场").
+    if !backup_forward.is_empty() {
+        let (completed, forward_reasons) = backup::complete_forward_sites(engine, &backup_forward);
+        backup_converged += completed;
+        reasons.extend(forward_reasons);
+    }
+    report.backup_sites_converged = backup_converged;
     let mut index_repair_failed = false;
     match repair_index(engine) {
         Ok(repaired) => report.index_repaired = repaired,
@@ -1180,23 +1214,13 @@ fn retry_pending_restores(engine: &Engine) -> Result<usize> {
 }
 
 // ---------------------------------------------------------------------------
-// Skip notes for P0-absent sites
+// Skip notes for P3-absent sites
 // ---------------------------------------------------------------------------
 
+/// Share/merge (P3) sites are still extension points of this change; backup
+/// restore sites are converged for real by [`backup::converge_sites`].
 fn p2_site_notes(data_dir: &DataDir) -> Vec<String> {
     let mut notes = Vec::new();
-    let backup = data_dir.backup_dir();
-    if let Ok(entries) = fs::read_dir(&backup) {
-        for entry in entries.flatten() {
-            let path = entry.path();
-            if path.join("journal.json").is_file() {
-                notes.push("backup_replace_site_skipped".to_string());
-            }
-            if path.join("curation-pending.json").is_file() {
-                notes.push("backup_curation_site_skipped".to_string());
-            }
-        }
-    }
     let staging = data_dir.shares_dir().join("staging");
     if let Ok(keys) = fs::read_dir(&staging) {
         for key in keys.flatten() {

@@ -2,6 +2,12 @@
 //! `manifest.json` (single package), `backup.json` (split package) and
 //! `authority.json`.
 //!
+//! The document types are shared by the writer (`p2-backup-export`) and the
+//! reader (`p2-backup-restore`): there is exactly one field definition per
+//! on-disk format, so the two sides cannot drift. They serialize in the fixed
+//! documented field order and deserialize strictly (a missing required field is
+//! a format error; unknown fields are ignored as §5.13 requires).
+//!
 //! Determinism rules: fixed struct field order, compact UTF-8 JSON, `LF` only
 //! where the format allows newlines (compact JSON has none), `files[]` sorted by
 //! `path` code point, `parts[]` sorted by name. Each file is capped at 8 MiB.
@@ -13,21 +19,35 @@ use crate::error::Result;
 use crate::types::Domain;
 
 use super::limits::enforce_manifest_limit;
-use super::snapshot::{BackupSnapshot, SnapshotEntry};
+use super::snapshot::BackupSnapshot;
 use super::{
     AUTHORITY_FILE_NAME, AUTHORITY_FILE_VERSION, BACKUP_FILE_NAME, MANIFEST_FILE_NAME,
     MANIFEST_KIND, MANIFEST_VERSION,
 };
 
-/// Stable manifest `counts` object (`§5.13`): `files` is additive for the result
-/// shape and the split manifest; the single `manifest.json` writes only
-/// `{notes,secrets}`.
+/// Stable public `counts` object of the export result (`§7.4` return shape):
+/// `{notes,secrets,files}`.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct BackupCounts {
     pub notes: u64,
     pub secrets: u64,
     pub files: u64,
+}
+
+/// `counts` object written into `manifest.json` / `backup.json` (`§5.13`).
+///
+/// The single package writes only `{notes,secrets}`; the split manifest adds
+/// `{files}`. One definition for both directions: `files` is absent for the
+/// single package and required for the split package (the importer validates
+/// the split-specific presence).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ManifestCounts {
+    pub notes: u64,
+    pub secrets: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub files: Option<u64>,
 }
 
 /// One `parts[]` element of `backup.json` (`§5.13`): whole-volume bytes/hash.
@@ -39,89 +59,81 @@ pub struct BackupPart {
     pub sha256: String,
 }
 
-/// One `files[]` element (`{path,sha256,bytes}`).
-#[derive(Debug, Serialize)]
+/// One `files[]` element (`{path,sha256,bytes}`), shared by both directions.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct ManifestFile<'a> {
-    pub(crate) path: &'a str,
-    pub(crate) sha256: &'a str,
-    pub(crate) bytes: u64,
+pub(crate) struct ManifestFile {
+    pub path: String,
+    pub sha256: String,
+    pub bytes: u64,
 }
 
-impl<'a> ManifestFile<'a> {
-    pub(crate) fn from_entry(entry: &'a SnapshotEntry) -> Self {
+/// `manifest.json` v1 of a single package (`§5.13`).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct SingleManifest {
+    pub kind: String,
+    pub v: u32,
+    pub backup_id: String,
+    pub created_at: String,
+    pub counts: ManifestCounts,
+    pub files: Vec<ManifestFile>,
+}
+
+/// `backup.json` v1 of a split package (`§5.13`).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct SplitManifest {
+    pub kind: String,
+    pub v: u32,
+    pub backup_id: String,
+    pub created_at: String,
+    pub counts: ManifestCounts,
+    pub files: Vec<ManifestFile>,
+    pub parts: Vec<BackupPart>,
+}
+
+/// One `authority.json` record (`§5.13`); no object bytes.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct AuthorityRecord {
+    pub path: String,
+    pub domain: Domain,
+    pub sha256: String,
+    pub size: u64,
+    pub written_by: String,
+    pub written_at: String,
+}
+
+/// `authority.json` v1 of a package (`§5.13`).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub(crate) struct AuthorityFile {
+    pub v: u32,
+    pub records: Vec<AuthorityRecord>,
+}
+
+impl ManifestFile {
+    /// Manifest view of one snapshot entry.
+    pub(crate) fn from_entry(entry: &super::snapshot::SnapshotEntry) -> Self {
         Self {
-            path: &entry.path,
-            sha256: &entry.sha256,
+            path: entry.path.clone(),
+            sha256: entry.sha256.clone(),
             bytes: entry.size,
         }
     }
 }
 
-#[derive(Debug, Serialize)]
-struct ManifestCounts {
-    notes: u64,
-    secrets: u64,
-}
-
-#[derive(Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-struct SingleManifest<'a> {
-    kind: &'static str,
-    v: u32,
-    backup_id: &'a str,
-    created_at: &'a str,
-    counts: ManifestCounts,
-    files: Vec<ManifestFile<'a>>,
-}
-
-#[derive(Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-struct SplitCounts {
-    notes: u64,
-    secrets: u64,
-    files: u64,
-}
-
-#[derive(Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-struct SplitManifest<'a> {
-    kind: &'static str,
-    v: u32,
-    backup_id: &'a str,
-    created_at: &'a str,
-    counts: SplitCounts,
-    files: Vec<ManifestFile<'a>>,
-    parts: Vec<BackupPart>,
-}
-
-#[derive(Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-struct AuthorityRecord<'a> {
-    path: &'a str,
-    domain: Domain,
-    sha256: &'a str,
-    size: u64,
-    written_by: &'a str,
-    written_at: &'a str,
-}
-
-#[derive(Debug, Serialize)]
-struct AuthorityFile<'a> {
-    v: u32,
-    records: Vec<AuthorityRecord<'a>>,
-}
-
 /// Serialize `manifest.json` for a single package.
 pub(super) fn build_single_manifest(snapshot: &BackupSnapshot) -> Result<Vec<u8>> {
     let document = SingleManifest {
-        kind: MANIFEST_KIND,
+        kind: MANIFEST_KIND.to_string(),
         v: MANIFEST_VERSION,
-        backup_id: &snapshot.backup_id,
-        created_at: &snapshot.created_at,
+        backup_id: snapshot.backup_id.clone(),
+        created_at: snapshot.created_at.clone(),
         counts: ManifestCounts {
             notes: snapshot.counts.notes,
             secrets: snapshot.counts.secrets,
+            files: None,
         },
         files: snapshot.manifest_files(),
     };
@@ -138,14 +150,14 @@ pub(super) fn build_split_manifest(
     let mut sorted = parts.to_vec();
     sorted.sort_by(|left, right| left.name.cmp(&right.name));
     let document = SplitManifest {
-        kind: MANIFEST_KIND,
+        kind: MANIFEST_KIND.to_string(),
         v: MANIFEST_VERSION,
-        backup_id: &snapshot.backup_id,
-        created_at: &snapshot.created_at,
-        counts: SplitCounts {
+        backup_id: snapshot.backup_id.clone(),
+        created_at: snapshot.created_at.clone(),
+        counts: ManifestCounts {
             notes: snapshot.counts.notes,
             secrets: snapshot.counts.secrets,
-            files: snapshot.counts.files,
+            files: Some(snapshot.counts.files),
         },
         files: snapshot.manifest_files(),
         parts: sorted,
@@ -165,12 +177,12 @@ pub(super) fn build_authority_file(snapshot: &BackupSnapshot) -> Result<Vec<u8>>
         records: records
             .into_iter()
             .map(|record| AuthorityRecord {
-                path: &record.path,
+                path: record.path.clone(),
                 domain: record.domain,
-                sha256: &record.sha256,
+                sha256: record.sha256.clone(),
                 size: record.size,
-                written_by: &record.written_by,
-                written_at: &record.written_at,
+                written_by: record.written_by.clone(),
+                written_at: record.written_at.clone(),
             })
             .collect(),
     };
@@ -188,14 +200,14 @@ pub(super) fn estimate_split_manifest_len(
     part_count: usize,
 ) -> Result<u64> {
     let document = SplitManifest {
-        kind: MANIFEST_KIND,
+        kind: MANIFEST_KIND.to_string(),
         v: MANIFEST_VERSION,
-        backup_id: &snapshot.backup_id,
-        created_at: &snapshot.created_at,
-        counts: SplitCounts {
+        backup_id: snapshot.backup_id.clone(),
+        created_at: snapshot.created_at.clone(),
+        counts: ManifestCounts {
             notes: snapshot.counts.notes,
             secrets: snapshot.counts.secrets,
-            files: snapshot.counts.files,
+            files: Some(snapshot.counts.files),
         },
         files: snapshot.manifest_files(),
         parts: Vec::new(),

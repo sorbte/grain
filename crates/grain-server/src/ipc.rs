@@ -28,10 +28,10 @@ use grain_core::layout::DataDir;
 use grain_core::platform;
 use grain_core::protocol::{
     method_not_found_response, AuditLine, AuditSummaryParams, AuditSummaryResult, AuditTailParams,
-    AuditTailResult, BackupExportParams, DoctorParams, DriftRestoreParams, JsonRpcRequest,
-    JsonRpcResponse, PageParams, PathParams, PurgeParams, RebuildParams, RotateTokenResult,
-    SettingsGetParams, SettingsSetParams, SyncInitParams, TrashRestoreParams, TsParams,
-    VaultAgentCreateParams, VaultAgentRevokeParams, VaultCreateParams, VaultPasswdParams,
+    AuditTailResult, BackupExportParams, BackupImportParams, DoctorParams, DriftRestoreParams,
+    JsonRpcRequest, JsonRpcResponse, PageParams, PathParams, PurgeParams, RebuildParams,
+    RotateTokenResult, SettingsGetParams, SettingsSetParams, SyncInitParams, TrashRestoreParams,
+    TsParams, VaultAgentCreateParams, VaultAgentRevokeParams, VaultCreateParams, VaultPasswdParams,
     VaultUnlockParams, IPC_METHODS, JSONRPC_INVALID_PARAMS, JSONRPC_METHOD_NOT_FOUND,
     JSONRPC_SERVER_ERROR,
 };
@@ -552,6 +552,13 @@ async fn dispatch(
         "index.status" => read(state, |engine| engine.index_status()).await,
         "index.rebuild" => {
             let params: RebuildParams = request.params_as().unwrap_or_default();
+            // `§6.8`/local-daemon spec (task 9.2): `index.*` is a business write
+            // that must fail fast with `E_BUSY` while a backup import owns the
+            // writer, instead of queueing behind the long import and succeeding
+            // after it (no "late success").
+            if let Some(error) = write_op_busy(state) {
+                return (error_response(id, &error), false);
+            }
             state
                 .writer
                 .submit_maintenance(WriteOp::Rebuild {
@@ -571,6 +578,14 @@ async fn dispatch(
                     })
                     .await
             } else {
+                // `§6.8`/task 9.2: `doctor.check` is part of the documented
+                // blocked write surface; the read-only variant must not run
+                // against a half-applied import either. Only a running import is
+                // surfaced here: doctor must stay able to report a degraded
+                // startup reconcile.
+                if let Some(error) = write_op_busy(state) {
+                    return (error_response(id, &error), false);
+                }
                 read(state, move |engine| {
                     engine.doctor_check(params.deep, params.perf, params.fix_acl)
                 })
@@ -939,6 +954,66 @@ async fn dispatch(
                 Err(error) => Err(error),
             }
         }
+        // ---------------------------------------------------------------
+        // Backup import (`§6.8`/`§7.4`, `p2-backup-restore` task 9.1): a long
+        // task on the writer maintenance queue (write lock + maintenance gate
+        // for the whole import; reads keep serving the current generation).
+        // `--curate` phase 1 does not hold the write lock and runs on the
+        // blocking pool. `--offline` never reaches IPC.
+        // ---------------------------------------------------------------
+        "backup.import" => {
+            let params: BackupImportParams = match request.params_as() {
+                Ok(params) => params,
+                Err(error) => return (error_response(id, &error), false),
+            };
+            let import = match backup_import_request(&params) {
+                Ok(import) => import,
+                Err(error) => return (error_response(id, &error), false),
+            };
+            if import.curate {
+                // No write lock/maintenance gate between the phases (`§6.8`):
+                // phase 1 only creates `.grain/backup-restore/<restoreId>/`.
+                let engine = state.engine.clone();
+                match run_blocking(engine, move |engine| engine.import_backup(&import)).await {
+                    Ok(result) => serde_json::to_value(result).map_err(|error| {
+                        GrainError::io_reason("ipc_encode", format!("序列化 IPC 结果失败: {error}"))
+                    }),
+                    Err(error) => Err(error),
+                }
+            } else {
+                // Fail fast instead of queueing behind another running import
+                // (local-daemon spec: no late success). The flag is set before
+                // the job is queued so the same window is covered for requests
+                // that arrive before the writer thread picks the job up.
+                // W4: an import must never queue behind another long maintenance
+                // operation (index rebuild / sync window / startup reconcile) or a
+                // running import; it answers `E_BUSY` immediately, mirroring the
+                // `backup.export` snapshot gate.
+                if let Some(error) = import_entry_busy(state) {
+                    return (error_response(id, &error), false);
+                }
+                // S-4 (verify): claim the single import slot atomically; two
+                // concurrent requests can no longer both pass the entry check and
+                // race the writer queue.
+                if !state.engine.try_begin_import() {
+                    return (error_response(id, &writer_busy_error()), false);
+                }
+                // S-1 (verify): raise the writer gate *before* the import flag is
+                // set / the job is queued, so an ordinary write arriving between
+                // "import_active set" and "writer picks the job up" is rejected
+                // with `E_BUSY` instead of being accepted and then executed after
+                // the import ("late success"). The maintenance job preserves the
+                // already-raised gate (it restores the previous value).
+                state.writer.begin_maintenance();
+                let outcome = state
+                    .writer
+                    .submit_maintenance(WriteOp::BackupImport { request: import })
+                    .await;
+                state.engine.end_import();
+                state.writer.end_maintenance();
+                outcome
+            }
+        }
         other if IPC_METHODS.contains(&other) => Err(GrainError::unsupported(format!(
             "P0 尚未实现 IPC 方法：{other}（计划在后续阶段提供）"
         ))),
@@ -991,6 +1066,91 @@ fn page(params: PageParams) -> (usize, usize) {
 fn sync_busy_error() -> GrainError {
     GrainError::busy("已有同步操作在进行（手动或调度器），本次请求未排队；请稍后重试")
         .with_reason(grain_core::sync::reasons::SYNC_BUSY)
+}
+
+/// `E_BUSY` when a maintenance write command must not start now because a
+/// `backup.import` owns the writer (`§6.8`/local-daemon spec, task 9.2).
+///
+/// Only the import is surfaced this way: other maintenance operations (startup
+/// reconciliation, `index rebuild`, sync windows) keep their documented
+/// behavior — `doctor.check` must stay able to report a degraded startup, and
+/// `index.rebuild` is allowed to wait for them. The import sets the flag before
+/// queueing, so a request arriving in the queue window is rejected instead of
+/// becoming a "late success".
+fn write_op_busy(state: &Arc<DaemonState>) -> Option<GrainError> {
+    state.engine.import_active().then(writer_busy_error)
+}
+
+/// Gate for a new `backup.import` submission (verify W4): reject immediately when
+/// another maintenance operation owns the writer (rebuild/sync/startup
+/// reconcile), when an import is queued/executing, or when the engine-wide
+/// maintenance flag is up. Queueing would otherwise turn into a "late success"
+/// after the long operation, contrary to the local-daemon spec.
+fn import_entry_busy(state: &Arc<DaemonState>) -> Option<GrainError> {
+    (state.writer.maintenance_gate_active()
+        || state.engine.maintenance_active()
+        || state.engine.import_active())
+    .then(writer_busy_error)
+}
+
+/// Map the `backup.import` IPC params onto the shared engine request (`§7.4`).
+///
+/// `offline` is CLI-only: a daemon request with `offline:true` answers
+/// `E_INVALID`/`offline_required` before reading the package or touching data.
+/// `from` must be absolute: the CLI resolves it against the operator's current
+/// directory (the daemon's working directory is unrelated).
+fn backup_import_request(
+    params: &BackupImportParams,
+) -> grain_core::Result<grain_core::backup::ImportRequest> {
+    use grain_core::backup::{ConflictPolicy, ImportMode, ImportRequest, OFFLINE_VIA_IPC_REASON};
+    use grain_core::error::GrainError;
+
+    if params.offline {
+        return Err(GrainError::invalid(
+            "`offline` 只存在于 CLI：离线导入在 CLI 进程内以独占数据目录锁执行，不经 IPC。\
+             请先停止 daemon，再运行 grain backup import --offline ...",
+        )
+        .with_reason(OFFLINE_VIA_IPC_REASON));
+    }
+    if params.from.is_none() && params.resume.is_none() {
+        return Err(GrainError::invalid_field(
+            "from",
+            "backup.import 至少需要 from（--from <zip|dir>）或 resume（--resume <restoreId>）",
+        ));
+    }
+    let from = match params.from.as_deref() {
+        Some(text) => {
+            let path = std::path::PathBuf::from(text);
+            if !path.is_absolute() {
+                return Err(GrainError::invalid_field(
+                    "from",
+                    "backup.import 的 from 必须是绝对路径（CLI 会按操作者当前目录解析 --from）",
+                ));
+            }
+            Some(path)
+        }
+        None => None,
+    };
+    let mode = params
+        .mode
+        .as_deref()
+        .map(ImportMode::parse)
+        .transpose()?
+        .unwrap_or(ImportMode::Merge);
+    let on_conflict = params
+        .on_conflict
+        .as_deref()
+        .map(ConflictPolicy::parse)
+        .transpose()?;
+    Ok(ImportRequest {
+        from,
+        resume: params.resume.clone(),
+        mode,
+        on_conflict,
+        curate: params.curate,
+        offline: false,
+        confirm: params.confirm,
+    })
 }
 
 /// Acquire the daemon-wide single-flight sync gate.
@@ -1238,9 +1398,9 @@ mod tests {
             1,
             "backup.export 只能登记一次"
         );
-        // Only the export half is in this change; `backup.import` belongs to
-        // `p2-backup-restore` and must stay unregistered here.
-        assert!(!IPC_METHODS.contains(&"backup.import"));
+        // Only the export half is in the export change; `backup.import` is
+        // registered by `p2-backup-restore` (task 9.1) and covered below.
+        assert!(IPC_METHODS.contains(&"backup.import"));
 
         // Params: `{out,partMaxBytes?,confirm?}`.
         let params: BackupExportParams = serde_json::from_value(json!({
@@ -1298,6 +1458,131 @@ mod tests {
         // Unknown methods still map to E_UNSUPPORTED (§7.4).
         let response = method_not_found_response(Value::from(9), "no.such.backup");
         assert_eq!(response.to_grain_error().code, ErrorCode::Unsupported);
+    }
+
+    /// `§7.4` (`p2-backup-restore`, task 9.1): `backup.import` is registered
+    /// exactly once; the IPC params map onto the shared engine request; the
+    /// CLI-only `offline` flag is rejected over IPC; and the result JSON is the
+    /// documented `{restoreId,mode,counts,skipped?,curationPath?,awaiting,
+    /// recoveredAuthority?}` shape.
+    #[test]
+    fn backup_import_ipc_method_params_and_result_shape_match_architecture() {
+        assert!(IPC_METHODS.contains(&"backup.import"));
+        assert_eq!(
+            IPC_METHODS
+                .iter()
+                .filter(|method| **method == "backup.import")
+                .count(),
+            1,
+            "backup.import 只能登记一次"
+        );
+
+        // Defaults: merge, no confirmation, no curate, offline is CLI-only.
+        let absolute_from = std::env::current_dir()
+            .expect("current dir")
+            .join("backup.zip")
+            .display()
+            .to_string();
+        let params: BackupImportParams =
+            serde_json::from_value(json!({"from": absolute_from.clone()})).unwrap();
+        let request = backup_import_request(&params).expect("valid merge request");
+        assert_eq!(
+            request.from.as_deref(),
+            Some(std::path::Path::new(&absolute_from))
+        );
+        assert_eq!(request.mode, grain_core::backup::ImportMode::Merge);
+        assert!(request.on_conflict.is_none());
+        assert!(!request.offline && !request.curate && !request.confirm);
+
+        // `resume` alone is valid (`--from` may be omitted) and carries curate.
+        let params: BackupImportParams =
+            serde_json::from_value(json!({"resume": "a".repeat(32), "curate": true})).unwrap();
+        let request = backup_import_request(&params).unwrap();
+        assert!(request.from.is_none());
+        assert_eq!(request.resume.as_deref(), Some("a".repeat(32).as_str()));
+        assert!(request.curate);
+
+        // `offline:true` never goes through IPC (`E_INVALID`/`offline_required`).
+        let params: BackupImportParams = serde_json::from_value(json!({
+            "from": std::env::current_dir().unwrap().join("backup.zip").display().to_string(),
+            "offline": true
+        }))
+        .unwrap();
+        let error = backup_import_request(&params).expect_err("offline is CLI-only");
+        assert_eq!(error.code, ErrorCode::Invalid);
+        assert_eq!(
+            error.reason(),
+            Some(grain_core::backup::OFFLINE_VIA_IPC_REASON)
+        );
+        assert!(
+            error.message.contains("--offline"),
+            "must point at the CLI offline path: {}",
+            error.message
+        );
+
+        // `from` and `resume` are mutually optional but one is required; the
+        // daemon requires an absolute `from` (the CLI resolves it first).
+        let error = backup_import_request(&BackupImportParams::default()).unwrap_err();
+        assert_eq!(error.code, ErrorCode::Invalid);
+        let relative: BackupImportParams =
+            serde_json::from_value(json!({"from": "backup.zip"})).unwrap();
+        let error = backup_import_request(&relative).unwrap_err();
+        assert_eq!(error.code, ErrorCode::Invalid);
+        assert_eq!(
+            error.context().and_then(|context| context.field.as_deref()),
+            Some("from")
+        );
+
+        // `mode`/`onConflict` parse against the documented value sets.
+        let params: BackupImportParams = serde_json::from_value(json!({
+            "from": std::env::current_dir().unwrap().join("backup.zip").display().to_string(),
+            "mode": "replace",
+            "confirm": true,
+            "onConflict": "theirs"
+        }))
+        .unwrap();
+        let request = backup_import_request(&params).unwrap();
+        assert_eq!(request.mode, grain_core::backup::ImportMode::Replace);
+        assert!(request.confirm);
+        assert_eq!(
+            request.on_conflict,
+            Some(grain_core::backup::ConflictPolicy::Theirs)
+        );
+        let bad_mode: BackupImportParams =
+            serde_json::from_value(json!({"from": "/tmp/b.zip", "mode": "bogus"})).unwrap();
+        assert_eq!(
+            backup_import_request(&bad_mode).unwrap_err().code,
+            ErrorCode::Invalid
+        );
+
+        // Result shape (`§7.4`): optional fields omitted, `awaiting` always there.
+        let result = grain_core::backup::ImportResult {
+            restore_id: "b".repeat(32),
+            mode: grain_core::backup::ImportMode::Replace,
+            counts: grain_core::backup::BackupCounts {
+                notes: 1,
+                secrets: 0,
+                files: 1,
+            },
+            skipped: None,
+            curation_path: None,
+            awaiting: None,
+            recovered_authority: false,
+        };
+        let value = serde_json::to_value(&result).unwrap();
+        assert_eq!(value["restoreId"], json!("b".repeat(32)));
+        assert_eq!(value["mode"], json!("replace"));
+        assert_eq!(
+            value["counts"],
+            json!({"notes": 1, "secrets": 0, "files": 1})
+        );
+        assert_eq!(value["awaiting"], Value::Null);
+        for absent in ["skipped", "curationPath", "recoveredAuthority"] {
+            assert!(
+                value.get(absent).is_none(),
+                "缺省字段必须省略 {absent}: {value}"
+            );
+        }
     }
 
     /// Every `context.reason` literal produced by the sync IPC surface of this

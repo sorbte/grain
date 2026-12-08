@@ -29,12 +29,13 @@
 
 ### D1. 模块划分
 
-- 新增 `crates/grain-core/src/backup/`：
-  - `package.rs`（读清单、校验、解包；与 export 共享 manifest 类型）。
-  - `journal.rs`（相位、原子写、恢复动作表）。
-  - `import/mod.rs`（入口：`ImportRequest`、`ImportResult`、模式分派）。
-  - `import/merge.rs`、`import/replace.rs`、`import/curate.rs`、`import/offline.rs`。
-- `Engine` 增加 `import_backup()`、`resume_backup()`、`import_status()`；daemon 的 IPC 走 `writer.submit_maintenance`；CLI 离线路径直接构造 Engine + 锁。
+- 新增 `crates/grain-core/src/backup/import/`（实现位置；与 `backup/` 导出核心共享 `backup/manifest.rs` 的清单类型）：
+  - `mod.rs`（入口/模式分派/契约常量/`REASONS` 单一来源）、`manifest.rs`（读清单、校验）、`package.rs`（单包/分包读取与逐卷校验、`packageSha256`）。
+  - `paths.rs`（跨平台路径矩阵）、`extract.rs`（隔离解包、集合严格相等、authority 校验）。
+  - `site.rs`（restoreId/现场命名状态机/marker）、`journal.rs`（相位、原子写、合法转移）、`secrets.rs`（密文外壳校验）、`vault.rs`（vault 校验与采纳）。
+  - `merge.rs`、`replace.rs`、`curate.rs`、`offline.rs`；`seam.rs`（debug-only 故障注入，release 不编译）。
+  - `recovery/backup.rs`（`recovery::run` 第 4 步收敛器，复用 replace 的共享回滚/前滚实现）。
+- `Engine` 增加：`import_backup(&ImportRequest)`（模式分派：merge/replace/curate/resume）、`import_merge`、`import_replace`、`import_curate`、`resume_curation`；`reconcile_restored_data`/`rebuild_authority_from_files`/`invalidate_vault_session` 等内部入口。daemon 的 IPC 走 writer 维护队列（`WriteOp::BackupImport`；`--curate` 不持写锁），CLI 离线路径直接构造 `Engine` + `daemon.lock` 独占锁；`doctor` 通过扫描现场报告，不另设 `import_status()`。
 - 替代方案：把恢复逻辑放 `grain-server`（否决：离线模式没有 server；且无法脱离 daemon 单测）；复用 `index rebuild --accept-external` 做 replace（否决：replace 需要保留旧目录与 journal 语义，`accept-external` 只处理漂移，不是同一事务）。
 
 ### D2. 读取与校验顺序（失败零改动）
@@ -97,6 +98,7 @@
 ### D8. `--offline`
 
 - CLI 进程内构造 `DataDir` + `Engine`（与 `daemon --foreground` 类似但不绑监听、不写 `daemon.json` 的 ready），用与 daemon 相同的 `daemon.lock` 独占锁；锁被占 → `E_LOCKED` 带 pid。
+- **打开数据目录时先收敛崩溃的 restore 现场**（与 daemon 启动恢复 §6.13 第 4 步**同一实现**，幂等）：非终态 `moving-aside`/`applying`/`rolling-back` 回滚、`rebuilding-index` 前滚、`staging`/`validated`/完成现场清理、`curation-pending` 保留；无法收敛（journal 损坏/未知相位/回滚失败）→ `E_IO`（`context.reason: restore_site`）保留现场并提示先 `grain daemon start`，**不在未收敛现场上报告导入成功**（verify W-1 回归语义）。
 - 权威库不可读/损坏时：把 `.grain/authority/` 改名为 `.grain/authority-corrupt-<ts>/`（保留证据），初始化空权威库，再执行导入；这一步在结果中明确报告（`recoveredAuthority=true`），并在 `doctor`/日志留痕。这是 §10.3“有备份则 `backup import --offline`”的必需前提。
 - 离线支持 merge/replace/`--curate`/`--resume`/索引重建；结束后释放锁；下次 daemon 启动看到已完成状态，不再重复恢复（journal 已 completed/rolled-back）。
 - 限制：离线模式不做同步/分享；不隐式修改 `settings.json`。

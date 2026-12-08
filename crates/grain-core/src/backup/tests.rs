@@ -2076,7 +2076,11 @@ fn documented_reason_set(paragraph: &str) -> BTreeSet<String> {
 fn backup_reason_set_matches_architecture() {
     const ARCHITECTURE: &str = include_str!("../../../../docs/architecture.md");
     let errors = doc_section(ARCHITECTURE, "### 7.5 错误码", "### 7.6");
-    let backup_paragraph = doc_section(ARCHITECTURE, "- 备份导出（`backup.*`）", "### 7.6 退出码");
+    let backup_paragraph = doc_section(
+        ARCHITECTURE,
+        "- 备份导出（`backup.*`）",
+        "- 备份导入（`backup.import`）",
+    );
     assert!(
         errors.contains("- 备份导出（`backup.*`）"),
         "§7.5 must keep the backup reason paragraph"

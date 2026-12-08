@@ -1,0 +1,13 @@
+
+# command: cargo test -p grain --test e2e_acceptance -- --test-threads=1 --nocapture backup_curate_kill_9
+# exit: 0  elapsedMs: 39927
+# environment: 
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.50s
+     Running tests\e2e_acceptance.rs (target\debug\build\grain/3781f2a34a474cd2\out\e2e_acceptance-3781f2a34a474cd2.exe)
+
+running 1 test
+test backup_curate_kill_9_between_phases_preserves_pending ... E2E_CASE	backup_curate_kill_9_between_phases_preserves_pending	pass	39371	curate 两阶段之间 kill -9 → pending 保留 + doctor backup.curation_pending(exit 3) + resume 完成 通过
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 61 filtered out; finished in 39.37s
+

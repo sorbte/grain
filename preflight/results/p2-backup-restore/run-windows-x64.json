@@ -1,0 +1,160 @@
+{
+  "v": 1,
+  "change": "p2-backup-restore",
+  "platform": "windows-x64",
+  "generatedAt": "2026-12-08T19:44:34Z",
+  "grainBinSha256": "f688c3e29b5dbb65c5555f40eb5d044152be9ac22afd460ad8ebe23b613e32eb",
+  "grainBinSha256AtStart": "f227746754ca1e1e393897e020da634573dfc147cfc0df08cb26cf9035a82fb3",
+  "grainBuildCommand": "cargo build -p grain",
+  "cargoVersion": "cargo 1.100.1 (3acc79c0c 2026-11-05)",
+  "rustcVersion": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+  "grainBinProjectPath": "<repo>/target/debug/grain.exe",
+  "gates": [
+    {
+      "name": "cargo fmt --all --check",
+      "status": "pass",
+      "exit": 0,
+      "detail": ""
+    },
+    {
+      "name": "clippy (-D warnings; equivalent if standard entry unavailable)",
+      "status": "pass",
+      "exit": 0,
+      "detail": "standard entry failed (exit 101); documented equivalent RUSTC_WORKSPACE_WRAPPER=clippy-driver RUSTFLAGS='-D warnings' cargo check --workspace --all-targets exit=0"
+    },
+    {
+      "name": "cargo build -p grain (binary for process-level tests)",
+      "status": "pass",
+      "exit": 0,
+      "detail": ""
+    },
+    {
+      "name": "grain-core lib",
+      "status": "pass",
+      "exit": 0,
+      "detail": "passed=813 failed=0 ignored=1"
+    },
+    {
+      "name": "grain-server lib",
+      "status": "pass",
+      "exit": 0,
+      "detail": "passed=75 failed=0 ignored=2"
+    },
+    {
+      "name": "grain-cli lib",
+      "status": "pass",
+      "exit": 0,
+      "detail": "passed=62 failed=0 ignored=0"
+    },
+    {
+      "name": "cli_contract",
+      "status": "pass",
+      "exit": 0,
+      "detail": "passed=18 failed=0 ignored=4"
+    },
+    {
+      "name": "vault_cli_e2e",
+      "status": "pass",
+      "exit": 0,
+      "detail": "passed=2 failed=0 ignored=0"
+    },
+    {
+      "name": "e2e_acceptance",
+      "status": "pass",
+      "exit": 0,
+      "detail": "passed=59 failed=0 ignored=3"
+    },
+    {
+      "name": "e2e acceptance8-ipc-merge",
+      "status": "pass",
+      "exit": 0,
+      "detail": "cases=1 backup_import_acceptance8_export_then_ipc_merge_matches_package=pass"
+    },
+    {
+      "name": "e2e acceptance16-split-parts",
+      "status": "pass",
+      "exit": 0,
+      "detail": "cases=1 backup_import_acceptance16_split_package_and_corrupt_part_zero_change=pass"
+    },
+    {
+      "name": "e2e acceptance25-disaster-recovery",
+      "status": "pass",
+      "exit": 0,
+      "detail": "cases=1 backup_import_acceptance25_authority_disaster_recovery=pass"
+    },
+    {
+      "name": "e2e acceptance17-offline-curate-resume",
+      "status": "pass",
+      "exit": 0,
+      "detail": "cases=1 backup_curate_two_phase_between_daemon_actions_and_resume=pass"
+    },
+    {
+      "name": "e2e acceptance17-curate-between-phases",
+      "status": "pass",
+      "exit": 0,
+      "detail": "cases=1 backup_curate_kill_9_between_phases_preserves_pending=pass"
+    },
+    {
+      "name": "e2e busy-surface",
+      "status": "pass",
+      "exit": 0,
+      "detail": "cases=1 backup_import_busy_surface_and_no_late_success=pass"
+    },
+    {
+      "name": "e2e kill9-replace-phase-matrix",
+      "status": "pass",
+      "exit": 0,
+      "detail": "cases=1 backup_replace_kill_9_phase_matrix_converges=pass"
+    },
+    {
+      "name": "e2e kill9-merge-mid-import",
+      "status": "pass",
+      "exit": 0,
+      "detail": "cases=1 backup_merge_kill_9_mid_import_converges_then_resumes=pass"
+    },
+    {
+      "name": "e2e ipc-vs-offline-lock",
+      "status": "pass",
+      "exit": 0,
+      "detail": "cases=1 backup_offline_requires_the_daemon_lock=pass"
+    },
+    {
+      "name": "e2e daemon-replace-600-no-drift",
+      "status": "pass",
+      "exit": 0,
+      "detail": "cases=1 backup_daemon_replace_600_notes_no_watcher_drift=pass"
+    },
+    {
+      "name": "e2e daemon-merge-600-reads",
+      "status": "pass",
+      "exit": 0,
+      "detail": "cases=1 backup_daemon_merge_600_reads_and_no_watcher_drift=pass"
+    },
+    {
+      "name": "e2e daemon-curate-resume-100",
+      "status": "pass",
+      "exit": 0,
+      "detail": "cases=1 backup_daemon_curate_resume_100_no_watcher_drift=pass"
+    },
+    {
+      "name": "e2e cli-contract-branches",
+      "status": "pass",
+      "exit": 0,
+      "detail": "cases=1 backup_import_cli_contract_branches=pass"
+    },
+    {
+      "name": "e2e offline-converges-crashed-site",
+      "status": "pass",
+      "exit": 0,
+      "detail": "cases=1 backup_offline_converges_crashed_restore_site_before_import=pass"
+    },
+    {
+      "name": "e2e vault-rollback-session",
+      "status": "pass",
+      "exit": 0,
+      "detail": "cases=1 backup_vault_rollback_restores_vault_session_in_running_daemon=pass"
+    }
+  ],
+  "interop": "pass",
+  "scale": "recorded"
+}

@@ -1,0 +1,13 @@
+
+# command: cargo test -p grain --test e2e_acceptance -- --test-threads=1 --nocapture backup_offline_converges_crashed_restore_site
+# exit: 0  elapsedMs: 27373
+# environment: 
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.49s
+     Running tests\e2e_acceptance.rs (target\debug\build\grain/3781f2a34a474cd2\out\e2e_acceptance-3781f2a34a474cd2.exe)
+
+running 1 test
+test backup_offline_converges_crashed_restore_site_before_import ... E2E_CASE	backup_offline_converges_crashed_restore_site_before_import	pass	26822	offline 导入先收敛 applying 崩溃现场 → daemon start 不回滚、无 rolled_back、doctor 无未收敛提示 通过
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 61 filtered out; finished in 26.82s
+

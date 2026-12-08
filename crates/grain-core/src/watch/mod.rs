@@ -980,6 +980,13 @@ fn switch_to_poll(
 }
 
 fn run_full_scan(engine: &Engine) {
+    // Verify C1: a backup import owns the working tree for its whole window; a
+    // full scan would classify the moved-in package bytes / removed old files as
+    // external drift and `drift.restore` the old objects over the new tree.
+    if engine.maintenance_active() || engine.import_active() || engine.replace_move_window_active()
+    {
+        return;
+    }
     match engine.startup_reconcile() {
         Ok(report) => log_reconcile(engine, &report),
         Err(error) => {

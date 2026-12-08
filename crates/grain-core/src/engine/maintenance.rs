@@ -395,7 +395,13 @@ impl Engine {
     /// behind for the next rebuild. Skipping is safe because the maintenance task
     /// performs its own full scan.
     pub fn reconcile_paths(&self, paths: &[String]) -> Result<ReconcileReport> {
-        if self.maintenance_active() {
+        // `§6.8`/task 9.2 + verify C1: backup import moves/replaces whole
+        // `notes/`/`secrets/` trees without per-file intents, so the watcher must
+        // stay out for the **whole** import window (queued + executing, plus the
+        // replace move window). Otherwise OS events from the swap are classified
+        // as external drift and `drift.restore` writes the old object bytes over
+        // the freshly imported tree while the command still reports success.
+        if self.maintenance_active() || self.import_active() || self.replace_move_window_active() {
             return Ok(ReconcileReport::default());
         }
         // §6.7/§6.13.1/watch-drift: while a persisted pull window exists the
@@ -456,9 +462,9 @@ impl Engine {
 
     /// Full startup reconciliation scan before `indexReady=true`.
     pub fn startup_reconcile(&self) -> Result<ReconcileReport> {
-        // Same maintenance-gate guard as `reconcile_paths` (`§6.5`): the rebuild
+        // Same guard as `reconcile_paths` (`§6.5` + verify C1): the rebuild/import
         // owns the working tree while it runs; its own scan is authoritative.
-        if self.maintenance_active() {
+        if self.maintenance_active() || self.import_active() || self.replace_move_window_active() {
             return Ok(ReconcileReport::default());
         }
         // Defensive: recovery converges the window before the watcher starts, so
@@ -1457,6 +1463,54 @@ mod tests {
                 .unwrap()
                 .sha256,
             sha
+        );
+    }
+
+    /// Verify C1: the watcher must stay out for the whole backup-import window
+    /// (`import_active` covers queued+executing; `replace_move_window` covers the
+    /// directory swap) and never evidence/restore the import's bytes as drift.
+    #[test]
+    fn reconcile_skips_the_whole_import_window() {
+        let (_dir, engine) = harness();
+        register(&engine, "notes/grain/a.md", NOTE_A.as_bytes());
+        // Simulate the replace move window: disk now holds package bytes while
+        // the authority rows still describe the old tree.
+        fs::write(
+            engine.data_dir().absolute("notes/grain/a.md"),
+            NOTE_B.as_bytes(),
+        )
+        .unwrap();
+        let paths = ["notes/grain/a.md".to_string()];
+
+        engine.set_import_active(true);
+        let report = engine.reconcile_paths(&paths).unwrap();
+        assert_eq!(report.checked, 0, "watcher must not scan during import");
+        let report = engine.startup_reconcile().unwrap();
+        assert_eq!(report.checked, 0, "full scan must not run during import");
+        assert_eq!(
+            worktree_bytes(&engine, "notes/grain/a.md"),
+            NOTE_B.as_bytes(),
+            "the import bytes must not be drift-restored"
+        );
+        assert_eq!(
+            engine.drift_list(10, 0).unwrap().total,
+            0,
+            "no drift evidence may be produced during import"
+        );
+        engine.set_import_active(false);
+
+        engine.set_replace_move_window(true);
+        let report = engine.reconcile_paths(&paths).unwrap();
+        assert_eq!(report.checked, 0, "move window also stops the watcher");
+        assert_eq!(engine.drift_list(10, 0).unwrap().total, 0);
+        engine.set_replace_move_window(false);
+
+        // After the window the watcher works normally again (drift restored).
+        let report = engine.reconcile_paths(&paths).unwrap();
+        assert_eq!(report.restored, 1);
+        assert_eq!(
+            worktree_bytes(&engine, "notes/grain/a.md"),
+            NOTE_A.as_bytes()
         );
     }
 

@@ -150,6 +150,8 @@ fn json_is_rejected_on_write_commands() {
         &["trash", "purge", "--json"][..],
         &["drift", "purge", "--json"][..],
         &["backup", "export", "--out", "backup.zip", "--json"][..],
+        &["backup", "import", "--from", "backup.zip", "--json"][..],
+        &["backup", "import", "--resume", "aabb", "--json"][..],
     ] {
         let error = parse_error(args);
         assert_eq!(error.exit_code(), 2, "args {args:?} must be a usage error");
@@ -184,6 +186,7 @@ fn backup_export_options_and_help_follow_the_contract() {
                 assert_eq!(*part_max_bytes, Some(1_048_576));
                 assert!(*yes);
             }
+            other => panic!("expected backup export, got {other:?}"),
         },
         _ => panic!("expected backup export, got {:?}", parsed.command),
     }
@@ -201,6 +204,7 @@ fn backup_export_options_and_help_follow_the_contract() {
                 assert_eq!(*part_max_bytes, None);
                 assert!(!*yes);
             }
+            other => panic!("expected backup export, got {other:?}"),
         },
         _ => panic!("expected backup export"),
     }
@@ -230,6 +234,107 @@ fn backup_export_options_and_help_follow_the_contract() {
         cli(&["backup", "export", "--out", "b.zip"]).command,
         Command::Backup(_)
     ));
+}
+
+#[test]
+fn backup_import_options_and_help_follow_the_contract() {
+    // `§6.8`/`§7.4` (task 9.3):
+    // `grain backup import (--from <zip|dir> | --resume <restoreId>)
+    //  [--mode merge|replace] [--on-conflict ours|theirs|keep-both]
+    //  [--curate] [--offline] [--yes]`.
+    let parsed = cli(&[
+        "backup",
+        "import",
+        "--from",
+        "backup.zip",
+        "--mode",
+        "replace",
+        "--on-conflict",
+        "theirs",
+        "--curate",
+        "--offline",
+        "--yes",
+    ]);
+    match &parsed.command {
+        Command::Backup(cmd) => match &cmd.command {
+            grain_cli::BackupSub::Import {
+                from,
+                resume,
+                mode,
+                on_conflict,
+                curate,
+                offline,
+                yes,
+            } => {
+                assert_eq!(from, &Some(PathBuf::from("backup.zip")));
+                assert!(resume.is_none());
+                assert_eq!(mode.as_deref(), Some("replace"));
+                assert_eq!(on_conflict.as_deref(), Some("theirs"));
+                assert!(*curate);
+                assert!(*offline);
+                assert!(*yes);
+            }
+            other => panic!("expected backup import, got {other:?}"),
+        },
+        _ => panic!("expected backup import, got {:?}", parsed.command),
+    }
+
+    // `--resume` alone is valid: `--from` may be omitted (the site holds the
+    // package); all other options default off/None.
+    let parsed = cli(&["backup", "import", "--resume", "a".repeat(32).as_str()]);
+    match &parsed.command {
+        Command::Backup(cmd) => match &cmd.command {
+            grain_cli::BackupSub::Import {
+                from,
+                resume,
+                mode,
+                on_conflict,
+                curate,
+                offline,
+                yes,
+            } => {
+                assert!(from.is_none());
+                assert_eq!(resume.as_deref(), Some("a".repeat(32).as_str()));
+                assert!(mode.is_none() && on_conflict.is_none());
+                assert!(!*curate && !*offline && !*yes);
+            }
+            other => panic!("expected backup import, got {other:?}"),
+        },
+        _ => panic!("expected backup import"),
+    }
+
+    // Unknown options are rejected (usage error, exit 2); `--from`/`--resume`
+    // are mutually optional at the parser layer (the engine answers the
+    // documented `E_INVALID` when neither is given, so a bare
+    // `--mode replace --yes` parses and is validated by `backup.import`).
+    for args in [
+        &["backup", "import", "--from", "b.zip", "--bogus"][..],
+        &["backup", "import", "--from"][..],
+    ] {
+        assert_eq!(parse_error(args).exit_code(), 2, "args {args:?}");
+    }
+
+    // Help lists the documented options; import is a write command (no
+    // `--json` registration under any subcommand).
+    let help = parse_error(&["backup", "import", "--help"]).to_string();
+    for option in [
+        "--from",
+        "--resume",
+        "--mode",
+        "--on-conflict",
+        "--curate",
+        "--offline",
+        "--yes",
+    ] {
+        assert!(
+            help.contains(option),
+            "backup import --help misses {option}"
+        );
+    }
+    assert!(
+        !help.contains("--json"),
+        "backup import must not register --json: {help}"
+    );
 }
 
 #[test]

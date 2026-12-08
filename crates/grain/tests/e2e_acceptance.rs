@@ -38,6 +38,7 @@ use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
 use grain_core::authority::{Authority, FileRecord};
+use grain_core::backup::{BackupExportRequest, ConflictPolicy, MergeOutcome, ReplaceOutcome};
 use grain_core::config::Settings;
 use grain_core::constants::{MAX_BODY_BYTES, MCP_BODY_MAX_BYTES, P1_TOOLS, PROTOCOL_VERSION};
 use grain_core::ipc_client::{self, IpcClient};
@@ -3478,6 +3479,37 @@ fn degraded_startup_reconcile_timeout_write_busy_read_old_and_restart() {
                 "降级时业务写不得产生新文件（维护门保持）"
             );
 
+            // W4 (verify): a new `backup import` must fail fast with E_BUSY while
+            // another maintenance operation owns the writer — it must never queue
+            // behind it and succeed later. The gate is answered before the
+            // package is read, so an intentionally bogus path is fine.
+            let import_started = Instant::now();
+            let import = grain_output(
+                daemon.root(),
+                &[
+                    "backup",
+                    "import",
+                    "--from",
+                    "not-read-during-maintenance.zip",
+                ],
+            );
+            assert_exit(&import, 3, "backup import during maintenance");
+            assert!(
+                stderr_text(&import).contains("E_BUSY"),
+                "导入在维护门占用时必须 E_BUSY：{}",
+                stderr_text(&import)
+            );
+            assert!(
+                import_started.elapsed() < Duration::from_secs(20),
+                "import 不得排队到维护结束（耗时 {:?}）",
+                import_started.elapsed()
+            );
+            assert_eq!(
+                note_files_under(&daemon.data, "grain"),
+                notes_before,
+                "被拒绝的导入不得产生任何文件"
+            );
+
             // 7) doctor reports the degraded state and the documented repair
             // commands (`grain daemon restart` / `grain index rebuild`).
             let doctor = grain_output(daemon.root(), &["doctor", "check", "--json"]);
@@ -6170,4 +6202,4352 @@ fn backup_export_split_overwrite_and_disk_full() {
              覆盖/旧卷清理/无关文件保留/无--yes冲突/size_limit零写入/disk_full零写入 全部通过"
         )
     });
+}
+
+// ---------------------------------------------------------------------------
+// p2-backup-restore 3.3: kill -9 at every restore journal phase
+// ---------------------------------------------------------------------------
+//
+// The merge/replace *writer* is a later phase of the change, so this e2e injects
+// a real crash at each documented journal phase: a helper child process (the
+// test binary re-executed with `--ignored --exact`) opens an offline `Engine`,
+// writes the site/journal/backup-directory state the writer would have left
+// behind at that phase, and parks. The parent hard-kills it (`taskkill /F` or
+// `kill -9`) — a real external crash of the process that wrote the journal —
+// then starts the real daemon and asserts startup recovery converges to the
+// documented direction and is idempotent on a second start.
+
+const RESTORE_E2E_ID: &str = "0f0e0d0c0b0a0908070605040302010f";
+const RESTORE_E2E_OLD_PATH: &str = "notes/grain/old.md";
+const RESTORE_E2E_NEW_PATH: &str = "notes/grain/new.md";
+const RESTORE_E2E_OLD: &str = "---\ntitle: 恢复旧笔记\nproject: grain\nkeywords:\n  - demo\ncreated: 2026-12-01\nupdated: 2026-12-01\n---\n\nold body mark-old\n";
+const RESTORE_E2E_NEW: &str = "---\ntitle: 恢复新笔记\nproject: grain\nkeywords:\n  - demo\ncreated: 2026-12-08\nupdated: 2026-12-08\n---\n\nnew body mark-new\n";
+const RESTORE_HELPER_PHASE_ENV: &str = "GRAIN_E2E_RESTORE_PHASE";
+const RESTORE_HELPER_ROOT_ENV: &str = "GRAIN_E2E_RESTORE_ROOT";
+const RESTORE_HELPER_READY_ENV: &str = "GRAIN_E2E_RESTORE_READY";
+
+/// Internal helper: runs only when the parent e2e re-executes this test binary
+/// with the restore-delay environment variables; writes the crash state, then
+/// parks until the parent hard-kills the process.
+#[test]
+#[ignore = "internal helper: spawned by restore_phase_crash_recovery_kill_9"]
+fn e2e_internal_restore_phase_crash_helper() {
+    let Ok(phase) = std::env::var(RESTORE_HELPER_PHASE_ENV) else {
+        return;
+    };
+    let root =
+        PathBuf::from(std::env::var_os(RESTORE_HELPER_ROOT_ENV).expect("restore helper data root"));
+    let ready = PathBuf::from(
+        std::env::var_os(RESTORE_HELPER_READY_ENV).expect("restore helper ready path"),
+    );
+    write_restore_crash_state(&root, &phase);
+    std::fs::write(&ready, b"ready").expect("write helper ready marker");
+    loop {
+        std::thread::sleep(Duration::from_secs(3600));
+    }
+}
+
+/// Write the on-disk state an interrupted replace leaves at `phase`.
+fn write_restore_crash_state(root: &Path, phase: &str) {
+    use grain_core::backup::{
+        allocate_backup_snapshot, create_restore_site, write_journal, BackupCounts, JournalPhase,
+        RestoreJournal, MODE_REPLACE,
+    };
+    use grain_core::types::Domain;
+
+    let data = DataDir::resolve_with(Some(root), None, None).expect("resolve data dir");
+    data.ensure_runtime().expect("runtime dirs");
+    let engine = grain_core::Engine::open(data).expect("offline engine");
+
+    // Old authorative note (the pre-replace data).
+    let old_sha = engine
+        .objects()
+        .put(RESTORE_E2E_OLD.as_bytes())
+        .expect("old object");
+    write_local_file(root, RESTORE_E2E_OLD_PATH, RESTORE_E2E_OLD.as_bytes());
+    engine
+        .authority()
+        .upsert_file(&FileRecord {
+            path: RESTORE_E2E_OLD_PATH.to_string(),
+            domain: Domain::Notes,
+            sha256: old_sha,
+            size: RESTORE_E2E_OLD.len() as u64,
+            written_by: "ai".to_string(),
+            written_at: "2026-12-01T00:00:00.000Z".to_string(),
+        })
+        .expect("old authority row");
+
+    let site = create_restore_site(engine.data_dir(), RESTORE_E2E_ID).expect("restore site");
+    let counts = BackupCounts {
+        notes: 1,
+        secrets: 0,
+        files: 1,
+    };
+    let mut journal = RestoreJournal::new(RESTORE_E2E_ID, MODE_REPLACE, counts);
+    match phase {
+        "staging" => {
+            journal.phase = JournalPhase::Staging;
+        }
+        "validated" => {
+            journal.phase = JournalPhase::Validated;
+            // Package content is fully extracted in the site; no user data touched.
+            write_local_file(
+                &site.data_path(),
+                RESTORE_E2E_NEW_PATH,
+                RESTORE_E2E_NEW.as_bytes(),
+            );
+        }
+        "moving-aside" | "applying" | "rebuilding-index" | "rolling-back" => {
+            let backup = allocate_backup_snapshot(engine.data_dir()).expect("backup name");
+            backup.create().expect("backup dir");
+            journal.backup_dir = Some(backup.name().to_string());
+            journal.source_zip = Some("e2e-backup.zip".to_string());
+            journal.mark_moved_aside("notes").expect("journal progress");
+            // Old notes/ moved into backup-<ts>/ before the crash.
+            std::fs::rename(root.join("notes"), backup.path().join("notes")).expect("move aside");
+            match phase {
+                "moving-aside" => {
+                    journal.phase = JournalPhase::MovingAside;
+                }
+                "applying" => {
+                    journal.phase = JournalPhase::Applying;
+                    // New content partially landed and the authority was rebuilt
+                    // for it (the crash window task 5.2 describes).
+                    land_new_note(&engine, root);
+                }
+                "rebuilding-index" => {
+                    journal.phase = JournalPhase::RebuildingIndex;
+                    land_new_note(&engine, root);
+                }
+                "rolling-back" => {
+                    journal.phase = JournalPhase::RollingBack;
+                    // Crash during rollback: new data still live, authority new.
+                    land_new_note(&engine, root);
+                }
+                other => panic!("unknown restore phase {other}"),
+            }
+        }
+        other => panic!("unknown restore phase {other}"),
+    }
+    write_journal(site.path(), &journal).expect("crash journal");
+}
+
+fn land_new_note(engine: &grain_core::Engine, root: &Path) {
+    use grain_core::types::Domain;
+    let sha = engine
+        .objects()
+        .put(RESTORE_E2E_NEW.as_bytes())
+        .expect("new object");
+    write_local_file(root, RESTORE_E2E_NEW_PATH, RESTORE_E2E_NEW.as_bytes());
+    engine
+        .authority()
+        .delete_file(RESTORE_E2E_OLD_PATH)
+        .expect("drop old row");
+    engine
+        .authority()
+        .upsert_file(&FileRecord {
+            path: RESTORE_E2E_NEW_PATH.to_string(),
+            domain: Domain::Notes,
+            sha256: sha,
+            size: RESTORE_E2E_NEW.len() as u64,
+            written_by: "import".to_string(),
+            written_at: "2026-12-08T00:00:00.000Z".to_string(),
+        })
+        .expect("new authority row");
+}
+
+fn write_local_file(root: &Path, relative: &str, bytes: &[u8]) {
+    let path = root.join(relative.replace('/', std::path::MAIN_SEPARATOR_STR));
+    std::fs::create_dir_all(path.parent().expect("file parent")).expect("create parent");
+    std::fs::write(path, bytes).expect("write file");
+}
+
+#[test]
+fn restore_phase_crash_recovery_kill_9_converges_each_phase() {
+    case(
+        "restore_phase_crash_recovery_kill_9_converges_each_phase",
+        || {
+            let phases = [
+                "staging",
+                "validated",
+                "moving-aside",
+                "applying",
+                "rebuilding-index",
+                "rolling-back",
+            ];
+            let mut detail = Vec::new();
+            for phase in phases {
+                let dir = tempfile::tempdir().expect("temp data dir");
+                let root = dir.path().to_path_buf();
+                let ready = root.join("restore-helper-ready");
+
+                // A real child process writes the journal/site state, then parks.
+                let log_path = root.join("restore-helper.log");
+                let log = std::fs::File::create(&log_path).expect("helper log");
+                let mut child = Command::new(std::env::current_exe().expect("test binary path"))
+                    .args([
+                        "--exact",
+                        "e2e_internal_restore_phase_crash_helper",
+                        "--ignored",
+                        "--test-threads=1",
+                    ])
+                    .env(RESTORE_HELPER_PHASE_ENV, phase)
+                    .env(RESTORE_HELPER_ROOT_ENV, &root)
+                    .env(RESTORE_HELPER_READY_ENV, &ready)
+                    .env_remove("GRAIN_HOME")
+                    .stdin(Stdio::null())
+                    .stdout(Stdio::null())
+                    .stderr(Stdio::from(log))
+                    .spawn()
+                    .expect("spawn restore crash helper");
+                let helper_pid = child.id();
+                wait_until(Duration::from_secs(120), "restore helper ready", || {
+                    ready.is_file()
+                });
+
+                // External hard kill at the injected phase (no graceful
+                // shutdown). On Unix a SIGKILLed child has no exit code
+                // (`ExitStatus::code()` returns None), so liveness is asserted
+                // through the OS instead.
+                kill_pid(helper_pid);
+                let _ = wait_child_exit(&mut child, Duration::from_secs(30));
+                assert!(
+                    wait_process_exit(helper_pid, Duration::from_secs(10)),
+                    "helper {phase} must be gone after kill -9"
+                );
+
+                let site = root
+                    .join(".grain")
+                    .join("backup-restore")
+                    .join(RESTORE_E2E_ID);
+                assert!(
+                    site.join("journal.json").is_file(),
+                    "crash state for {phase} must contain journal.json"
+                );
+
+                let mut daemon = Daemon::start_with_root(dir, None, |_| {});
+                daemon.wait_index_ready(Duration::from_secs(180));
+                let recovery_line = last_recovery_log_line(&daemon);
+                assert!(
+                    !recovery_line.is_empty() && !recovery_line.contains("recovery 失败"),
+                    "{phase}: startup recovery must succeed: {recovery_line}"
+                );
+                let expected = RestorePhaseExpectation::for_phase(phase);
+
+                // The site (journal included) is gone after convergence.
+                assert!(
+                    !site.exists(),
+                    "{phase}: restore site must be cleaned after convergence"
+                );
+                let site_entries = std::fs::read_dir(root.join(".grain").join("backup-restore"))
+                    .map(|entries| entries.count())
+                    .unwrap_or(0);
+                assert_eq!(site_entries, 0, "{phase}: no residual restore sites");
+
+                // User data ended in the documented direction.
+                let old_on_disk =
+                    std::fs::read(root.join("notes").join("grain").join("old.md")).ok();
+                let new_on_disk =
+                    std::fs::read(root.join("notes").join("grain").join("new.md")).ok();
+                if expected.old_note {
+                    assert_eq!(
+                        old_on_disk.as_deref(),
+                        Some(RESTORE_E2E_OLD.as_bytes()),
+                        "{phase}: old note must be restored byte-identically"
+                    );
+                } else {
+                    assert!(old_on_disk.is_none(), "{phase}: old note must be gone");
+                }
+                if expected.new_note {
+                    assert_eq!(
+                        new_on_disk.as_deref(),
+                        Some(RESTORE_E2E_NEW.as_bytes()),
+                        "{phase}: forward roll must keep the restored package content"
+                    );
+                } else {
+                    assert!(new_on_disk.is_none(), "{phase}: new note must be removed");
+                }
+
+                // backup-<ts>/ is never deleted; a forward roll writes marker.json.
+                let backup_dirs = backup_snapshot_dirs(&root);
+                if expected.backup_dir {
+                    assert_eq!(
+                        backup_dirs.len(),
+                        1,
+                        "{phase}: exactly one backup-<ts> dir (never auto-deleted)"
+                    );
+                    let backup = &backup_dirs[0];
+                    let marker = std::fs::read(backup.join("marker.json")).ok();
+                    if expected.marker {
+                        let marker: Value = serde_json::from_slice(
+                            marker.as_deref().expect("forward roll writes marker.json"),
+                        )
+                        .expect("marker json");
+                        assert_eq!(marker["v"], json!(1));
+                        assert_eq!(marker["restoreId"], json!(RESTORE_E2E_ID));
+                        assert_eq!(marker["sourceZip"], json!("e2e-backup.zip"));
+                        assert_eq!(marker["counts"], json!({"notes": 1, "secrets": 0}));
+                        let log_text = std::fs::read_to_string(daemon.data.daemon_log_path())
+                            .unwrap_or_default();
+                        assert!(
+                            log_text.contains("recovery.backup_site_forwarded"),
+                            "{phase}: forward roll must be logged: {log_text}"
+                        );
+                    } else {
+                        assert!(
+                            marker.is_none(),
+                            "{phase}: rollback must not write a completion marker"
+                        );
+                    }
+                } else {
+                    assert!(
+                        backup_dirs.is_empty(),
+                        "{phase}: no backup-<ts> dir expected"
+                    );
+                }
+                if expected.rolled_back {
+                    let log_text =
+                        std::fs::read_to_string(daemon.data.daemon_log_path()).unwrap_or_default();
+                    assert!(
+                        log_text.contains("recovery.backup_site_rolled_back"),
+                        "{phase}: rollback must be logged: {log_text}"
+                    );
+                }
+
+                // Authority rows agree with the surviving working tree.
+                daemon.stop();
+                let rows = authority_files_under(&daemon.data, "notes/grain/");
+                let paths: Vec<&str> = rows.iter().map(|record| record.path.as_str()).collect();
+                if expected.new_note {
+                    assert_eq!(paths, vec![RESTORE_E2E_NEW_PATH], "{phase}: authority rows");
+                } else {
+                    assert_eq!(paths, vec![RESTORE_E2E_OLD_PATH], "{phase}: authority rows");
+                }
+
+                // Idempotent: a second startup performs no second convergence.
+                let log_before = std::fs::read_to_string(daemon.data.daemon_log_path())
+                    .unwrap_or_default()
+                    .matches("recovery.backup_site_")
+                    .count();
+                daemon.start_process();
+                daemon.wait_index_ready(Duration::from_secs(180));
+                let log_after = std::fs::read_to_string(daemon.data.daemon_log_path())
+                    .unwrap_or_default()
+                    .matches("recovery.backup_site_")
+                    .count();
+                assert_eq!(
+                    log_before, log_after,
+                    "{phase}: second startup must not converge a site again"
+                );
+                assert!(
+                    !site.exists(),
+                    "{phase}: second startup keeps the site cleaned"
+                );
+                assert_eq!(
+                    std::fs::read(root.join("notes").join("grain").join("old.md")).ok(),
+                    old_on_disk,
+                    "{phase}: second startup must not change the converged bytes"
+                );
+                assert_eq!(
+                    std::fs::read(root.join("notes").join("grain").join("new.md")).ok(),
+                    new_on_disk,
+                    "{phase}: second startup must not change the converged bytes"
+                );
+                daemon.stop();
+                detail.push(format!("{phase}=ok"));
+            }
+            detail.join(" ")
+        },
+    );
+}
+
+struct RestorePhaseExpectation {
+    old_note: bool,
+    new_note: bool,
+    backup_dir: bool,
+    marker: bool,
+    rolled_back: bool,
+}
+
+impl RestorePhaseExpectation {
+    fn for_phase(phase: &str) -> Self {
+        match phase {
+            "staging" | "validated" => Self {
+                old_note: true,
+                new_note: false,
+                backup_dir: false,
+                marker: false,
+                rolled_back: false,
+            },
+            "moving-aside" | "applying" | "rolling-back" => Self {
+                old_note: true,
+                new_note: false,
+                backup_dir: true,
+                marker: false,
+                rolled_back: true,
+            },
+            "rebuilding-index" => Self {
+                old_note: false,
+                new_note: true,
+                backup_dir: true,
+                marker: true,
+                rolled_back: false,
+            },
+            other => panic!("unknown restore phase expectation {other}"),
+        }
+    }
+}
+
+/// `.grain/backup-<ts>/` directories (validated name shape), sorted.
+fn backup_snapshot_dirs(root: &Path) -> Vec<PathBuf> {
+    let grain = root.join(".grain");
+    let mut dirs = Vec::new();
+    if let Ok(entries) = std::fs::read_dir(&grain) {
+        for entry in entries.flatten() {
+            let name = entry.file_name().to_string_lossy().to_string();
+            if grain_core::backup::is_backup_snapshot_name(&name)
+                && entry.file_type().map(|kind| kind.is_dir()).unwrap_or(false)
+            {
+                dirs.push(entry.path());
+            }
+        }
+    }
+    dirs.sort();
+    dirs
+}
+
+// ---------------------------------------------------------------------------
+// p2-backup-restore 4.1–4.5: merge import (stage C)
+// ---------------------------------------------------------------------------
+//
+// The merge *writer API* is stage C: CLI/IPC wiring is 9.x, so the importer is
+// called in-process through `grain_core::Engine::import_merge` — the exact call
+// the 9.x CLI/IPC wiring and `--offline` path will make after acquiring the
+// single-writer lock. Everything the user observes afterwards is asserted
+// through the real `grain` binary (daemon + notes/search/trash/vault/secret).
+
+const MERGE_LOCAL_MARK: &str = "localmarkerx";
+const MERGE_PACKAGE_MARK: &str = "packagemarkerx";
+const MERGE_NEW_MARK: &str = "newnotemarkerx";
+
+/// Canonical `§5.2` note bytes for merge fixtures (real exporter input).
+fn merge_note_bytes(title: &str, body: &str, extra_frontmatter: &str) -> Vec<u8> {
+    format!(
+        "---\ntitle: {title}\nproject: grain\nkeywords: [demo]\ncreated: 2026-12-01\n\
+         updated: 2026-12-01\n{extra_frontmatter}---\n\n{body}\n"
+    )
+    .into_bytes()
+}
+
+/// Seed a data directory with authoritative notes (object + `files` row +
+/// working file), mirroring what a daemon-owned write leaves behind.
+fn seed_merge_notes(root: &Path, entries: &[(&str, &[u8])]) {
+    let data = DataDir::resolve_with(Some(root), None, None).expect("resolve data dir");
+    data.ensure_runtime().expect("runtime dirs");
+    let engine = grain_core::Engine::open(data).expect("offline engine");
+    for (relative, bytes) in entries {
+        let sha256 = engine.objects().put(bytes).expect("object");
+        write_local_file(root, relative, bytes);
+        engine
+            .authority()
+            .upsert_file(&FileRecord {
+                path: (*relative).to_string(),
+                domain: grain_core::types::Domain::Notes,
+                sha256,
+                size: bytes.len() as u64,
+                written_by: "ai".to_string(),
+                written_at: "2026-12-01T00:00:00.000Z".to_string(),
+            })
+            .expect("authority row");
+    }
+}
+
+/// Real-binary export (`grain backup export`) of an already-started data
+/// directory; the package lands outside the data directory.
+fn export_package_cli(daemon: &Daemon, package: &Path) {
+    let out = package.to_str().expect("package path utf8");
+    let output = grain_output(daemon.root(), &["backup", "export", "--out", out]);
+    assert_exit(&output, 0, "backup export");
+}
+
+/// Offline merge call (the 9.x CLI/`--offline` path without the lock step).
+fn run_offline_merge(
+    daemon: &Daemon,
+    package: &Path,
+    policy: Option<ConflictPolicy>,
+) -> grain_core::Result<MergeOutcome> {
+    let data = DataDir::resolve_with(Some(daemon.root()), None, None).expect("resolve data dir");
+    let engine = grain_core::Engine::open(data).expect("offline engine");
+    engine.import_merge(package, policy)
+}
+
+fn notes_get_json(daemon: &Daemon, path: &str) -> Value {
+    let output = grain_output(daemon.root(), &["notes", "get", path, "--json"]);
+    assert_exit(&output, 0, "notes get");
+    stdout_json(&output, "notes get --json")
+}
+
+fn notes_list_total(daemon: &Daemon) -> Value {
+    let output = grain_output(daemon.root(), &["notes", "list", "--json"]);
+    assert_exit(&output, 0, "notes list");
+    stdout_json(&output, "notes list --json")["total"].clone()
+}
+
+#[test]
+fn backup_merge_conflict_policies_and_observable_state() {
+    case(
+        "backup_merge_conflict_policies_and_observable_state",
+        || {
+            // Source package: `a.md` conflicts with the target, `b.md` is new and
+            // carries an unknown frontmatter field (must be preserved).
+            let package_a =
+                merge_note_bytes("Alpha", &format!("package body {MERGE_PACKAGE_MARK}"), "");
+            let package_b = merge_note_bytes(
+                "Beta",
+                &format!("new note body {MERGE_NEW_MARK}"),
+                "rating: 5\n",
+            );
+            let source_dir = tempfile::tempdir().expect("source dir");
+            let source_root = source_dir.path().to_path_buf();
+            seed_merge_notes(
+                &source_root,
+                &[
+                    ("notes/grain/a.md", package_a.as_slice()),
+                    ("notes/grain/b.md", package_b.as_slice()),
+                ],
+            );
+            let mut source = Daemon::start_with_root(source_dir, None, |_| {});
+            source.wait_index_ready(Duration::from_secs(120));
+            let package_dir = tempfile::tempdir().expect("package dir");
+            let package = package_dir.path().join("backup.zip");
+            export_package_cli(&source, &package);
+            source.stop();
+
+            // Each policy starts from a fresh target holding one conflicting note.
+            let local_a = merge_note_bytes("Alpha", &format!("local body {MERGE_LOCAL_MARK}"), "");
+            let fresh_target = || -> Daemon {
+                let target_dir = tempfile::tempdir().expect("target dir");
+                let target_root = target_dir.path().to_path_buf();
+                seed_merge_notes(&target_root, &[("notes/grain/a.md", local_a.as_slice())]);
+                let mut daemon = Daemon::start_with_root(target_dir, None, |_| {});
+                daemon.wait_index_ready(Duration::from_secs(120));
+                daemon.stop();
+                daemon
+            };
+
+            // ① No `--on-conflict`: E_CONFLICT listing the path, zero writes.
+            let mut conflict_target = fresh_target();
+            let error = run_offline_merge(&conflict_target, &package, None).expect_err("conflict");
+            assert_eq!(error.code, grain_core::ErrorCode::Conflict, "{error:?}");
+            assert_eq!(error.reason(), Some("merge_conflict"));
+            let items = error
+                .data
+                .as_ref()
+                .and_then(|data| data.items.clone())
+                .expect("data.items");
+            assert_eq!(items.len(), 1);
+            assert_eq!(items[0].path.as_deref(), Some("notes/grain/a.md"));
+            conflict_target.start_process();
+            conflict_target.wait_index_ready(Duration::from_secs(120));
+            assert_eq!(notes_list_total(&conflict_target), json!(1), "zero writes");
+            assert!(notes_get_json(&conflict_target, "notes/grain/a.md")["body"]
+                .as_str()
+                .expect("body")
+                .contains(MERGE_LOCAL_MARK));
+            let zero_hit = grain_output(
+                conflict_target.root(),
+                &["notes", "search", MERGE_NEW_MARK, "--json"],
+            );
+            assert_exit(&zero_hit, 1, "conflict must not import the new note");
+            let trash = stdout_json(
+                &grain_output(conflict_target.root(), &["trash", "list", "--json"]),
+                "trash list",
+            );
+            assert_eq!(trash["items"].as_array().expect("items").len(), 0);
+            conflict_target.stop();
+
+            // ② `ours`: keep the local note, add the new one (provenance + unknown
+            // frontmatter fields preserved, searchable through the real binary).
+            let mut ours_target = fresh_target();
+            let outcome = run_offline_merge(&ours_target, &package, Some(ConflictPolicy::Ours))
+                .expect("ours merge");
+            assert_eq!(outcome.counts.notes_skipped, 1);
+            assert_eq!(outcome.counts.notes_added, 1);
+            assert!(!outcome.index_stale);
+            ours_target.start_process();
+            ours_target.wait_index_ready(Duration::from_secs(120));
+            assert_eq!(notes_list_total(&ours_target), json!(2));
+            assert!(notes_get_json(&ours_target, "notes/grain/a.md")["body"]
+                .as_str()
+                .expect("body")
+                .contains(MERGE_LOCAL_MARK));
+            let search = stdout_json(
+                &grain_output(
+                    ours_target.root(),
+                    &["notes", "search", MERGE_NEW_MARK, "--json"],
+                ),
+                "search imported note",
+            );
+            assert_eq!(search["hits"][0]["path"], json!("notes/grain/b.md"));
+            let imported =
+                std::fs::read(ours_target.root().join("notes").join("grain").join("b.md"))
+                    .expect("imported note bytes");
+            let imported = String::from_utf8(imported).expect("utf8");
+            assert!(imported.contains("rating: 5"), "unknown field preserved");
+            assert!(imported.contains("provenance"), "provenance injected");
+            assert!(imported.contains("original_path: notes/grain/b.md"));
+            assert!(imported.contains("source: backup"));
+            ours_target.stop();
+
+            // ③ `theirs`: overwrite + previous version in the trash (restorable).
+            let mut theirs_target = fresh_target();
+            let outcome = run_offline_merge(&theirs_target, &package, Some(ConflictPolicy::Theirs))
+                .expect("theirs merge");
+            assert_eq!(outcome.counts.notes_overwritten, 1);
+            theirs_target.start_process();
+            theirs_target.wait_index_ready(Duration::from_secs(120));
+            assert!(notes_get_json(&theirs_target, "notes/grain/a.md")["body"]
+                .as_str()
+                .expect("body")
+                .contains(MERGE_PACKAGE_MARK));
+            let trash = stdout_json(
+                &grain_output(theirs_target.root(), &["trash", "list", "--json"]),
+                "trash list",
+            );
+            let items = trash["items"].as_array().expect("items");
+            assert_eq!(items.len(), 1);
+            assert_eq!(items[0]["path"], json!("notes/grain/a.md"));
+            assert_eq!(items[0]["reason"], json!("overwrite"));
+            let trash_id = items[0]["id"].as_str().expect("trash id").to_string();
+            theirs_target.stop();
+
+            // Free the path offline, then restore the old version with the real CLI.
+            {
+                let data = DataDir::resolve_with(Some(theirs_target.root()), None, None)
+                    .expect("resolve data dir");
+                let engine = grain_core::Engine::open(data).expect("offline engine");
+                engine.delete_note("notes/grain/a.md").expect("delete a.md");
+            }
+            theirs_target.start_process();
+            theirs_target.wait_index_ready(Duration::from_secs(120));
+            let restore = grain_output(theirs_target.root(), &["trash", "restore", &trash_id]);
+            assert_exit(&restore, 0, "trash restore");
+            assert!(notes_get_json(&theirs_target, "notes/grain/a.md")["body"]
+                .as_str()
+                .expect("body")
+                .contains(MERGE_LOCAL_MARK));
+            theirs_target.stop();
+            "conflict/ours/theirs + trash restore + provenance + search 全部通过".to_string()
+        },
+    );
+}
+
+#[test]
+fn backup_merge_keep_both_and_suffix_exhaustion() {
+    case("backup_merge_keep_both_and_suffix_exhaustion", || {
+        let package_a =
+            merge_note_bytes("Alpha", &format!("package body {MERGE_PACKAGE_MARK}"), "");
+        let source_dir = tempfile::tempdir().expect("source dir");
+        let source_root = source_dir.path().to_path_buf();
+        seed_merge_notes(&source_root, &[("notes/grain/a.md", package_a.as_slice())]);
+        let mut source = Daemon::start_with_root(source_dir, None, |_| {});
+        source.wait_index_ready(Duration::from_secs(120));
+        let package_dir = tempfile::tempdir().expect("package dir");
+        let package = package_dir.path().join("backup.zip");
+        export_package_cli(&source, &package);
+        source.stop();
+
+        let local_a = merge_note_bytes("Alpha", &format!("local body {MERGE_LOCAL_MARK}"), "");
+        let target_dir = tempfile::tempdir().expect("target dir");
+        let target_root = target_dir.path().to_path_buf();
+        seed_merge_notes(&target_root, &[("notes/grain/a.md", local_a.as_slice())]);
+        let mut target = Daemon::start_with_root(target_dir, None, |_| {});
+        target.wait_index_ready(Duration::from_secs(120));
+        target.stop();
+
+        // keep-both: existing note untouched, imported note under `a-2.md`.
+        let outcome = run_offline_merge(&target, &package, Some(ConflictPolicy::KeepBoth))
+            .expect("keep-both merge");
+        assert_eq!(outcome.counts.notes_kept_both, 1);
+        target.start_process();
+        target.wait_index_ready(Duration::from_secs(120));
+        assert_eq!(notes_list_total(&target), json!(2));
+        assert!(notes_get_json(&target, "notes/grain/a.md")["body"]
+            .as_str()
+            .expect("body")
+            .contains(MERGE_LOCAL_MARK));
+        assert!(notes_get_json(&target, "notes/grain/a-2.md")["body"]
+            .as_str()
+            .expect("body")
+            .contains(MERGE_PACKAGE_MARK));
+        let search = stdout_json(
+            &grain_output(
+                target.root(),
+                &["notes", "search", MERGE_PACKAGE_MARK, "--json"],
+            ),
+            "search keep-both copy",
+        );
+        assert_eq!(search["hits"][0]["path"], json!("notes/grain/a-2.md"));
+        let imported = std::fs::read(target.root().join("notes").join("grain").join("a-2.md"))
+            .expect("imported note");
+        let imported = String::from_utf8(imported).expect("utf8");
+        assert!(imported.contains("original_path: notes/grain/a.md"));
+        target.stop();
+
+        // Occupy every remaining `-N` suffix on disk (unregistered files still
+        // count as occupied), then keep-both must exhaust with E_CONFLICT and
+        // zero writes.
+        for suffix in 3..=999u32 {
+            let relative = format!("notes/grain/a-{suffix}.md");
+            let absolute = target
+                .root()
+                .join(relative.replace('/', std::path::MAIN_SEPARATOR_STR));
+            std::fs::create_dir_all(absolute.parent().expect("parent")).expect("dirs");
+            std::fs::write(absolute, b"occupied suffix").expect("write");
+        }
+        let error = run_offline_merge(&target, &package, Some(ConflictPolicy::KeepBoth))
+            .expect_err("-2..-999 exhausted");
+        assert_eq!(error.code, grain_core::ErrorCode::Conflict, "{error:?}");
+        assert_eq!(error.reason(), Some("keep_both_exhausted"));
+        let items = error
+            .data
+            .as_ref()
+            .and_then(|data| data.items.clone())
+            .expect("items");
+        assert_eq!(items.len(), 1);
+        assert_eq!(items[0].path.as_deref(), Some("notes/grain/a.md"));
+        target.start_process();
+        target.wait_index_ready(Duration::from_secs(120));
+        assert_eq!(
+            notes_list_total(&target),
+            json!(2),
+            "exhaustion must write nothing"
+        );
+        target.stop();
+        "keep-both 新路径 + provenance + -999 耗尽 E_CONFLICT 零写入 全部通过".to_string()
+    });
+}
+
+#[test]
+fn backup_merge_secrets_and_vault_adoption_locked_state() {
+    case(
+        "backup_merge_secrets_and_vault_adoption_locked_state",
+        || {
+            const PASSWORD: &str = "Correct-Horse-Battery-Staple-9!";
+            const TITLE: &str = "GitHub 生产账号";
+            const SENTINEL: &str = "s3cret-merge-e2e-b20e";
+            let agent_dir = tempfile::tempdir().expect("agent dir");
+            let agent_dir_text = agent_dir.path().to_string_lossy().into_owned();
+            let envs = vault_test_env(&agent_dir_text);
+
+            // Source: real vault + real secret entry, exported through the CLI.
+            let source_dir = tempfile::tempdir().expect("source dir");
+            let mut source = Daemon::start_with_root_env(source_dir, None, |_| {}, &envs);
+            source.wait_index_ready(Duration::from_secs(120));
+            let init = grain_cli(
+                source.root(),
+                &["vault", "init", "--password-stdin"],
+                Some(PASSWORD),
+                &envs,
+            );
+            assert_exit(&init, 0, "source vault init");
+            assert_exit(
+                &grain_cli(
+                    source.root(),
+                    &["vault", "unlock", "--password-stdin"],
+                    Some(PASSWORD),
+                    &envs,
+                ),
+                0,
+                "source vault unlock",
+            );
+            let payload = format!(
+            "{{\"v\":1,\"fields\":[{{\"key\":\"username\",\"value\":\"alice\"}},{{\"key\":\"password\",\"value\":\"{SENTINEL}\"}}]}}"
+        );
+            assert_exit(
+                &grain_cli(
+                    source.root(),
+                    &["secret", "set", TITLE, "--fields-stdin"],
+                    Some(&payload),
+                    &envs,
+                ),
+                0,
+                "source secret set",
+            );
+            let source_status = stdout_json(
+                &grain_cli(source.root(), &["vault", "status", "--json"], None, &envs),
+                "source vault status",
+            );
+            let source_vault_id = source_status["vault"]["vaultId"]
+                .as_str()
+                .expect("vaultId")
+                .to_string();
+            let package_dir = tempfile::tempdir().expect("package dir");
+            let package = package_dir.path().join("backup.zip");
+            export_package_cli(&source, &package);
+            source.stop();
+
+            // Target: initialised (index generation) but no vault yet.
+            let target_dir = tempfile::tempdir().expect("target dir");
+            let mut target = Daemon::start_with_root_env(target_dir, None, |_| {}, &envs);
+            target.wait_index_ready(Duration::from_secs(120));
+            target.stop();
+
+            // Merge in locked state: no unlock is required for ciphertext import.
+            let outcome = run_offline_merge(&target, &package, None).expect("secret merge");
+            assert_eq!(outcome.counts.secrets_added, 1);
+            assert!(outcome.vault.adopted);
+            assert_eq!(
+                outcome.vault.vault_id.as_deref(),
+                Some(source_vault_id.as_str())
+            );
+
+            target.start_process_with_env(&envs);
+            target.wait_index_ready(Duration::from_secs(120));
+            // `vault list` is visible without unlocking.
+            let list = stdout_json(
+                &grain_cli(target.root(), &["vault", "list", "--json"], None, &envs),
+                "vault list",
+            );
+            assert_eq!(list["entries"][0]["title"], json!(TITLE));
+            // Plaintext stays locked (fail-closed).
+            let locked = grain_cli(
+                target.root(),
+                &["secret", "get", TITLE, "--json"],
+                None,
+                &envs,
+            );
+            assert_exit(&locked, 3, "locked secret get");
+            assert!(
+                stderr_text(&locked).contains("E_AUTH"),
+                "{}",
+                stderr_text(&locked)
+            );
+            // Unlock with the package vault password → imported payload readable.
+            assert_exit(
+                &grain_cli(
+                    target.root(),
+                    &["vault", "unlock", "--password-stdin"],
+                    Some(PASSWORD),
+                    &envs,
+                ),
+                0,
+                "target vault unlock",
+            );
+            let status = stdout_json(
+                &grain_cli(target.root(), &["vault", "status", "--json"], None, &envs),
+                "target vault status",
+            );
+            assert_eq!(status["vault"]["vaultId"], json!(source_vault_id));
+            let entry = stdout_json(
+                &grain_cli(
+                    target.root(),
+                    &["secret", "get", TITLE, "--json"],
+                    None,
+                    &envs,
+                ),
+                "secret get",
+            );
+            assert_eq!(entry["entry"]["fields"][1]["value"], json!(SENTINEL));
+            target.stop();
+            format!("vaultId={source_vault_id} 锁定态导入 + vault list + 解锁后 secret get 通过")
+        },
+    );
+}
+
+/// Write a structurally valid v1 vault (recovery/raw wrap) into `data` with the
+/// documented private permissions (`secrets/.vault/` is verified on unlock).
+fn write_merge_test_vault(data: &DataDir, vault_id: &str) {
+    use grain_core::vault::crypto::{wrap_dek, KEY_BYTES};
+    use grain_core::vault::format::{self, KdfSpec, MetaV1, WrapType, WrapV1};
+    let dek = [7u8; KEY_BYTES];
+    let kek = [9u8; KEY_BYTES];
+    let root = data.secrets_dir().join(".vault");
+    let wraps = root.join("wraps");
+    grain_core::platform::ensure_private_dir(&root).expect("vault dir");
+    grain_core::platform::ensure_private_dir(&wraps).expect("wraps dir");
+    let meta = MetaV1::new(vault_id.to_string(), "2026-12-08T00:00:00.000Z".to_string());
+    format::write_private_file(
+        &root.join("meta.json"),
+        &serde_json::to_vec_pretty(&meta).expect("meta json"),
+    )
+    .expect("write meta");
+    let wrapped = wrap_dek(&kek, &dek).expect("wrap dek");
+    let wrap = WrapV1::new_sealed(
+        WrapType::Recovery,
+        KdfSpec::Raw,
+        &wrapped,
+        "2026-12-08T00:00:00.000Z".to_string(),
+    );
+    format::write_private_file(
+        &wraps.join(format!("{}.json", wrap.id)),
+        &serde_json::to_vec_pretty(&wrap).expect("wrap json"),
+    )
+    .expect("write wrap");
+}
+
+#[test]
+fn backup_merge_vault_mismatch_is_invalid_with_zero_writes() {
+    case(
+        "backup_merge_vault_mismatch_is_invalid_with_zero_writes",
+        || {
+            use grain_core::vault::crypto::{seal_entry, SecretField, SecretPayload, KEY_BYTES};
+            const VAULT_ID: &str = "0123456789abcdef0123456789abcdef";
+            const OTHER_VAULT_ID: &str = "fedcba9876543210fedcba9876543210";
+            let dek = [7u8; KEY_BYTES];
+            // Package declares VAULT_ID, the shell is sealed for OTHER_VAULT_ID.
+            let payload = SecretPayload::new(vec![SecretField::new("username", "alice")]);
+            let block = seal_entry(&dek, OTHER_VAULT_ID, "secrets/github.md", &payload)
+                .expect("seal shell");
+            let shell = grain_core::secrets::shell::SecretShell::new(
+                "GitHub 生产账号",
+                "2026-12-05",
+                "2026-12-05",
+                block,
+            )
+            .expect("shell")
+            .render()
+            .expect("render");
+
+            // Real package content (objects/files) via the landed exporter.
+            let source_dir = tempfile::tempdir().expect("source dir");
+            let source_data = DataDir::resolve_with(Some(source_dir.path()), None, None)
+                .expect("resolve source data dir");
+            source_data.ensure_runtime().expect("runtime");
+            source_data.ensure_user_skeleton().expect("skeleton");
+            write_merge_test_vault(&source_data, VAULT_ID);
+            let source = grain_core::Engine::open(source_data).expect("source engine");
+            let sha256 = source.objects().put(&shell).expect("object");
+            write_local_file(source_dir.path(), "secrets/github.md", &shell);
+            source
+                .authority()
+                .upsert_file(&FileRecord {
+                    path: "secrets/github.md".to_string(),
+                    domain: grain_core::types::Domain::Secrets,
+                    sha256,
+                    size: shell.len() as u64,
+                    written_by: "ai".to_string(),
+                    written_at: "2026-12-01T00:00:00.000Z".to_string(),
+                })
+                .expect("secret row");
+            let package_dir = tempfile::tempdir().expect("package dir");
+            let package = package_dir.path().join("backup.zip");
+            source
+                .export_backup(&BackupExportRequest::new(&package))
+                .expect("export package");
+
+            // Target: empty data directory with an index generation.
+            let target_dir = tempfile::tempdir().expect("target dir");
+            let target_data = DataDir::resolve_with(Some(target_dir.path()), None, None)
+                .expect("resolve target data dir");
+            target_data.ensure_runtime().expect("runtime");
+            let target = grain_core::Engine::open(target_data.clone()).expect("target engine");
+            target.rebuild_index(false).expect("empty index");
+            let error = target
+                .import_merge(&package, None)
+                .expect_err("vault mismatch must reject");
+            assert_eq!(error.code, grain_core::ErrorCode::Invalid, "{error:?}");
+            assert_eq!(error.reason(), Some("vault_mismatch"));
+            let items = error
+                .data
+                .as_ref()
+                .and_then(|data| data.items.clone())
+                .expect("items");
+            assert_eq!(items[0].path.as_deref(), Some("secrets/github.md"));
+            // Zero writes: no vault adopted, no authority row, no working file.
+            assert!(!target_data.secrets_dir().join(".vault").exists());
+            assert!(target.authority().files().expect("files").is_empty());
+            assert!(!target_data
+                .root()
+                .join("secrets")
+                .join("github.md")
+                .exists());
+            assert_eq!(target.authority().intents().expect("intents").len(), 0);
+            assert!(
+                std::fs::read_dir(target_data.backup_dir())
+                    .map(|entries| entries.count())
+                    .unwrap_or(0)
+                    == 0
+            );
+
+            // The real binary agrees: no vault, no notes.
+            let mut daemon = Daemon::start_with_root(target_dir, None, |_| {});
+            daemon.wait_index_ready(Duration::from_secs(120));
+            let status = stdout_json(
+                &grain_output(daemon.root(), &["vault", "status", "--json"]),
+                "vault status",
+            );
+            assert_eq!(status["vault"]["exists"], json!(false));
+            assert_eq!(notes_list_total(&daemon), json!(0));
+            daemon.stop();
+            "vault 不一致 → E_INVALID vault_mismatch 零写入 通过".to_string()
+        },
+    );
+}
+
+#[test]
+fn backup_merge_respects_free_space_precheck() {
+    case("backup_merge_respects_free_space_precheck", || {
+        // A conflict-free package (new path only): the free-space pre-check is
+        // the first rejection, so it proves the check runs before any write.
+        let package_new = merge_note_bytes(
+            "New Note",
+            &format!("package body {MERGE_PACKAGE_MARK}"),
+            "",
+        );
+        let source_dir = tempfile::tempdir().expect("source dir");
+        let source_root = source_dir.path().to_path_buf();
+        seed_merge_notes(
+            &source_root,
+            &[("notes/grain/new.md", package_new.as_slice())],
+        );
+        let mut source = Daemon::start_with_root(source_dir, None, |_| {});
+        source.wait_index_ready(Duration::from_secs(120));
+        let package_dir = tempfile::tempdir().expect("package dir");
+        let package = package_dir.path().join("backup.zip");
+        export_package_cli(&source, &package);
+        source.stop();
+
+        let local_a = merge_note_bytes("Alpha", &format!("local body {MERGE_LOCAL_MARK}"), "");
+        let target_dir = tempfile::tempdir().expect("target dir");
+        let target_root = target_dir.path().to_path_buf();
+        seed_merge_notes(&target_root, &[("notes/grain/a.md", local_a.as_slice())]);
+        let mut target = Daemon::start_with_root(target_dir, None, |_| {});
+        target.wait_index_ready(Duration::from_secs(120));
+        // 1 TiB free-space threshold: the pre-check must reject the merge.
+        let set = grain_output(
+            target.root(),
+            &["settings", "set", "storage.minFreeBytes", "1099511627776"],
+        );
+        assert_exit(&set, 0, "settings set storage.minFreeBytes");
+        target.stop();
+
+        let before = notes_list_total_bytes(target.root(), "notes/grain/a.md");
+        let error = run_offline_merge(&target, &package, None)
+            .expect_err("free-space pre-check must reject");
+        assert_eq!(error.code, grain_core::ErrorCode::Io, "{error:?}");
+        assert_eq!(error.reason(), Some("disk_full"));
+        assert_eq!(
+            notes_list_total_bytes(target.root(), "notes/grain/a.md"),
+            before,
+            "zero writes"
+        );
+        assert!(
+            !target
+                .root()
+                .join("notes")
+                .join("grain")
+                .join("new.md")
+                .exists(),
+            "no imported note may land"
+        );
+        let restore_site_entries = std::fs::read_dir(
+            DataDir::resolve_with(Some(target.root()), None, None)
+                .expect("data dir")
+                .backup_dir(),
+        )
+        .map(|entries| entries.count())
+        .unwrap_or(0);
+        assert_eq!(restore_site_entries, 0, "restore site cleaned");
+
+        // Reset the threshold and verify the daemon still serves the local note.
+        target.start_process();
+        target.wait_index_ready(Duration::from_secs(120));
+        assert_eq!(notes_list_total(&target), json!(1));
+        let reset = grain_output(
+            target.root(),
+            &["settings", "set", "storage.minFreeBytes", "268435456"],
+        );
+        assert_exit(&reset, 0, "settings reset");
+        target.stop();
+        "1 TiB 阈值 → E_IO disk_full 零改动 通过".to_string()
+    });
+}
+
+/// Read one note file's bytes through the data directory (evidence for the
+/// zero-change assertions after a rejected import).
+fn notes_list_total_bytes(root: &Path, relative: &str) -> (usize, Vec<u8>) {
+    let data = DataDir::resolve_with(Some(root), None, None).expect("data dir");
+    let path = data.absolute(relative);
+    let bytes = std::fs::read(&path).unwrap_or_default();
+    let rows = grain_core::authority::Authority::open(&data)
+        .expect("authority")
+        .files()
+        .expect("files")
+        .len();
+    (rows, bytes)
+}
+
+// ---------------------------------------------------------------------------
+// p2-backup-restore 5.1–5.4/9.5: replace import (stage D)
+// ---------------------------------------------------------------------------
+//
+// The `backup import` CLI/IPC wiring is 9.x, so the writer is called in-process
+// through `grain_core::Engine::import_replace` — the exact call the 9.x wiring
+// and the `--offline` path make after taking the single-writer lock. Everything
+// the user observes afterwards is asserted through the real `grain` binary.
+
+const REPLACE_PACKAGE_MARK: &str = "replacepackagemarkerx";
+const REPLACE_LOCAL_MARK: &str = "replacelocalmarkerx";
+const REPLACE_OLD_PATH: &str = "notes/grain/old.md";
+const REPLACE_NEW_PATH: &str = "notes/grain/imported.md";
+const REPLACE_OLD_BYTES: &[u8] =
+    b"---\ntitle: replace old\nproject: grain\nkeywords: [demo]\ncreated: 2026-12-01\nupdated: 2026-12-01\n---\n\nold local replace body\n";
+const REPLACE_HELPER_ROOT_ENV: &str = "GRAIN_E2E_REPLACE_ROOT";
+const REPLACE_HELPER_PACKAGE_ENV: &str = "GRAIN_E2E_REPLACE_PACKAGE";
+
+/// Offline replace call (the 9.x `--offline` path without the lock step).
+fn run_offline_replace(root: &Path, package: &Path) -> grain_core::Result<ReplaceOutcome> {
+    let data = DataDir::resolve_with(Some(root), None, None).expect("resolve data dir");
+    let engine = grain_core::Engine::open(data).expect("offline engine");
+    engine.import_replace(package, true)
+}
+
+/// Seed a target data directory with the old note replace must move aside.
+fn seed_replace_target(root: &Path, relative: &str, bytes: &[u8]) {
+    let data = DataDir::resolve_with(Some(root), None, None).expect("resolve data dir");
+    data.ensure_runtime().expect("runtime dirs");
+    data.ensure_user_skeleton().expect("user skeleton");
+    let engine = grain_core::Engine::open(data).expect("offline engine");
+    let sha256 = engine.objects().put(bytes).expect("object");
+    write_local_file(root, relative, bytes);
+    engine
+        .authority()
+        .upsert_file(&FileRecord {
+            path: relative.to_string(),
+            domain: grain_core::types::Domain::Notes,
+            sha256,
+            size: bytes.len() as u64,
+            written_by: "ai".to_string(),
+            written_at: "2026-12-01T00:00:00.000Z".to_string(),
+        })
+        .expect("authority row");
+}
+
+/// Build a one-note replace package through the real exporter and stop the
+/// source daemon.
+fn replace_source_package() -> (tempfile::TempDir, PathBuf) {
+    let body = format!("package replace body {REPLACE_PACKAGE_MARK}");
+    let package_note = merge_note_bytes("Imported Replace", &body, "");
+    let source_dir = tempfile::tempdir().expect("source dir");
+    let source_root = source_dir.path().to_path_buf();
+    seed_merge_notes(&source_root, &[(REPLACE_NEW_PATH, package_note.as_slice())]);
+    let mut source = Daemon::start_with_root(source_dir, None, |_| {});
+    source.wait_index_ready(Duration::from_secs(120));
+    let package_dir = tempfile::tempdir().expect("package dir");
+    let package = package_dir.path().join("replace-backup.zip");
+    export_package_cli(&source, &package);
+    source.stop();
+    (package_dir, package)
+}
+
+fn replace_site_entries(root: &Path) -> usize {
+    let data = DataDir::resolve_with(Some(root), None, None).expect("data dir");
+    std::fs::read_dir(data.backup_dir())
+        .map(|entries| entries.count())
+        .unwrap_or(0)
+}
+
+fn replace_marker_for(root: &Path) -> Option<Value> {
+    let backups = backup_snapshot_dirs(root);
+    let backup = backups.first()?;
+    std::fs::read(backup.join("marker.json"))
+        .ok()
+        .map(|bytes| serde_json::from_slice(&bytes).expect("marker json"))
+}
+
+#[test]
+fn backup_replace_swap_restores_package_and_preserves_old_data() {
+    case(
+        "backup_replace_swap_restores_package_and_preserves_old_data",
+        || {
+            let (_package_dir, package) = replace_source_package();
+            let local_note = merge_note_bytes(
+                "Local Replace",
+                &format!("local replace body {REPLACE_LOCAL_MARK}"),
+                "",
+            );
+
+            // Target: the note replace must move aside, plus a real recycle-bin
+            // entry created by the landed delete path.
+            let target_dir = tempfile::tempdir().expect("target dir");
+            let target_root = target_dir.path().to_path_buf();
+            seed_merge_notes(
+                &target_root,
+                &[
+                    (REPLACE_OLD_PATH, local_note.as_slice()),
+                    ("notes/grain/gone.md", b"gone note for trash history"),
+                ],
+            );
+            let mut target = Daemon::start_with_root(target_dir, None, |_| {});
+            target.wait_index_ready(Duration::from_secs(120));
+            target.stop();
+            {
+                let data = DataDir::resolve_with(Some(target.root()), None, None)
+                    .expect("resolve data dir");
+                let engine = grain_core::Engine::open(data).expect("offline engine");
+                engine
+                    .delete_note("notes/grain/gone.md")
+                    .expect("create trash history");
+            }
+            // No CLI call between stopping the daemon and the offline replace: a
+            // CLI read would auto-stage a daemon (`commands::connect`) and hold
+            // the index writer lock the offline Engine needs.
+            let outcome = run_offline_replace(target.root(), &package).expect("replace succeeds");
+            assert_eq!(outcome.counts.notes, 1);
+            assert!(outcome.backup_dir.is_some());
+
+            target.start_process();
+            target.wait_index_ready(Duration::from_secs(120));
+
+            // Package content is authoritative through the real read paths.
+            assert_eq!(notes_list_total(&target), json!(1));
+            let imported = notes_get_json(&target, REPLACE_NEW_PATH);
+            assert!(imported["body"]
+                .as_str()
+                .expect("body")
+                .contains(REPLACE_PACKAGE_MARK));
+            let gone = grain_output(target.root(), &["notes", "get", REPLACE_OLD_PATH]);
+            assert_exit(&gone, 3, "replaced note is gone");
+            let search = stdout_json(
+                &grain_output(
+                    target.root(),
+                    &["notes", "search", REPLACE_PACKAGE_MARK, "--json"],
+                ),
+                "search package marker",
+            );
+            assert_eq!(search["hits"][0]["path"], json!(REPLACE_NEW_PATH));
+            let local_search = grain_output(
+                target.root(),
+                &["notes", "search", REPLACE_LOCAL_MARK, "--json"],
+            );
+            assert_exit(&local_search, 1, "old note text is not indexed");
+
+            // Trash history survived the replace (the delete row created before
+            // the replace is still there and still restorable).
+            let trash_after = stdout_json(
+                &grain_output(target.root(), &["trash", "list", "--json"]),
+                "trash list after",
+            );
+            let trash_items = trash_after["items"].as_array().expect("items");
+            assert_eq!(trash_items.len(), 1, "trash history must survive replace");
+            assert_eq!(trash_items[0]["path"], json!("notes/grain/gone.md"));
+            assert_eq!(trash_items[0]["reason"], json!("user_delete"));
+            target.stop();
+
+            // Authority rows are rebuilt from the files with `written_by=import`.
+            let rows = authority_files_under(&target.data, "notes/");
+            assert_eq!(rows.len(), 1);
+            assert_eq!(rows[0].path, REPLACE_NEW_PATH);
+            assert_eq!(rows[0].written_by, "import");
+            // Old data + marker under `.grain/backup-<ts>/` (never auto-deleted).
+            let backups = backup_snapshot_dirs(target.root());
+            assert_eq!(backups.len(), 1, "one preserved-data directory");
+            assert_eq!(
+                std::fs::read(backups[0].join("notes/grain/old.md")).expect("old note preserved"),
+                local_note,
+                "old note bytes preserved byte-identically"
+            );
+            let marker = replace_marker_for(target.root()).expect("marker.json");
+            assert_eq!(marker["v"], json!(1));
+            assert_eq!(marker["counts"], json!({"notes": 1, "secrets": 0}));
+            assert_eq!(
+                marker["sourceZip"],
+                json!(package.display().to_string()),
+                "marker records the import source"
+            );
+            assert_eq!(
+                replace_site_entries(target.root()),
+                0,
+                "restore site cleaned"
+            );
+            // `index status` agrees with the restored content.
+            target.start_process();
+            target.wait_index_ready(Duration::from_secs(120));
+            let status = stdout_json(
+                &grain_output(target.root(), &["index", "status", "--json"]),
+                "index status",
+            );
+            assert_eq!(status["rowCount"], json!(1));
+            target.stop();
+            format!(
+                "replace notes={} marker={} trash={} 全部通过",
+                outcome.counts.notes,
+                marker["counts"],
+                trash_items.len()
+            )
+        },
+    );
+}
+
+#[test]
+fn backup_replace_respects_free_space_precheck() {
+    case("backup_replace_respects_free_space_precheck", || {
+        let (_package_dir, package) = replace_source_package();
+        let target_dir = tempfile::tempdir().expect("target dir");
+        let target_root = target_dir.path().to_path_buf();
+        seed_replace_target(&target_root, REPLACE_OLD_PATH, REPLACE_OLD_BYTES);
+        let mut target = Daemon::start_with_root(target_dir, None, |_| {});
+        target.wait_index_ready(Duration::from_secs(120));
+        let set = grain_output(
+            target.root(),
+            &["settings", "set", "storage.minFreeBytes", "1099511627776"],
+        );
+        assert_exit(&set, 0, "settings set storage.minFreeBytes");
+        target.stop();
+
+        let before = notes_list_total_bytes(target.root(), REPLACE_OLD_PATH);
+        let rows_before = authority_files_under(&target.data, "notes/").len();
+        let objects_before = object_files(&target.data.objects_dir()).len();
+        let error = run_offline_replace(target.root(), &package)
+            .expect_err("1 TiB threshold must reject replace");
+        assert_eq!(error.code, grain_core::ErrorCode::Io, "{error:?}");
+        assert_eq!(error.reason(), Some("disk_full"));
+        // Zero change: no journal/site, no backup directory, identical rows and
+        // objects, unchanged note bytes.
+        assert_eq!(replace_site_entries(target.root()), 0, "no restore site");
+        assert!(
+            backup_snapshot_dirs(target.root()).is_empty(),
+            "no backup-<ts>"
+        );
+        assert_eq!(
+            notes_list_total_bytes(target.root(), REPLACE_OLD_PATH),
+            before,
+            "note bytes unchanged"
+        );
+        assert_eq!(
+            authority_files_under(&target.data, "notes/").len(),
+            rows_before
+        );
+        assert_eq!(
+            object_files(&target.data.objects_dir()).len(),
+            objects_before
+        );
+
+        // The daemon still serves the untouched note after the reset.
+        target.start_process();
+        target.wait_index_ready(Duration::from_secs(120));
+        assert_eq!(notes_list_total(&target), json!(1));
+        let reset = grain_output(
+            target.root(),
+            &["settings", "set", "storage.minFreeBytes", "268435456"],
+        );
+        assert_exit(&reset, 0, "settings reset");
+        target.stop();
+        "1 TiB 阈值 → E_IO disk_full 零改动 通过".to_string()
+    });
+}
+
+/// `.grain/authority/objects/<xx>/<sha>` files, sorted (zero-change evidence).
+fn object_files(objects_dir: &Path) -> Vec<PathBuf> {
+    let mut files: Vec<PathBuf> = Vec::new();
+    let Ok(buckets) = std::fs::read_dir(objects_dir) else {
+        return files;
+    };
+    for bucket in buckets.flatten() {
+        let Ok(entries) = std::fs::read_dir(bucket.path()) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            if entry
+                .file_type()
+                .map(|kind| kind.is_file())
+                .unwrap_or(false)
+            {
+                files.push(entry.path());
+            }
+        }
+    }
+    files.sort();
+    files
+}
+
+// ---------------------------------------------------------------------------
+// 5.1/5.3/5.4: real replace writer kill -9 phase matrix
+// ---------------------------------------------------------------------------
+
+/// Internal helper: the parent re-executes this test binary with the replace
+/// env vars; the process runs the **real** replace writer (`import_replace`) and
+/// the debug-only seam parks it after the requested durable step, where the
+/// parent hard-kills it (`taskkill /F` or `kill -9`).
+#[test]
+#[ignore = "internal helper: spawned by backup_replace_kill_9_phase_matrix"]
+fn e2e_internal_replace_phase_crash_helper() {
+    let Some(root) = std::env::var_os(REPLACE_HELPER_ROOT_ENV) else {
+        return;
+    };
+    let package = PathBuf::from(
+        std::env::var_os(REPLACE_HELPER_PACKAGE_ENV).expect("replace helper package"),
+    );
+    let data = DataDir::resolve_with(Some(Path::new(&root)), None, None).expect("resolve data dir");
+    let engine = grain_core::Engine::open(data).expect("offline engine");
+    // The seam parks the process; if the writer returns the phase matrix setup
+    // is wrong and the parent reports the child exit instead of hanging.
+    let _ = engine.import_replace(&package, true);
+    std::process::exit(3);
+}
+
+#[test]
+fn backup_replace_kill_9_phase_matrix_converges() {
+    case("backup_replace_kill_9_phase_matrix_converges", || {
+        let (_package_dir, package) = replace_source_package();
+        // Every durable replace phase (task 10.5): pre-data cleanup phases,
+        // rollback phases, forward roll after the index rebuild, and the
+        // completed-but-not-cleaned residue. `rolling-back` is reached through
+        // the debug-only in-process failure seam (`GRAIN_E2E_REPLACE_FAIL`).
+        let phases = [
+            "staging",
+            "validated",
+            "moving-aside",
+            "applying",
+            "rebuilding-index",
+            "rolling-back",
+            "completed",
+        ];
+        let mut detail = Vec::new();
+        for phase in phases {
+            let dir = tempfile::tempdir().expect("temp data dir");
+            let root = dir.path().to_path_buf();
+            seed_replace_target(&root, REPLACE_OLD_PATH, REPLACE_OLD_BYTES);
+            let ready = root.join("replace-helper-ready");
+
+            let log_path = root.join("replace-helper.log");
+            let log = std::fs::File::create(&log_path).expect("helper log");
+            let mut spawn = Command::new(std::env::current_exe().expect("test binary path"));
+            spawn
+                .args([
+                    "--exact",
+                    "e2e_internal_replace_phase_crash_helper",
+                    "--ignored",
+                    "--test-threads=1",
+                ])
+                .env(REPLACE_HELPER_ROOT_ENV, &root)
+                .env(REPLACE_HELPER_PACKAGE_ENV, &package)
+                .env("GRAIN_E2E_REPLACE_PAUSE", phase)
+                .env("GRAIN_E2E_REPLACE_READY", &ready)
+                .env_remove("GRAIN_HOME")
+                .stdin(Stdio::null())
+                .stdout(Stdio::null())
+                .stderr(Stdio::from(log));
+            if phase == "rolling-back" {
+                spawn.env("GRAIN_E2E_REPLACE_FAIL", "after-landing");
+            }
+            let mut child = spawn.spawn().expect("spawn replace crash helper");
+            let helper_pid = child.id();
+
+            // Wait for the seam marker; a child that exits early means the
+            // writer failed before reaching the phase (test setup bug).
+            let deadline = Instant::now() + Duration::from_secs(180);
+            loop {
+                if ready.is_file() {
+                    break;
+                }
+                if let Some(status) = child.try_wait().expect("wait helper") {
+                    let log_text = std::fs::read_to_string(&log_path).unwrap_or_default();
+                    panic!(
+                        "{phase}: replace helper exited early ({status:?}) instead of parking; log={log_text}"
+                    );
+                }
+                assert!(
+                    Instant::now() < deadline,
+                    "{phase}: replace helper never reached the crash seam"
+                );
+                std::thread::sleep(Duration::from_millis(50));
+            }
+
+            kill_pid(helper_pid);
+            let _ = wait_child_exit(&mut child, Duration::from_secs(30));
+            assert!(
+                wait_process_exit(helper_pid, Duration::from_secs(10)),
+                "helper {phase} must be gone after kill -9"
+            );
+            assert!(
+                replace_site_entries(&root) > 0,
+                "{phase}: crash state must contain a restore site journal"
+            );
+
+            let mut daemon = Daemon::start_with_root(dir, None, |_| {});
+            daemon.wait_index_ready(Duration::from_secs(180));
+            let recovery_line = last_recovery_log_line(&daemon);
+            assert!(
+                !recovery_line.is_empty() && !recovery_line.contains("recovery 失败"),
+                "{phase}: startup recovery must succeed: {recovery_line}"
+            );
+            assert_eq!(
+                replace_site_entries(daemon.root()),
+                0,
+                "{phase}: restore site cleaned after convergence"
+            );
+            let old_on_disk = std::fs::read(daemon.root().join(REPLACE_OLD_PATH)).ok();
+            let new_on_disk = std::fs::read(daemon.root().join(REPLACE_NEW_PATH)).ok();
+            let backups = backup_snapshot_dirs(daemon.root());
+            // `staging`/`validated` never touched user data, so no
+            // `.grain/backup-<ts>/` was allocated; every other phase either
+            // moved the old trees aside (rollback/forward) — and `backup-<ts>/`
+            // is never deleted automatically.
+            let pre_data = matches!(phase, "staging" | "validated");
+            assert_eq!(
+                backups.len(),
+                if pre_data { 0 } else { 1 },
+                "{phase}: backup-<ts> 数量（永不自动删除）"
+            );
+            match phase {
+                "staging" | "validated" => {
+                    // Cleanup-only convergence: the site is removed and the old
+                    // data is byte-identical (no journal phase may report the
+                    // import as completed).
+                    assert_eq!(
+                        old_on_disk.as_deref(),
+                        Some(REPLACE_OLD_BYTES),
+                        "{phase}: 旧数据未动"
+                    );
+                    assert!(new_on_disk.is_none(), "{phase}: 包内容未落位");
+                    assert!(
+                        replace_marker_for(daemon.root()).is_none(),
+                        "{phase}: 未导入不得写 marker"
+                    );
+                    let search = grain_output(
+                        daemon.root(),
+                        &["notes", "search", REPLACE_PACKAGE_MARK, "--json"],
+                    );
+                    assert_exit(&search, 1, "{phase}: 包内容未索引");
+                }
+                "moving-aside" | "applying" | "rolling-back" => {
+                    // Rollback: old data restored, package content removed, no
+                    // completion marker.
+                    assert_eq!(
+                        old_on_disk.as_deref(),
+                        Some(REPLACE_OLD_BYTES),
+                        "{phase}: old note restored byte-identically"
+                    );
+                    assert!(new_on_disk.is_none(), "{phase}: new note removed");
+                    assert!(
+                        replace_marker_for(daemon.root()).is_none(),
+                        "{phase}: rollback must not write a completion marker"
+                    );
+                    let search = grain_output(
+                        daemon.root(),
+                        &["notes", "search", REPLACE_PACKAGE_MARK, "--json"],
+                    );
+                    assert_exit(
+                        &search,
+                        1,
+                        "{phase}: package text not indexed after rollback",
+                    );
+                }
+                "rebuilding-index" | "completed" => {
+                    // Forward roll / already-committed completed phase: package
+                    // content stays, index rebuilt, marker written, preserved old
+                    // data kept.
+                    assert!(old_on_disk.is_none(), "{phase}: old note not restored");
+                    assert!(
+                        new_on_disk.is_some(),
+                        "{phase}: forward roll keeps package content"
+                    );
+                    let marker = replace_marker_for(daemon.root()).expect("marker.json");
+                    assert_eq!(marker["counts"], json!({"notes": 1, "secrets": 0}));
+                    let search = stdout_json(
+                        &grain_output(
+                            daemon.root(),
+                            &["notes", "search", REPLACE_PACKAGE_MARK, "--json"],
+                        ),
+                        "search after forward roll",
+                    );
+                    assert_eq!(search["hits"][0]["path"], json!(REPLACE_NEW_PATH));
+                }
+                other => panic!("unknown replace phase {other}"),
+            }
+            // Authority rows agree with the surviving working tree.
+            daemon.stop();
+            let rows = authority_files_under(&daemon.data, "notes/");
+            let paths: Vec<&str> = rows.iter().map(|record| record.path.as_str()).collect();
+            if matches!(phase, "rebuilding-index" | "completed") {
+                assert_eq!(paths, vec![REPLACE_NEW_PATH], "{phase}: authority rows");
+            } else {
+                assert_eq!(paths, vec![REPLACE_OLD_PATH], "{phase}: authority rows");
+            }
+            // Idempotent: a second startup performs no second convergence.
+            let log_before = std::fs::read_to_string(daemon.data.daemon_log_path())
+                .unwrap_or_default()
+                .matches("recovery.backup_site_")
+                .count();
+            daemon.start_process();
+            daemon.wait_index_ready(Duration::from_secs(180));
+            let log_after = std::fs::read_to_string(daemon.data.daemon_log_path())
+                .unwrap_or_default()
+                .matches("recovery.backup_site_")
+                .count();
+            assert_eq!(
+                log_before, log_after,
+                "{phase}: second startup must not converge a site again"
+            );
+            daemon.stop();
+            detail.push(format!("{phase}=ok"));
+        }
+        detail.join(" ")
+    });
+}
+
+// ---------------------------------------------------------------------------
+// p2-backup-restore phase E: curate two-phase + offline (tasks 7.4, 8.1–8.4)
+// ---------------------------------------------------------------------------
+//
+// Everything here goes through the **real** binary. Phase E wires the minimal
+// `grain backup import --offline ...` CLI entry (the daemon-side IPC method is
+// the later 9.1/9.3 task), so these e2e cases are exactly the documented
+// `--offline` operator path: the CLI process takes the same `daemon.lock` the
+// daemon takes and releases it on exit.
+
+const CURATE_LOCAL_MARK: &str = "curatelocalmarkerx";
+const CURATE_PACKAGE_MARK: &str = "curatepackagemarkerx";
+const CURATE_SKIP_MARK: &str = "curateskipmarkerx";
+const CURATE_LATE_MARK: &str = "curatelatemarkerx";
+
+/// Entries under `.grain/backup-restore/` (restore sites).
+fn restore_site_dirs_e2e(root: &Path) -> Vec<PathBuf> {
+    let data = DataDir::resolve_with(Some(root), None, None).expect("data dir");
+    let mut dirs: Vec<PathBuf> = std::fs::read_dir(data.backup_dir())
+        .map(|entries| entries.flatten().map(|entry| entry.path()).collect())
+        .unwrap_or_default();
+    dirs.sort();
+    dirs
+}
+
+/// Pending-curation sites (`curation-pending.json` present).
+fn pending_curation_sites(root: &Path) -> Vec<PathBuf> {
+    restore_site_dirs_e2e(root)
+        .into_iter()
+        .filter(|site| site.join("curation-pending.json").is_file())
+        .collect()
+}
+
+/// `notes/` + `secrets/` file bytes (zero-change evidence for phase 1).
+fn user_tree_e2e(root: &Path) -> Vec<(String, Vec<u8>)> {
+    fn walk(base: &Path, dir: &Path, out: &mut Vec<(String, Vec<u8>)>) {
+        let Ok(entries) = std::fs::read_dir(dir) else {
+            return;
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if entry.file_type().map(|kind| kind.is_dir()).unwrap_or(false) {
+                walk(base, &path, out);
+            } else if entry
+                .file_type()
+                .map(|kind| kind.is_file())
+                .unwrap_or(false)
+            {
+                let relative = path
+                    .strip_prefix(base)
+                    .expect("relative")
+                    .to_string_lossy()
+                    .replace('\\', "/");
+                out.push((relative, std::fs::read(&path).expect("read")));
+            }
+        }
+    }
+    let mut out = Vec::new();
+    for domain in ["notes", "secrets"] {
+        walk(root, &root.join(domain), &mut out);
+    }
+    out.sort();
+    out
+}
+
+/// `.grain/authority-corrupt-<ts>/` quarantine directories (task 8.2 evidence).
+fn authority_quarantine_dirs(root: &Path) -> Vec<PathBuf> {
+    let data = DataDir::resolve_with(Some(root), None, None).expect("data dir");
+    let mut dirs: Vec<PathBuf> = std::fs::read_dir(data.grain_dir())
+        .map(|entries| {
+            entries
+                .flatten()
+                .map(|entry| entry.path())
+                .filter(|path| {
+                    path.file_name()
+                        .map(|name| {
+                            name.to_string_lossy()
+                                .starts_with(grain_core::backup::AUTHORITY_CORRUPT_PREFIX)
+                        })
+                        .unwrap_or(false)
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    dirs.sort();
+    dirs
+}
+
+/// Build the split/one-note package used by the offline e2e cases.
+fn offline_package_with_notes(notes: &[(&str, Vec<u8>)]) -> (tempfile::TempDir, PathBuf) {
+    let source_dir = tempfile::tempdir().expect("source dir");
+    let source_root = source_dir.path().to_path_buf();
+    let entries: Vec<(&str, &[u8])> = notes
+        .iter()
+        .map(|(path, bytes)| (*path, bytes.as_slice()))
+        .collect();
+    seed_merge_notes(&source_root, &entries);
+    let mut source = Daemon::start_with_root(source_dir, None, |_| {});
+    source.wait_index_ready(Duration::from_secs(120));
+    let package_dir = tempfile::tempdir().expect("package dir");
+    let package = package_dir.path().join("offline-backup.zip");
+    export_package_cli(&source, &package);
+    source.stop();
+    (package_dir, package)
+}
+
+#[test]
+fn backup_curate_two_phase_between_daemon_actions_and_resume() {
+    case(
+        "backup_curate_two_phase_between_daemon_actions_and_resume",
+        || {
+            let package_add = merge_note_bytes(
+                "Curate Add",
+                &format!("package add body {CURATE_PACKAGE_MARK}"),
+                "",
+            );
+            let package_skip = merge_note_bytes(
+                "Curate Skip",
+                &format!("package skip body {CURATE_SKIP_MARK}"),
+                "",
+            );
+            let (_package_dir, package) = offline_package_with_notes(&[
+                ("notes/grain/add.md", package_add),
+                ("notes/grain/skip.md", package_skip),
+            ]);
+
+            let local = merge_note_bytes(
+                "Curate Local",
+                &format!("local body {CURATE_LOCAL_MARK}"),
+                "",
+            );
+            let target_dir = tempfile::tempdir().expect("target dir");
+            let target_root = target_dir.path().to_path_buf();
+            seed_merge_notes(&target_root, &[("notes/grain/local.md", local.as_slice())]);
+            let mut target = Daemon::start_with_root(target_dir, None, |_| {});
+            target.wait_index_ready(Duration::from_secs(120));
+            target.stop();
+
+            let data = DataDir::resolve_with(Some(target.root()), None, None).expect("data");
+            let before_tree = user_tree_e2e(target.root());
+            let before_rows = authority_files_under(&data, "").len();
+
+            // ---- Phase 1 through the real CLI (`--offline --curate`) ----------
+            let output = grain_output(
+                &target_root,
+                &[
+                    "backup",
+                    "import",
+                    "--offline",
+                    "--curate",
+                    "--from",
+                    package.to_str().expect("package path"),
+                ],
+            );
+            assert_exit(&output, 0, "backup import --offline --curate");
+            let stdout = stdout_text(&output);
+            assert!(
+                stdout.contains("restoreId=") && stdout.contains("curationPath"),
+                "phase 1 输出缺少 restoreId/curationPath：{stdout}"
+            );
+            assert!(
+                stdout.contains("等待：curation"),
+                "phase 1 必须报告 awaiting=curation：{stdout}"
+            );
+            // User data is byte-identical and authority rows are unchanged.
+            assert_eq!(user_tree_e2e(target.root()), before_tree, "phase 1 零改动");
+            assert_eq!(authority_files_under(&data, "").len(), before_rows);
+            // The pending site is discoverable and preserved (no journal).
+            let sites = pending_curation_sites(target.root());
+            assert_eq!(sites.len(), 1, "pending site: {sites:?}");
+            let site = &sites[0];
+            assert!(
+                !site.join("journal.json").exists(),
+                "curate 不写 replace journal"
+            );
+            let pending: Value = serde_json::from_slice(
+                &std::fs::read(site.join("curation-pending.json")).expect("pending json"),
+            )
+            .expect("pending json");
+            let restore_id = pending["restoreId"]
+                .as_str()
+                .expect("restoreId")
+                .to_string();
+            for field in [
+                "packageSha256",
+                "sourceSetSha256",
+                "fileCount",
+                "bytes",
+                "createdAt",
+            ] {
+                assert!(
+                    pending.get(field).is_some(),
+                    "curation-pending 缺少 {field}"
+                );
+            }
+            assert_eq!(pending["fileCount"], json!(2));
+            assert_eq!(pending["v"], json!(1));
+            // The project does not get its curation.json generated by phase 1.
+            assert!(!site.join("curation.json").exists());
+
+            // ---- Operator/AI writes curation.json ------------------------------
+            let curation = json!({
+                "v": 1,
+                "restoreId": restore_id,
+                "packageSha256": pending["packageSha256"],
+                "manifestSha256": pending["manifestSha256"],
+                "sourceSetSha256": pending["sourceSetSha256"],
+                "generatedAt": "2026-12-08T00:00:00.000Z",
+                "items": [
+                    {"sourcePath": "notes/grain/add.md", "decision": "add"},
+                    {"sourcePath": "notes/grain/skip.md", "decision": "skip"},
+                ],
+                "secrets": [],
+            });
+            std::fs::write(
+                site.join("curation.json"),
+                serde_json::to_vec_pretty(&curation).expect("curation json"),
+            )
+            .expect("write curation.json");
+
+            // ---- Between the phases: daemon runs and data changes ---------------
+            target.start_process();
+            target.wait_index_ready(Duration::from_secs(120));
+            // The pending scene survives a daemon start (recovery must not clean it).
+            assert_eq!(
+                pending_curation_sites(target.root()).len(),
+                1,
+                "daemon 启动后 pending 现场保留"
+            );
+            target.store_note(
+                "Curate Late",
+                "grain",
+                &format!("late body {CURATE_LATE_MARK}"),
+            );
+            assert_eq!(notes_list_total(&target), json!(2));
+            target.stop();
+
+            // ---- Phase 2 through the real CLI (`--offline --resume`) ------------
+            let output = grain_output(
+                target.root(),
+                &["backup", "import", "--offline", "--resume", &restore_id],
+            );
+            assert_exit(&output, 0, "backup import --offline --resume");
+            let stdout = stdout_text(&output);
+            assert!(
+                stdout.contains("restoreId=") && stdout.contains("跳过：1"),
+                "resume 输出缺少 restoreId/skipped：{stdout}"
+            );
+            assert!(
+                pending_curation_sites(target.root()).is_empty(),
+                "resume 后清理现场"
+            );
+            assert_eq!(restore_site_dirs_e2e(target.root()), Vec::<PathBuf>::new());
+
+            // ---- Post-state through the daemon -----------------------------------
+            target.start_process();
+            target.wait_index_ready(Duration::from_secs(120));
+            assert_eq!(notes_list_total(&target), json!(3), "local + add + late");
+            assert!(notes_get_json(&target, "notes/grain/add.md")["body"]
+                .as_str()
+                .expect("body")
+                .contains(CURATE_PACKAGE_MARK));
+            // Explicit skip is not imported; no add conflict for occupied paths.
+            let skip = grain_output(target.root(), &["notes", "get", "notes/grain/skip.md"]);
+            assert_exit(&skip, 3, "skip 决策的笔记不导入");
+            // Data written between the phases is not lost.
+            let late = stdout_json(
+                &grain_output(
+                    target.root(),
+                    &["notes", "search", CURATE_LATE_MARK, "--json"],
+                ),
+                "search late note",
+            );
+            assert_eq!(late["hits"].as_array().expect("hits").len(), 1);
+            assert!(late["hits"][0]["path"]
+                .as_str()
+                .expect("path")
+                .starts_with("notes/grain/"));
+            let log_after_resume = std::fs::read_to_string(target.data.daemon_log_path())
+                .unwrap_or_default()
+                .matches("recovery.backup_site_")
+                .count();
+            target.stop();
+
+            // Task 8.4: the next daemon start performs no second recovery.
+            target.start_process();
+            target.wait_index_ready(Duration::from_secs(120));
+            let log_after_restart = std::fs::read_to_string(target.data.daemon_log_path())
+                .unwrap_or_default()
+                .matches("recovery.backup_site_")
+                .count();
+            assert_eq!(
+                log_after_resume, log_after_restart,
+                "再次启动不得重复收敛已完成/已清理的现场"
+            );
+            target.stop();
+            "curate phase1 零改动 + 两阶段间 daemon 写入 + resume add/skip + 清理 + 不重复恢复 通过"
+                .to_string()
+        },
+    );
+}
+
+#[test]
+fn backup_offline_merge_and_replace_supported() {
+    case("backup_offline_merge_and_replace_supported", || {
+        let (_package_dir, package) = replace_source_package();
+        let target_dir = tempfile::tempdir().expect("target dir");
+        let target_root = target_dir.path().to_path_buf();
+        seed_replace_target(&target_root, REPLACE_OLD_PATH, REPLACE_OLD_BYTES);
+        let mut target = Daemon::start_with_root(target_dir, None, |_| {});
+        target.wait_index_ready(Duration::from_secs(120));
+        target.stop();
+        let package_arg = package.to_str().expect("package path").to_string();
+
+        // ---- Offline merge ----------------------------------------------------
+        let output = grain_output(
+            target.root(),
+            &["backup", "import", "--offline", "--from", &package_arg],
+        );
+        assert_exit(&output, 0, "backup import --offline (merge)");
+        let stdout = stdout_text(&output);
+        assert!(stdout.contains("模式：merge"), "merge 输出：{stdout}");
+        assert!(
+            restore_site_dirs_e2e(target.root()).is_empty(),
+            "merge 后现场清理"
+        );
+
+        target.start_process();
+        target.wait_index_ready(Duration::from_secs(120));
+        assert_eq!(notes_list_total(&target), json!(2), "local + imported");
+        let search = stdout_json(
+            &grain_output(
+                target.root(),
+                &["notes", "search", REPLACE_PACKAGE_MARK, "--json"],
+            ),
+            "search imported note",
+        );
+        assert_eq!(search["hits"][0]["path"], json!(REPLACE_NEW_PATH));
+        target.stop();
+
+        // ---- Offline replace (`--mode replace --yes`) -------------------------
+        let output = grain_output(
+            target.root(),
+            &[
+                "backup",
+                "import",
+                "--offline",
+                "--mode",
+                "replace",
+                "--yes",
+                "--from",
+                &package_arg,
+            ],
+        );
+        assert_exit(&output, 0, "backup import --offline (replace)");
+        assert!(stdout_text(&output).contains("模式：replace"));
+        assert!(
+            restore_site_dirs_e2e(target.root()).is_empty(),
+            "replace 后现场清理"
+        );
+        // The old data is preserved under `.grain/backup-<ts>/` with a marker.
+        let backups = backup_snapshot_dirs(target.root());
+        assert_eq!(backups.len(), 1, "旧数据目录保留");
+        assert!(backups[0].join("marker.json").is_file(), "marker.json");
+        assert_eq!(
+            std::fs::read(backups[0].join(REPLACE_OLD_PATH)).expect("old note preserved"),
+            REPLACE_OLD_BYTES
+        );
+
+        target.start_process();
+        target.wait_index_ready(Duration::from_secs(120));
+        assert_eq!(notes_list_total(&target), json!(1), "replace 后只剩包内容");
+        assert!(notes_get_json(&target, REPLACE_NEW_PATH)["body"]
+            .as_str()
+            .expect("body")
+            .contains(REPLACE_PACKAGE_MARK));
+        let old = grain_output(target.root(), &["notes", "get", REPLACE_OLD_PATH]);
+        assert_exit(&old, 3, "replace 后旧笔记不在");
+        // Index rebuild happened offline; the daemon sees a consistent index.
+        let status = stdout_json(
+            &grain_output(target.root(), &["index", "status", "--json"]),
+            "index status",
+        );
+        assert_eq!(status["rowCount"], json!(1));
+        let recovery_before = std::fs::read_to_string(target.data.daemon_log_path())
+            .unwrap_or_default()
+            .matches("recovery.backup_site_")
+            .count();
+        target.stop();
+
+        // Task 8.4: daemon start works and performs no second recovery.
+        target.start_process();
+        target.wait_index_ready(Duration::from_secs(120));
+        let recovery_after = std::fs::read_to_string(target.data.daemon_log_path())
+            .unwrap_or_default()
+            .matches("recovery.backup_site_")
+            .count();
+        assert_eq!(recovery_before, recovery_after, "不得重复恢复");
+        target.stop();
+        "offline merge/replace + marker/index + daemon restart 不重复恢复 通过".to_string()
+    });
+}
+
+#[test]
+fn backup_offline_requires_the_daemon_lock() {
+    case("backup_offline_requires_the_daemon_lock", || {
+        let (_package_dir, package) = replace_source_package();
+        let target_dir = tempfile::tempdir().expect("target dir");
+        let target_root = target_dir.path().to_path_buf();
+        seed_replace_target(&target_root, REPLACE_OLD_PATH, REPLACE_OLD_BYTES);
+        let mut target = Daemon::start_with_root(target_dir, None, |_| {});
+        target.wait_index_ready(Duration::from_secs(120));
+        let pid = target.pid();
+        let package_arg = package.to_str().expect("package path").to_string();
+
+        // 8.1: daemon running → E_LOCKED with the running pid, zero writes.
+        let output = grain_output(
+            target.root(),
+            &["backup", "import", "--offline", "--from", &package_arg],
+        );
+        assert_exit(&output, 3, "offline import while daemon runs");
+        let stderr = stderr_text(&output);
+        assert!(
+            stderr.contains("E_LOCKED") && stderr.contains(&pid.to_string()),
+            "E_LOCKED 必须带运行中 pid（pid={pid}）：{stderr}"
+        );
+        assert!(
+            restore_site_dirs_e2e(target.root()).is_empty(),
+            "不得留下现场"
+        );
+        // The daemon is not disturbed.
+        assert_eq!(notes_list_total(&target), json!(1));
+        assert_eq!(target.pid(), pid);
+        target.wait_index_ready(Duration::from_secs(120));
+        // 9.1/9.3: the daemon path (`backup.import` IPC) now works while the
+        // daemon runs — the same package merges through the writer lock +
+        // maintenance gate; this used to be an explicit "use --offline" error.
+        let output = run_grain_retry(target.root(), &["backup", "import", "--from", &package_arg]);
+        assert_exit(&output, 0, "backup import through IPC");
+        let stdout = stdout_text(&output);
+        assert!(
+            stdout.contains("restoreId=") && stdout.contains("模式：merge"),
+            "IPC import 输出：{stdout}"
+        );
+        assert_eq!(notes_list_total(&target), json!(2), "local + imported");
+        assert_eq!(authority_files_under(&target.data, "").len(), 2);
+        assert!(
+            restore_site_dirs_e2e(target.root()).is_empty(),
+            "IPC merge 后现场清理"
+        );
+        assert_eq!(target.pid(), pid, "IPC import must not restart the daemon");
+        target.stop();
+        format!("daemon 运行中 --offline → E_LOCKED(pid={pid}) 且 IPC 导入成功 通过")
+    });
+}
+
+#[test]
+fn backup_offline_quarantines_corrupt_authority() {
+    case("backup_offline_quarantines_corrupt_authority", || {
+        let (_package_dir, package) = replace_source_package();
+        let target_dir = tempfile::tempdir().expect("target dir");
+        let target_root = target_dir.path().to_path_buf();
+        seed_replace_target(&target_root, REPLACE_OLD_PATH, REPLACE_OLD_BYTES);
+        let mut target = Daemon::start_with_root(target_dir, None, |_| {});
+        target.wait_index_ready(Duration::from_secs(120));
+        target.stop();
+        let data = DataDir::resolve_with(Some(target.root()), None, None).expect("data");
+        // Corrupt the authority database (unreadable/invalid SQLite file).
+        std::fs::write(data.authority_db_path(), b"corrupted authority database")
+            .expect("corrupt authority");
+        let package_arg = package.to_str().expect("package path").to_string();
+
+        // 8.2: quarantine → fresh authority → import reports recoveredAuthority.
+        let output = grain_output(
+            target.root(),
+            &["backup", "import", "--offline", "--from", &package_arg],
+        );
+        assert_exit(&output, 0, "offline import with corrupt authority");
+        let stdout = stdout_text(&output);
+        assert!(
+            stdout.contains("recoveredAuthority=true"),
+            "结果必须报告 recoveredAuthority：{stdout}"
+        );
+        let quarantines = authority_quarantine_dirs(target.root());
+        assert_eq!(quarantines.len(), 1, "隔离目录保留：{quarantines:?}");
+        assert!(quarantines[0]
+            .file_name()
+            .expect("name")
+            .to_string_lossy()
+            .starts_with(grain_core::backup::AUTHORITY_CORRUPT_PREFIX));
+        assert_eq!(
+            std::fs::read(quarantines[0].join("authority.db")).expect("evidence"),
+            b"corrupted authority database",
+            "损坏证据保留不删除"
+        );
+        // The imported package content is authoritative again.
+        assert!(target.root().join(REPLACE_NEW_PATH).is_file());
+
+        // The daemon starts on the recovered directory; the quarantine evidence
+        // is still there afterwards.
+        target.start_process();
+        target.wait_index_ready(Duration::from_secs(120));
+        assert_eq!(notes_list_total(&target), json!(1));
+        let search = stdout_json(
+            &grain_output(
+                target.root(),
+                &["notes", "search", REPLACE_PACKAGE_MARK, "--json"],
+            ),
+            "search imported note",
+        );
+        assert_eq!(search["hits"][0]["path"], json!(REPLACE_NEW_PATH));
+        target.stop();
+        assert_eq!(authority_quarantine_dirs(target.root()).len(), 1);
+        format!(
+            "损坏权威隔离（{}+recoveredAuthority）→ 导入 → daemon 启动 通过",
+            quarantines[0].file_name().unwrap().to_string_lossy()
+        )
+    });
+}
+
+// ---------------------------------------------------------------------------
+// p2-backup-restore phase F: IPC/CLI, E_BUSY and acceptance 8/16/17/25
+// (tasks 9.1–9.4, 10.1–10.5)
+// ---------------------------------------------------------------------------
+//
+// Everything here drives the real binary. The default import path now goes
+// through the `backup.import` IPC method (`§7.4`/task 9.1): the daemon runs the
+// import on its writer thread under the write lock + maintenance gate, reads
+// keep serving the current generation, and business writes answer `E_BUSY`.
+// Debug-only seams (`GRAIN_E2E_*`, see `backup/import/seam.rs`) park an import
+// at a durable step so an external process can be hard-killed or observe the
+// `E_BUSY` surface deterministically.
+
+const ACCEPT8_MARK: &str = "restoreacceptmarkx";
+const ACCEPT16_MARK: &str = "splitacceptmarkx";
+const ACCEPT8_PASSWORD: &str = "Correct-Horse-Battery-Staple-9!";
+const ACCEPT8_SECRET_TITLE: &str = "GitHub 生产账号";
+const ACCEPT8_SECRET_VALUE: &str = "s3cret-restore-e2e-f8a1";
+
+/// `notes/` + `secrets/` file sha256 set, the authority rows and the object
+/// file list: zero-change evidence for a rejected import (`§6.8`). Restore-site
+/// residue is reported separately so a legitimate pending-curation scene can be
+/// compared for user-data zero change.
+fn user_content_snapshot(root: &Path) -> Value {
+    let data = DataDir::resolve_with(Some(root), None, None).expect("data dir");
+    let tree: Vec<Value> = user_tree_e2e(root)
+        .into_iter()
+        .map(|(path, bytes)| json!({ "path": path, "sha256": sha256_hex(&bytes) }))
+        .collect();
+    let rows: Vec<Value> = authority_files_under(&data, "")
+        .into_iter()
+        .map(|record| {
+            json!({
+                "path": record.path,
+                "sha256": record.sha256,
+                "size": record.size,
+                "writtenBy": record.written_by,
+            })
+        })
+        .collect();
+    let mut objects: Vec<String> = object_files(&data.objects_dir())
+        .into_iter()
+        .map(|path| {
+            path.file_name()
+                .unwrap_or_default()
+                .to_string_lossy()
+                .into_owned()
+        })
+        .collect();
+    objects.sort();
+    json!({
+        "tree": tree,
+        "rows": rows,
+        "objects": objects,
+    })
+}
+
+/// [`user_content_snapshot`] plus the restore-site count (a rejected import must
+/// also leave no site behind).
+fn content_snapshot(root: &Path) -> Value {
+    let mut snapshot = user_content_snapshot(root);
+    snapshot["restoreSites"] = json!(restore_site_dirs_e2e(root).len());
+    snapshot
+}
+
+/// `grain backup export` with a bounded retry on the documented `E_BUSY`
+/// startup gate (the daemon may still hold its startup maintenance gate for a
+/// moment after `/health.ready`).
+fn export_package_cli_with_retry(daemon: &Daemon, package: &Path) {
+    let output = run_grain_retry(
+        daemon.root(),
+        &[
+            "backup",
+            "export",
+            "--out",
+            package.to_str().expect("package path"),
+        ],
+    );
+    assert_exit(&output, 0, "backup export");
+}
+
+/// Run one CLI command, retrying only the documented startup `E_BUSY` gate with
+/// a bounded deadline. Any other failure is returned immediately.
+fn run_grain_retry(root: &Path, args: &[&str]) -> Output {
+    let deadline = Instant::now() + Duration::from_secs(60);
+    loop {
+        let output = grain_output(root, args);
+        if output.status.code() == Some(0) {
+            return output;
+        }
+        if stderr_text(&output).contains("E_BUSY") && Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(100));
+            continue;
+        }
+        return output;
+    }
+}
+
+/// Spawn one real `grain` CLI child (long task) with a private stderr log file.
+fn spawn_grain_child(root: &Path, args: &[&str], envs: &[(&str, &str)], log: &Path) -> Child {
+    let log_file = std::fs::File::create(log).expect("child log");
+    let mut command = Command::new(grain_bin());
+    command
+        .arg("--data-dir")
+        .arg(root)
+        .args(args)
+        .env_remove("GRAIN_HOME");
+    for (key, value) in envs {
+        command.env(key, value);
+    }
+    command
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::from(log_file));
+    command.spawn().expect("spawn grain child")
+}
+
+/// Wait until a crash/hold seam wrote its ready file; an early exit is a setup
+/// failure (the child never reached the seam).
+fn wait_for_seam(path: &Path, child: &mut Child, timeout: Duration, what: &str) {
+    let deadline = Instant::now() + timeout;
+    loop {
+        if path.is_file() {
+            return;
+        }
+        if let Some(status) = child.try_wait().expect("wait child") {
+            panic!("{what}: child exited early ({status:?}) instead of parking");
+        }
+        assert!(
+            Instant::now() < deadline,
+            "{what}: child never reached the seam"
+        );
+        std::thread::sleep(Duration::from_millis(25));
+    }
+}
+
+fn add_local_note(root: &Path, title: &str, body: &str) {
+    let bytes = merge_note_bytes(title, body, "");
+    seed_merge_notes(root, &[("notes/grain/local.md", bytes.as_slice())]);
+}
+
+/// Acceptance 8 (`§11.2`): export → merge-import through the daemon IPC path
+/// into a fresh data directory → `notes get`/`search`/`vault list`/
+/// `secret_get` (after unlock) match the package.
+#[test]
+fn backup_import_acceptance8_export_then_ipc_merge_matches_package() {
+    case(
+        "backup_import_acceptance8_export_then_ipc_merge_matches_package",
+        || {
+            let agent_dir = tempfile::tempdir().expect("agent dir");
+            let agent_dir_text = agent_dir.path().to_string_lossy().into_owned();
+            let envs = vault_test_env(&agent_dir_text);
+
+            // ---- Source: two notes + one secret, exported through the CLI ----
+            let source_dir = tempfile::tempdir().expect("source dir");
+            let source_root = source_dir.path().to_path_buf();
+            let note_a = merge_note_bytes("Restore A", &format!("body a {ACCEPT8_MARK}"), "");
+            let note_b = merge_note_bytes("Restore B", &format!("body b {ACCEPT8_MARK}"), "");
+            seed_merge_notes(
+                &source_root,
+                &[
+                    ("notes/grain/a.md", note_a.as_slice()),
+                    ("notes/grain/b.md", note_b.as_slice()),
+                ],
+            );
+            let mut source = Daemon::start_with_root_env(source_dir, None, |_| {}, &envs);
+            source.wait_index_ready(Duration::from_secs(120));
+            assert_exit(
+                &grain_cli(
+                    source.root(),
+                    &["vault", "init", "--password-stdin"],
+                    Some(ACCEPT8_PASSWORD),
+                    &envs,
+                ),
+                0,
+                "source vault init",
+            );
+            assert_exit(
+                &grain_cli(
+                    source.root(),
+                    &["vault", "unlock", "--password-stdin"],
+                    Some(ACCEPT8_PASSWORD),
+                    &envs,
+                ),
+                0,
+                "source vault unlock",
+            );
+            let payload = format!(
+                "{{\"v\":1,\"fields\":[{{\"key\":\"username\",\"value\":\"alice\"}},{{\"key\":\"password\",\"value\":\"{ACCEPT8_SECRET_VALUE}\"}}]}}"
+            );
+            assert_exit(
+                &grain_cli(
+                    source.root(),
+                    &["secret", "set", ACCEPT8_SECRET_TITLE, "--fields-stdin"],
+                    Some(&payload),
+                    &envs,
+                ),
+                0,
+                "source secret set",
+            );
+            let source_a = notes_get_json(&source, "notes/grain/a.md");
+            let source_b = notes_get_json(&source, "notes/grain/b.md");
+            let source_vault = stdout_json(
+                &grain_cli(source.root(), &["vault", "list", "--json"], None, &envs),
+                "source vault list",
+            );
+            let package_dir = tempfile::tempdir().expect("package dir");
+            let package = package_dir.path().join("restore-acceptance8.zip");
+            export_package_cli_with_retry(&source, &package);
+            let package_sha256 = sha256_hex(&std::fs::read(&package).expect("package bytes"));
+            source.stop();
+
+            // ---- Target: a brand-new data directory, import via daemon IPC ----
+            let target_dir = tempfile::tempdir().expect("target dir");
+            let mut target = Daemon::start_with_root_env(target_dir, None, |_| {}, &envs);
+            target.wait_index_ready(Duration::from_secs(120));
+            let package_arg = package.to_str().expect("package path");
+            let output =
+                run_grain_retry(target.root(), &["backup", "import", "--from", package_arg]);
+            assert_exit(&output, 0, "backup import through IPC");
+            let stdout = stdout_text(&output);
+            assert!(
+                stdout.contains("restoreId=")
+                    && stdout.contains("模式：merge")
+                    && stdout.contains("notes=2")
+                    && stdout.contains("secrets="),
+                "IPC import 输出缺少 restoreId/mode/counts：{stdout}"
+            );
+            assert!(
+                restore_site_dirs_e2e(target.root()).is_empty(),
+                "merge 后现场清理"
+            );
+
+            // Content matches the source read paths.
+            for (path, expected) in [
+                ("notes/grain/a.md", &source_a),
+                ("notes/grain/b.md", &source_b),
+            ] {
+                let imported = notes_get_json(&target, path);
+                for field in ["title", "project", "body", "created", "updated"] {
+                    assert_eq!(
+                        imported.get(field),
+                        expected.get(field),
+                        "{path} 的 {field} 必须与包一致：{imported} vs {expected}"
+                    );
+                }
+            }
+            let search = stdout_json(
+                &grain_output(target.root(), &["notes", "search", ACCEPT8_MARK, "--json"]),
+                "search imported notes",
+            );
+            assert_eq!(search["hits"].as_array().expect("hits").len(), 2);
+            // `vault list` matches without unlocking; the payload is readable
+            // only after unlocking with the package vault password.
+            let target_vault = stdout_json(
+                &grain_cli(target.root(), &["vault", "list", "--json"], None, &envs),
+                "target vault list",
+            );
+            assert_eq!(
+                target_vault["entries"], source_vault["entries"],
+                "vault list entries must match the package"
+            );
+            let locked = grain_cli(
+                target.root(),
+                &["secret", "get", ACCEPT8_SECRET_TITLE, "--json"],
+                None,
+                &envs,
+            );
+            assert_exit(&locked, 3, "locked secret get");
+            assert!(stderr_text(&locked).contains("E_AUTH"));
+            assert_exit(
+                &grain_cli(
+                    target.root(),
+                    &["vault", "unlock", "--password-stdin"],
+                    Some(ACCEPT8_PASSWORD),
+                    &envs,
+                ),
+                0,
+                "target vault unlock",
+            );
+            let entry = stdout_json(
+                &grain_cli(
+                    target.root(),
+                    &["secret", "get", ACCEPT8_SECRET_TITLE, "--json"],
+                    None,
+                    &envs,
+                ),
+                "secret get after unlock",
+            );
+            assert_eq!(
+                entry["entry"]["fields"][1]["value"],
+                json!(ACCEPT8_SECRET_VALUE)
+            );
+            target.stop();
+            format!(
+                "packageSha256={package_sha256} restoreId/mode/counts + notes/search/vault list/secret_get 一致 通过"
+            )
+        },
+    );
+}
+
+/// Acceptance 16 (`§11.2`): a small `--part-max-bytes` split package imports;
+/// a missing or corrupt volume fails with `E_IO` and zero change.
+#[test]
+fn backup_import_acceptance16_split_package_and_corrupt_part_zero_change() {
+    case(
+        "backup_import_acceptance16_split_package_and_corrupt_part_zero_change",
+        || {
+            // Two ~700 KiB notes force a split with the minimum part limit; a
+            // single file must stay below the per-volume limit (zip overhead
+            // included), which is exactly what the exporter enforces.
+            let body_a = "a".repeat(700_000);
+            let body_b = "b".repeat(700_000);
+            let note_split =
+                merge_note_bytes("Split Large", &format!("{body_a} {ACCEPT16_MARK}"), "");
+            let note_small =
+                merge_note_bytes("Split Small", &format!("{body_b} {ACCEPT16_MARK}"), "");
+            let package_dir = tempfile::tempdir().expect("source package dir");
+            let package_root = package_dir.path().to_path_buf();
+            seed_merge_notes(
+                &package_root,
+                &[
+                    ("notes/grain/large.md", note_split.as_slice()),
+                    ("notes/grain/small.md", note_small.as_slice()),
+                ],
+            );
+            let source_temp = tempfile::tempdir().expect("source temp dir");
+            let mut source = Daemon::start_with_root(source_temp, Some(package_root), |_| {});
+            source.wait_index_ready(Duration::from_secs(120));
+            let split_dir = tempfile::tempdir().expect("split package dir");
+            let split_target = split_dir.path().join("parts");
+            let out = split_target.to_str().expect("split out path");
+            let export = run_grain_retry(
+                source.root(),
+                &[
+                    "backup",
+                    "export",
+                    "--out",
+                    out,
+                    "--part-max-bytes",
+                    "1048576",
+                ],
+            );
+            assert_exit(&export, 0, "split export");
+            source.stop();
+            let backup_json: Value = serde_json::from_slice(
+                &std::fs::read(split_target.join("backup.json")).expect("backup.json"),
+            )
+            .expect("backup.json");
+            let parts = backup_json["parts"].as_array().expect("parts").len();
+            assert!(parts >= 2, "small part limit must split: {parts}");
+
+            // Target: a local note exists, so "zero change" is observable.
+            let target_dir = tempfile::tempdir().expect("target dir");
+            let target_root = target_dir.path().to_path_buf();
+            add_local_note(&target_root, "Split Local", "local split body");
+            let mut target = Daemon::start_with_root(target_dir, None, |_| {});
+            target.wait_index_ready(Duration::from_secs(120));
+            let before = content_snapshot(target.root());
+
+            // 1) Corrupt one volume → E_IO, zero change.
+            let part_names: Vec<String> = (1..=parts)
+                .map(|index| format!("part-{index:04}.zip"))
+                .collect();
+            let corrupt = split_target.join(&part_names[0]);
+            let mut bytes = std::fs::read(&corrupt).expect("part bytes");
+            let middle = bytes.len() / 2;
+            bytes[middle] ^= 0xff;
+            std::fs::write(&corrupt, &bytes).expect("corrupt part");
+            let package_arg = split_target.to_str().expect("split dir path");
+            let output =
+                run_grain_retry(target.root(), &["backup", "import", "--from", package_arg]);
+            assert_exit(&output, 3, "corrupt split volume");
+            assert!(
+                stderr_text(&output).contains("E_IO"),
+                "坏卷必须是 E_IO：{}",
+                stderr_text(&output)
+            );
+            assert_eq!(content_snapshot(target.root()), before, "坏卷零改动");
+
+            // 2) A missing volume → E_IO, zero change.
+            let missing = split_target.join(&part_names[1]);
+            std::fs::rename(&missing, missing.with_extension("missing")).expect("hide part");
+            let output =
+                run_grain_retry(target.root(), &["backup", "import", "--from", package_arg]);
+            assert_exit(&output, 3, "missing split volume");
+            assert!(
+                stderr_text(&output).contains("E_IO"),
+                "缺卷必须是 E_IO：{}",
+                stderr_text(&output)
+            );
+            assert_eq!(content_snapshot(target.root()), before, "缺卷零改动");
+
+            // 3) Repair the package: the split package imports completely.
+            std::fs::rename(missing.with_extension("missing"), &missing).expect("restore part");
+            let mut bytes = std::fs::read(&corrupt).expect("part bytes");
+            bytes[middle] ^= 0xff;
+            std::fs::write(&corrupt, &bytes).expect("repair part");
+            let output =
+                run_grain_retry(target.root(), &["backup", "import", "--from", package_arg]);
+            assert_exit(&output, 0, "split package import");
+            let stdout = stdout_text(&output);
+            assert!(stdout.contains("模式：merge"), "{stdout}");
+            assert_eq!(notes_list_total(&target), json!(3), "local + 2 imported");
+            let search = stdout_json(
+                &grain_output(target.root(), &["notes", "search", ACCEPT16_MARK, "--json"]),
+                "search split package notes",
+            );
+            let hits = search["hits"].as_array().expect("hits");
+            assert_eq!(hits.len(), 2, "both split-package notes are searchable");
+            let large = notes_get_json(&target, "notes/grain/large.md");
+            assert!(large["body"]
+                .as_str()
+                .expect("body")
+                .contains(ACCEPT16_MARK));
+            assert!(
+                restore_site_dirs_e2e(target.root()).is_empty(),
+                "成功导入后现场清理"
+            );
+            target.stop();
+            format!("parts={parts} 坏卷/缺卷 E_IO 零改动 + 分包导入 {ACCEPT16_MARK} 通过")
+        },
+    );
+}
+
+/// Acceptance 25 (`§11.2`): disaster recovery without a backup (remove
+/// `authority/` → `index rebuild --accept-external` → `secret_get` readable)
+/// and with a backup (`--offline --mode replace` restores it).
+#[test]
+fn backup_import_acceptance25_authority_disaster_recovery() {
+    case(
+        "backup_import_acceptance25_authority_disaster_recovery",
+        || {
+            let agent_dir = tempfile::tempdir().expect("agent dir");
+            let agent_dir_text = agent_dir.path().to_string_lossy().into_owned();
+            let envs = vault_test_env(&agent_dir_text);
+
+            // ---- Source data directory: note + vault + secret, and a package --
+            let source_dir = tempfile::tempdir().expect("source dir");
+            let source_root = source_dir.path().to_path_buf();
+            let note = merge_note_bytes(
+                "Disaster Source",
+                &format!("disaster body {ACCEPT8_MARK}"),
+                "",
+            );
+            seed_merge_notes(
+                &source_root,
+                &[("notes/grain/disaster.md", note.as_slice())],
+            );
+            let mut source = Daemon::start_with_root_env(source_dir, None, |_| {}, &envs);
+            source.wait_index_ready(Duration::from_secs(120));
+            assert_exit(
+                &grain_cli(
+                    source.root(),
+                    &["vault", "init", "--password-stdin"],
+                    Some(ACCEPT8_PASSWORD),
+                    &envs,
+                ),
+                0,
+                "source vault init",
+            );
+            assert_exit(
+                &grain_cli(
+                    source.root(),
+                    &["vault", "unlock", "--password-stdin"],
+                    Some(ACCEPT8_PASSWORD),
+                    &envs,
+                ),
+                0,
+                "source vault unlock",
+            );
+            let payload = format!(
+                "{{\"v\":1,\"fields\":[{{\"key\":\"username\",\"value\":\"alice\"}},{{\"key\":\"password\",\"value\":\"{ACCEPT8_SECRET_VALUE}\"}}]}}"
+            );
+            assert_exit(
+                &grain_cli(
+                    source.root(),
+                    &["secret", "set", ACCEPT8_SECRET_TITLE, "--fields-stdin"],
+                    Some(&payload),
+                    &envs,
+                ),
+                0,
+                "source secret set",
+            );
+            let package_dir = tempfile::tempdir().expect("package dir");
+            let package = package_dir.path().join("disaster-backup.zip");
+            export_package_cli_with_retry(&source, &package);
+            source.stop();
+
+            // ---- Path A: no backup — move authority/ away, rebuild from files --
+            let disaster_dir = tempfile::tempdir().expect("disaster dir");
+            let disaster_root = disaster_dir.path().join("data");
+            copy_dir_recursive(source.root(), &disaster_root);
+            reset_private_tree(&disaster_root);
+            let disaster_data =
+                DataDir::resolve_with(Some(&disaster_root), None, None).expect("disaster data");
+            let removed_authority = disaster_dir.path().join("authority-removed");
+            std::fs::rename(disaster_data.authority_dir(), &removed_authority)
+                .expect("remove authority");
+            let mut disaster = Daemon::start_with_root_env(
+                disaster_dir,
+                Some(disaster_root.clone()),
+                |_| {},
+                &envs,
+            );
+            disaster.wait_index_ready(Duration::from_secs(180));
+            assert_eq!(
+                notes_list_total(&disaster),
+                json!(0),
+                "空权威库下没有登记行（文件仍在磁盘）"
+            );
+            let rebuild = grain_output(disaster.root(), &["index", "rebuild", "--accept-external"]);
+            assert_exit(&rebuild, 0, "index rebuild --accept-external");
+            let status = stdout_json(
+                &grain_output(disaster.root(), &["index", "status", "--json"]),
+                "index status after rebuild",
+            );
+            assert_eq!(status["rowCount"], json!(1));
+            assert_eq!(status["secretCount"], json!(1));
+            let search = stdout_json(
+                &grain_output(
+                    disaster.root(),
+                    &["notes", "search", ACCEPT8_MARK, "--json"],
+                ),
+                "search after rebuild",
+            );
+            assert_eq!(search["hits"].as_array().expect("hits").len(), 1);
+            // The required acceptance-25 assertion: secrets stay readable after
+            // the authority/index rebuild (wraps untouched in secrets/.vault).
+            assert_exit(
+                &grain_cli(
+                    disaster.root(),
+                    &["vault", "unlock", "--password-stdin"],
+                    Some(ACCEPT8_PASSWORD),
+                    &envs,
+                ),
+                0,
+                "unlock after rebuild",
+            );
+            let entry = stdout_json(
+                &grain_cli(
+                    disaster.root(),
+                    &["secret", "get", ACCEPT8_SECRET_TITLE, "--json"],
+                    None,
+                    &envs,
+                ),
+                "secret get after rebuild",
+            );
+            assert_eq!(
+                entry["entry"]["fields"][1]["value"],
+                json!(ACCEPT8_SECRET_VALUE)
+            );
+            assert!(removed_authority.is_dir(), "移走的 authority/ 保留为证据");
+            disaster.stop();
+
+            // ---- Path B: with a backup — corrupt authority + offline replace ---
+            let restore_dir = tempfile::tempdir().expect("restore dir");
+            let restore_root = restore_dir.path().join("data");
+            copy_dir_recursive(source.root(), &restore_root);
+            reset_private_tree(&restore_root);
+            let restore_data =
+                DataDir::resolve_with(Some(&restore_root), None, None).expect("restore data");
+            std::fs::write(
+                restore_data.authority_db_path(),
+                b"corrupted authority database",
+            )
+            .expect("corrupt authority");
+            let package_arg = package.to_str().expect("package path");
+            let output = grain_output(
+                &restore_root,
+                &[
+                    "backup",
+                    "import",
+                    "--offline",
+                    "--mode",
+                    "replace",
+                    "--yes",
+                    "--from",
+                    package_arg,
+                ],
+            );
+            assert_exit(&output, 0, "offline replace disaster recovery");
+            let stdout = stdout_text(&output);
+            assert!(
+                stdout.contains("recoveredAuthority=true"),
+                "损坏权威库必须报告 recoveredAuthority：{stdout}"
+            );
+            let quarantines = authority_quarantine_dirs(&restore_root);
+            assert_eq!(quarantines.len(), 1, "隔离证据保留");
+            let mut restored =
+                Daemon::start_with_root_env(restore_dir, Some(restore_root.clone()), |_| {}, &envs);
+            restored.wait_index_ready(Duration::from_secs(180));
+            assert_eq!(notes_list_total(&restored), json!(1));
+            assert_eq!(
+                notes_get_json(&restored, "notes/grain/disaster.md")["body"],
+                json!(format!("disaster body {ACCEPT8_MARK}\n"))
+            );
+            assert_exit(
+                &grain_cli(
+                    restored.root(),
+                    &["vault", "unlock", "--password-stdin"],
+                    Some(ACCEPT8_PASSWORD),
+                    &envs,
+                ),
+                0,
+                "unlock after offline replace",
+            );
+            let entry = stdout_json(
+                &grain_cli(
+                    restored.root(),
+                    &["secret", "get", ACCEPT8_SECRET_TITLE, "--json"],
+                    None,
+                    &envs,
+                ),
+                "secret get after offline replace",
+            );
+            assert_eq!(
+                entry["entry"]["fields"][1]["value"],
+                json!(ACCEPT8_SECRET_VALUE)
+            );
+            restored.stop();
+            "移走 authority → rebuild --accept-external → secret_get 可读；有备份 offline replace 恢复 通过"
+                .to_string()
+        },
+    );
+}
+
+/// Task 9.2: during the replace move window the documented `E_BUSY` surface is
+/// returned for business writes / `index.*` / `doctor.check` / path reads /
+/// MCP `kb_*`, and none of the rejected writes is applied later ("late
+/// success" is impossible because the writer rejects instead of queueing).
+#[test]
+fn backup_import_busy_surface_and_no_late_success() {
+    case("backup_import_busy_surface_and_no_late_success", || {
+        let (_package_dir, package) = replace_source_package();
+        let target_dir = tempfile::tempdir().expect("target dir");
+        let target_root = target_dir.path().to_path_buf();
+        seed_replace_target(&target_root, REPLACE_OLD_PATH, REPLACE_OLD_BYTES);
+        let ready = target_root.join("import-hold-ready");
+        let envs = [
+            ("GRAIN_E2E_IMPORT_HOLD", "moving-aside"),
+            (
+                "GRAIN_E2E_IMPORT_HOLD_READY",
+                ready.to_str().expect("ready path"),
+            ),
+        ];
+        let mut target = Daemon::start_with_root_env(target_dir, None, |_| {}, &envs);
+        target.wait_index_ready(Duration::from_secs(120));
+        let pid = target.pid();
+        let package_arg = package.to_str().expect("package path").to_string();
+        let log = target_root.join("import-hold-child.log");
+        let mut child = spawn_grain_child(
+            target.root(),
+            &[
+                "backup",
+                "import",
+                "--mode",
+                "replace",
+                "--yes",
+                "--from",
+                &package_arg,
+            ],
+            &[],
+            &log,
+        );
+        wait_for_seam(&ready, &mut child, Duration::from_secs(180), "replace hold");
+
+        // While the daemon writer is parked inside the move window every
+        // documented blocked command fails fast with E_BUSY.
+        let settings = grain_output(
+            target.root(),
+            &["settings", "set", "daemon.logKeepFiles", "3"],
+        );
+        assert_exit(&settings, 3, "settings set during import");
+        assert!(
+            stderr_text(&settings).contains("E_BUSY"),
+            "{}",
+            stderr_text(&settings)
+        );
+        let rebuild = grain_output(target.root(), &["index", "rebuild"]);
+        assert_exit(&rebuild, 3, "index rebuild during import");
+        assert!(
+            stderr_text(&rebuild).contains("E_BUSY"),
+            "{}",
+            stderr_text(&rebuild)
+        );
+        let doctor = grain_output(target.root(), &["doctor", "check"]);
+        assert_exit(&doctor, 3, "doctor check during import");
+        assert!(
+            stderr_text(&doctor).contains("E_BUSY"),
+            "{}",
+            stderr_text(&doctor)
+        );
+        let path_read = grain_output(target.root(), &["notes", "get", REPLACE_OLD_PATH]);
+        assert_exit(&path_read, 3, "path read during replace move window");
+        assert!(
+            stderr_text(&path_read).contains("E_BUSY"),
+            "搬移窗口按路径读必须 E_BUSY：{}",
+            stderr_text(&path_read)
+        );
+        let mcp_write = target.tool_call(
+            "kb_store",
+            json!({
+                "title": "Late Store",
+                "project": "grain",
+                "keywords": ["late"],
+                "tags": ["late"],
+                "body": "late store body should never land",
+            }),
+        );
+        assert_eq!(mcp_write["isError"], json!(true));
+        assert!(
+            tool_text(&mcp_write).contains("E_BUSY"),
+            "MCP kb_store 必须 E_BUSY：{}",
+            tool_text(&mcp_write)
+        );
+        // S-4 (verify): a second concurrent import is rejected immediately with
+        // E_BUSY instead of racing the writer queue (atomic import-slot claim).
+        let concurrent = grain_output(target.root(), &["backup", "import", "--from", &package_arg]);
+        assert_exit(&concurrent, 3, "concurrent backup import");
+        assert!(
+            stderr_text(&concurrent).contains("E_BUSY"),
+            "并发导入必须 E_BUSY：{}",
+            stderr_text(&concurrent)
+        );
+
+        // Release the held writer: the import completes; nothing rejected above
+        // is applied afterwards.
+        std::fs::remove_file(&ready).expect("release import");
+        let exit = wait_child_exit(&mut child, Duration::from_secs(120));
+        assert_eq!(exit, Some(0), "import exit code after release");
+        assert_eq!(target.pid(), pid, "import must not restart the daemon");
+        target.wait_index_ready(Duration::from_secs(120));
+
+        assert_eq!(
+            notes_list_total(&target),
+            json!(1),
+            "replace lands the package"
+        );
+        let old = grain_output(target.root(), &["notes", "get", REPLACE_OLD_PATH]);
+        assert_exit(&old, 3, "old note replaced");
+        let new = notes_get_json(&target, REPLACE_NEW_PATH);
+        assert!(new["body"]
+            .as_str()
+            .expect("body")
+            .contains(REPLACE_PACKAGE_MARK));
+        // Rejected business writes left no trace: no late note, settings intact.
+        let late = grain_output(
+            target.root(),
+            &[
+                "notes",
+                "search",
+                "late store body should never land",
+                "--json",
+            ],
+        );
+        assert_exit(&late, 1, "rejected kb_store must never be applied later");
+        let keep_output = grain_output(
+            target.root(),
+            &["settings", "get", "daemon.logKeepFiles", "--json"],
+        );
+        assert_exit(&keep_output, 0, "settings get after import");
+        assert_ne!(
+            stdout_text(&keep_output).trim(),
+            "3",
+            "rejected settings.set must never be applied later"
+        );
+        let backups = backup_snapshot_dirs(target.root());
+        assert_eq!(backups.len(), 1, "旧的 notes/secrets 保留在 backup-<ts>/");
+        assert_eq!(
+            std::fs::read(backups[0].join(REPLACE_OLD_PATH)).expect("old note"),
+            REPLACE_OLD_BYTES
+        );
+        assert!(
+            restore_site_dirs_e2e(target.root()).is_empty(),
+            "replace 后现场清理"
+        );
+        target.stop();
+        "导入期 settings/index/doctor/notes.get/kb_store → E_BUSY 且无迟到成功 通过".to_string()
+    });
+}
+
+/// Task 10.5: kill -9 in the middle of a merge converges at the next daemon
+/// start (intent recovery), produces no duplicate/half-written note, and the
+/// documented offline import retry then completes the package.
+#[test]
+fn backup_merge_kill_9_mid_import_converges_then_resumes() {
+    case(
+        "backup_merge_kill_9_mid_import_converges_then_resumes",
+        || {
+            let (_package_src, package) = offline_package_with_notes(&[
+                (
+                    "notes/grain/merge_a.md",
+                    merge_note_bytes("Merge A", &format!("merge a {ACCEPT16_MARK}"), ""),
+                ),
+                (
+                    "notes/grain/merge_b.md",
+                    merge_note_bytes("Merge B", &format!("merge b {ACCEPT16_MARK}"), ""),
+                ),
+            ]);
+            let target_dir = tempfile::tempdir().expect("target dir");
+            let target_root = target_dir.path().to_path_buf();
+            add_local_note(&target_root, "Merge Local", "local merge body");
+            let mut target = Daemon::start_with_root(target_dir, None, |_| {});
+            target.wait_index_ready(Duration::from_secs(120));
+            target.stop();
+
+            let ready = target_root.join("merge-crash-ready");
+            let log = target_root.join("merge-crash-child.log");
+            let package_arg = package.to_str().expect("package path");
+            let mut child = spawn_grain_child(
+                target.root(),
+                &["backup", "import", "--offline", "--from", package_arg],
+                &[
+                    ("GRAIN_E2E_MERGE_PAUSE", "after-first-write"),
+                    ("GRAIN_E2E_MERGE_READY", ready.to_str().expect("ready path")),
+                ],
+                &log,
+            );
+            wait_for_seam(&ready, &mut child, Duration::from_secs(120), "merge crash");
+            kill_pid(child.id());
+            let exit = wait_child_exit(&mut child, Duration::from_secs(30));
+            assert!(
+                exit.is_none() || exit != Some(0),
+                "killed merge must not report success"
+            );
+            assert_eq!(
+                restore_site_dirs_e2e(target.root()).len(),
+                1,
+                "mid-merge crash keeps the restore site for recovery"
+            );
+
+            // Startup recovery converges the intent state; no duplicate rows.
+            target.start_process();
+            target.wait_index_ready(Duration::from_secs(180));
+            let recovery_line = last_recovery_log_line(&target);
+            assert!(
+                !recovery_line.is_empty() && !recovery_line.contains("recovery 失败"),
+                "merge 崩溃后启动恢复必须成功：{recovery_line}"
+            );
+            assert!(
+                restore_site_dirs_e2e(target.root()).is_empty(),
+                "无 journal 的 merge 现场由启动恢复清理"
+            );
+            // Invariant after convergence: the authority rows exactly describe the
+            // notes on disk (no half-written note, no orphan row). The first file may
+            // have been forward-committed by intent recovery — that is documented.
+            let rows = authority_files_under(&target.data, "notes/");
+            let mut row_paths: Vec<String> = rows.iter().map(|row| row.path.clone()).collect();
+            row_paths.sort();
+            let mut disk_paths: Vec<String> = user_tree_e2e(target.root())
+                .into_iter()
+                .map(|(path, _)| path)
+                .filter(|path| path.starts_with("notes/"))
+                .collect();
+            disk_paths.sort();
+            assert_eq!(row_paths, disk_paths, "authority 行必须与磁盘笔记一致");
+            assert!(
+                (1..=2).contains(&row_paths.len()),
+                "崩溃时最多只写入第一个文件：{row_paths:?}"
+            );
+            for row in &rows {
+                let bytes = std::fs::read(target.root().join(&row.path)).expect("note file");
+                assert_eq!(sha256_hex(&bytes), row.sha256, "{} 不得半写入", row.path);
+            }
+            assert_eq!(notes_list_total(&target), json!(row_paths.len() as u64));
+            target.stop();
+
+            // A retry without `--on-conflict` does not silently overwrite the already
+            // imported note (its provenance bytes differ from the package bytes): the
+            // documented `E_CONFLICT` with zero writes.
+            let output = grain_output(
+                target.root(),
+                &["backup", "import", "--offline", "--from", package_arg],
+            );
+            assert_exit(&output, 3, "retry merge without conflict policy");
+            assert!(
+                stderr_text(&output).contains("E_CONFLICT"),
+                "重试必须返回 E_CONFLICT（不静默覆盖）：{}",
+                stderr_text(&output)
+            );
+
+            // The documented operator retry with `--on-conflict ours`: keep the
+            // already imported version, add the remaining package note, no duplicate.
+            let output = grain_output(
+                &target_root,
+                &[
+                    "backup",
+                    "import",
+                    "--offline",
+                    "--on-conflict",
+                    "ours",
+                    "--from",
+                    package_arg,
+                ],
+            );
+            assert_exit(&output, 0, "retry offline merge with --on-conflict ours");
+            target.start_process();
+            target.wait_index_ready(Duration::from_secs(180));
+            assert_eq!(notes_list_total(&target), json!(3), "local + 2 merged");
+            let rows = authority_files_under(&target.data, "notes/");
+            let mut paths: Vec<&str> = rows.iter().map(|row| row.path.as_str()).collect();
+            paths.sort_unstable();
+            assert_eq!(
+                paths,
+                vec![
+                    "notes/grain/local.md",
+                    "notes/grain/merge_a.md",
+                    "notes/grain/merge_b.md"
+                ],
+                "no duplicate authority rows after retry"
+            );
+            let search = stdout_json(
+                &grain_output(target.root(), &["notes", "search", ACCEPT16_MARK, "--json"]),
+                "search merged notes",
+            );
+            assert_eq!(
+                search["hits"].as_array().expect("hits").len(),
+                2,
+                "both package notes are searchable exactly once"
+            );
+            target.stop();
+            "merge 中途 kill -9 → 启动恢复收敛（行=文件、无半写入）→ 无策略重试 E_CONFLICT → ours 重试补齐 通过"
+            .to_string()
+        },
+    );
+}
+
+/// Task 10.5: kill -9 between the two curation phases. Startup recovery must
+/// preserve the `curation-pending.json` scene (doctor reports it, exit 3), and
+/// `--resume` still completes it afterwards.
+#[test]
+fn backup_curate_kill_9_between_phases_preserves_pending() {
+    case(
+        "backup_curate_kill_9_between_phases_preserves_pending",
+        || {
+            let (_package_src, package) = offline_package_with_notes(&[(
+                "notes/grain/curate_crash.md",
+                merge_note_bytes(
+                    "Curate Crash",
+                    &format!("curate crash {CURATE_PACKAGE_MARK}"),
+                    "",
+                ),
+            )]);
+            let target_dir = tempfile::tempdir().expect("target dir");
+            let target_root = target_dir.path().to_path_buf();
+            add_local_note(&target_root, "Curate Local", "local curate body");
+            let mut target = Daemon::start_with_root(target_dir, None, |_| {});
+            target.wait_index_ready(Duration::from_secs(120));
+            target.stop();
+            let before = user_content_snapshot(target.root());
+
+            let ready = target_root.join("curate-crash-ready");
+            let log = target_root.join("curate-crash-child.log");
+            let package_arg = package.to_str().expect("package path");
+            let mut child = spawn_grain_child(
+                target.root(),
+                &[
+                    "backup",
+                    "import",
+                    "--offline",
+                    "--curate",
+                    "--from",
+                    package_arg,
+                ],
+                &[
+                    ("GRAIN_E2E_CURATE_PAUSE", "after-pending"),
+                    (
+                        "GRAIN_E2E_CURATE_READY",
+                        ready.to_str().expect("ready path"),
+                    ),
+                ],
+                &log,
+            );
+            wait_for_seam(&ready, &mut child, Duration::from_secs(120), "curate crash");
+            kill_pid(child.id());
+            let _ = wait_child_exit(&mut child, Duration::from_secs(30));
+            assert_eq!(
+                user_content_snapshot(target.root()),
+                before,
+                "phase 1 零改动（用户数据）"
+            );
+            let sites = pending_curation_sites(target.root());
+            assert_eq!(sites.len(), 1, "崩溃后 pending 现场保留：{sites:?}");
+            assert!(!sites[0].join("journal.json").exists());
+
+            // Startup recovery skips the pending scene; doctor reports it (exit 3).
+            target.start_process();
+            target.wait_index_ready(Duration::from_secs(180));
+            assert_eq!(
+                pending_curation_sites(target.root()).len(),
+                1,
+                "启动恢复必须保留待梳理现场"
+            );
+            let doctor = grain_output(target.root(), &["doctor", "check"]);
+            assert_exit(&doctor, 3, "doctor reports pending curation");
+            let doctor_out = stdout_text(&doctor);
+            assert!(
+                doctor_out.contains("backup.curation_pending"),
+                "doctor 必须报告 backup.curation_pending：{doctor_out}"
+            );
+            target.stop();
+
+            // Write the curation binding and resume; the pending scene is cleaned.
+            let site = &sites[0];
+            let pending: Value = serde_json::from_slice(
+                &std::fs::read(site.join("curation-pending.json")).expect("pending json"),
+            )
+            .expect("pending json");
+            let restore_id = pending["restoreId"].as_str().expect("restoreId");
+            let curation = json!({
+                "v": 1,
+                "restoreId": restore_id,
+                "packageSha256": pending["packageSha256"],
+                "sourceSetSha256": pending["sourceSetSha256"],
+                "items": [],
+                "secrets": [],
+            });
+            std::fs::write(
+                site.join("curation.json"),
+                serde_json::to_vec_pretty(&curation).expect("curation json"),
+            )
+            .expect("write curation.json");
+            let output = grain_output(
+                target.root(),
+                &["backup", "import", "--offline", "--resume", restore_id],
+            );
+            assert_exit(&output, 0, "resume after between-phase crash");
+            assert!(
+                pending_curation_sites(target.root()).is_empty(),
+                "resume 后清理 pending 现场"
+            );
+            target.start_process();
+            target.wait_index_ready(Duration::from_secs(180));
+            assert_eq!(
+                notes_list_total(&target),
+                json!(2),
+                "local + curated import"
+            );
+            let search = stdout_json(
+                &grain_output(
+                    target.root(),
+                    &["notes", "search", CURATE_PACKAGE_MARK, "--json"],
+                ),
+                "search curated note",
+            );
+            assert_eq!(search["hits"].as_array().expect("hits").len(), 1);
+            target.stop();
+            "curate 两阶段之间 kill -9 → pending 保留 + doctor backup.curation_pending(exit 3) + resume 完成 通过"
+            .to_string()
+        },
+    );
+}
+
+/// Task 10.7: **informational** 50k-level merge/replace duration and
+/// write-blocking observation (no budget, no acceptance threshold).
+///
+/// Run explicitly:
+/// ```text
+/// cargo test -p grain --test e2e_acceptance -- --ignored --nocapture scale_50k_restore_observation
+/// ```
+/// `GRAIN_E2E_SCALE_NOTES` overrides the seeded target size (default 50000),
+/// `GRAIN_E2E_SCALE_PACKAGE_FILES` the replace package size (default 20000, the
+/// `§6.8` documented maximum content-file count).
+///
+/// Measured protocol (recorded in the JSON line):
+/// - `merge`: a 10-note package merged into a target data directory seeded with
+///   50k notes; duration is the whole `Engine::import_merge` call (read-only
+///   conflict pre-check over the 50k rows + writes + index commit). Because the
+///   daemon gate is held for the whole import, this duration is the write-block
+///   window upper bound.
+/// - `replace`: a 20k-note package (`§6.8` max content files) replaced into a
+///   data directory with 100 local notes; duration covers the directory swap,
+///   authority rebuild from 20k files and the full index rebuild.
+/// - A 50k-file package is **not representable** by the documented contract
+///   (`backup.maxBytes`/file count ≤20000), recorded as `fileLimit` instead of
+///   fabricating a measurement.
+#[test]
+#[ignore = "informational 50k observation (task 10.7); run explicitly with --ignored"]
+fn scale_50k_restore_observation() {
+    fn seed_rows(
+        root: &Path,
+        prefix: &str,
+        count: usize,
+        with_objects: bool,
+    ) -> (grain_core::Engine, u64) {
+        let data = DataDir::resolve_with(Some(root), None, None).expect("data dir");
+        data.ensure_runtime().expect("runtime dirs");
+        data.ensure_user_skeleton().expect("user skeleton");
+        let engine = grain_core::Engine::open(data).expect("engine");
+        let mut bytes_total = 0u64;
+        for index in 0..count {
+            let relative = format!("notes/grain/{prefix}-{index:05}.md");
+            let body = format!(
+                "---\ntitle: {prefix} {index}\nproject: grain\nkeywords: [scale]\ncreated: 2026-12-01\nupdated: 2026-12-01\n---\n\nbody {prefix} {index} marker{prefix}\n"
+            );
+            let bytes = body.into_bytes();
+            bytes_total += bytes.len() as u64;
+            seed_merge_notes_bytes(&engine, root, &relative, &bytes, with_objects);
+        }
+        (engine, bytes_total)
+    }
+
+    fn seed_merge_notes_bytes(
+        engine: &grain_core::Engine,
+        root: &Path,
+        relative: &str,
+        bytes: &[u8],
+        with_objects: bool,
+    ) {
+        let sha256 = if with_objects {
+            engine.objects().put(bytes).expect("object")
+        } else {
+            sha256_hex(bytes)
+        };
+        let absolute = root.join(relative);
+        if let Some(parent) = absolute.parent() {
+            std::fs::create_dir_all(parent).expect("create note dir");
+        }
+        std::fs::write(&absolute, bytes).expect("write note file");
+        engine
+            .authority()
+            .upsert_file(&FileRecord {
+                path: relative.to_string(),
+                domain: grain_core::types::Domain::Notes,
+                sha256,
+                size: bytes.len() as u64,
+                written_by: "ai".to_string(),
+                written_at: "2026-12-01T00:00:00.000Z".to_string(),
+            })
+            .expect("authority row");
+    }
+
+    let started_at = grain_core::layout::now_rfc3339();
+    let target_count: usize = std::env::var("GRAIN_E2E_SCALE_NOTES")
+        .ok()
+        .and_then(|value| value.parse().ok())
+        .unwrap_or(50_000);
+    let package_files: usize = std::env::var("GRAIN_E2E_SCALE_PACKAGE_FILES")
+        .ok()
+        .and_then(|value| value.parse().ok())
+        .unwrap_or(20_000);
+
+    // ---- Merge: 10-note package into a 50k-note target ----------------------
+    let merge_target_dir = tempfile::tempdir().expect("merge target dir");
+    let (merge_engine, target_bytes) =
+        seed_rows(merge_target_dir.path(), "scale", target_count, false);
+    let small_source_dir = tempfile::tempdir().expect("small source dir");
+    let (small_engine, small_bytes) = seed_rows(small_source_dir.path(), "pkg", 10, true);
+    let small_package_dir = tempfile::tempdir().expect("small package dir");
+    let small_package = small_package_dir.path().join("small.zip");
+    small_engine
+        .export_backup(&BackupExportRequest {
+            out: small_package.clone(),
+            part_max_bytes: None,
+            confirm: false,
+        })
+        .expect("export small package");
+    let merge_started = Instant::now();
+    let merge = merge_engine
+        .import_merge(&small_package, None)
+        .expect("merge observation import");
+    let merge_ms = merge_started.elapsed().as_millis() as u64;
+    let merged_notes =
+        merge.counts.notes_added + merge.counts.notes_overwritten + merge.counts.notes_same;
+
+    // ---- Replace: a 20k-note package (documented max) into a 100-note target
+    let replace_source_dir = tempfile::tempdir().expect("replace source dir");
+    let (replace_source, replace_source_bytes) =
+        seed_rows(replace_source_dir.path(), "repl", package_files, true);
+    let replace_package_dir = tempfile::tempdir().expect("replace package dir");
+    let replace_package = replace_package_dir.path().join("replace.zip");
+    replace_source
+        .export_backup(&BackupExportRequest {
+            out: replace_package.clone(),
+            part_max_bytes: None,
+            confirm: false,
+        })
+        .expect("export replace package");
+    let replace_target_dir = tempfile::tempdir().expect("replace target dir");
+    let (replace_target, local_bytes) = seed_rows(replace_target_dir.path(), "local", 100, true);
+    let replace_started = Instant::now();
+    let replace = replace_target
+        .import_replace(&replace_package, true)
+        .expect("replace observation import");
+    let replace_ms = replace_started.elapsed().as_millis() as u64;
+    let package_bytes = replace_package
+        .metadata()
+        .expect("replace package metadata")
+        .len();
+
+    println!(
+        "SCALE50K_RESTORE {}",
+        json!({
+            "v": 1,
+            "observedAt": started_at,
+            "platform": format!("{}-{}", std::env::consts::OS, std::env::consts::ARCH),
+            "informational": true,
+            "protocol": {
+                "gateHeldForWholeImport": true,
+                "writeBlockUpperBound": "merge duration (maintenance gate held for the whole import)",
+                "clock": "std::time::Instant around the engine entry; offline Engine path (no IPC overhead)",
+                "storage": "temporary directories",
+            },
+            "fileLimit": {
+                "maxContentFiles": grain_core::backup::MAX_CONTENT_FILES,
+                "requested": 50000,
+                "note": "a 50k-file package exceeds the documented limit; replace observation uses the maximum legal 20000 files",
+            },
+            "merge": {
+                "targetNotes": target_count,
+                "targetBytes": target_bytes,
+                "packageFiles": 10,
+                "packageBytes": small_bytes,
+                "durationMs": merge_ms,
+                "mergedNotes": merged_notes,
+                "indexStale": merge.index_stale,
+            },
+            "replace": {
+                "targetNotes": 100,
+                "localBytes": local_bytes,
+                "packageFileCount": package_files,
+                "packageBytes": package_bytes,
+                "durationMs": replace_ms,
+                "notes": replace.counts.notes,
+                "backupDirCreated": replace.backup_dir.is_some(),
+                "replaceSourceBytes": replace_source_bytes,
+            },
+        })
+    );
+}
+
+// ---------------------------------------------------------------------------
+// Verify round 1 (C1/W5/S7): daemon-path large-import watcher-drift regression
+// ---------------------------------------------------------------------------
+//
+// Verify C1 found that a daemon-path `--mode replace` moved whole `notes/`
+// trees without intents while the watcher classified the window as external
+// drift and `drift.restore`d the old object bytes over the fresh tree (command
+// still exited 0). These cases reproduce the large-package / daemon path (not
+// only `--offline`) with the debug hold seam keeping the window open longer than
+// `watch.debounceMs`, and assert: files equal the package byte-for-byte,
+// authority rows agree, and no `drift.restored` / drift evidence ever appears.
+
+const C1_REPLACE_MARK: &str = "c1bigreplacemarkx";
+const C1_MERGE_MARK: &str = "c1bigmergemarkx";
+const C1_KEEP_MARK: &str = "c1keepmarkx";
+
+/// `manifest.json` of a single-package zip (`files[]` path/sha256/bytes).
+fn package_manifest(zip_path: &Path) -> Value {
+    let file = std::fs::File::open(zip_path).expect("open package");
+    let mut archive = zip::ZipArchive::new(file).expect("zip archive");
+    let mut entry = archive
+        .by_name("manifest.json")
+        .expect("package manifest.json");
+    let mut bytes = Vec::new();
+    entry.read_to_end(&mut bytes).expect("read manifest");
+    serde_json::from_slice(&bytes).expect("manifest json")
+}
+
+/// Drift evidence directories under `.grain/drift/` (C1: must stay empty).
+fn drift_evidence_dirs(root: &Path) -> Vec<std::path::PathBuf> {
+    let data = DataDir::resolve_with(Some(root), None, None).expect("data dir");
+    let mut dirs: Vec<std::path::PathBuf> = std::fs::read_dir(data.drift_dir())
+        .map(|entries| {
+            entries
+                .flatten()
+                .filter(|entry| entry.file_type().map(|kind| kind.is_dir()).unwrap_or(false))
+                .map(|entry| entry.path())
+                .collect()
+        })
+        .unwrap_or_default();
+    dirs.sort();
+    dirs
+}
+
+/// Assert the watcher never evidence/restored anything during the import window
+/// (C1): no `drift.restored` log line and no drift evidence directory.
+fn assert_no_watcher_drift(daemon: &Daemon, what: &str) {
+    let log = std::fs::read_to_string(daemon.data.daemon_log_path()).unwrap_or_default();
+    assert!(
+        !log.contains("drift.restored"),
+        "{what}: watcher 不得在导入窗口 drift.restore（C1），daemon.log 片段：
+{log}"
+    );
+    let dirs = drift_evidence_dirs(daemon.root());
+    assert!(
+        dirs.is_empty(),
+        "{what}: watcher 不得在导入窗口写 drift 证据目录（C1）：{dirs:?}"
+    );
+}
+
+/// One canonical note per index (`notes/grain/<prefix>-NNNN.md`).
+fn many_notes(prefix: &str, count: usize, title: &str, body: &str) -> Vec<(String, Vec<u8>)> {
+    (0..count)
+        .map(|index| {
+            (
+                format!("notes/grain/{prefix}-{index:04}.md"),
+                merge_note_bytes(&format!("{title} {index}"), body, ""),
+            )
+        })
+        .collect()
+}
+
+fn seed_many(root: &Path, entries: &[(String, Vec<u8>)]) {
+    let seeded: Vec<(&str, &[u8])> = entries
+        .iter()
+        .map(|(path, bytes)| (path.as_str(), bytes.as_slice()))
+        .collect();
+    seed_merge_notes(root, &seeded);
+}
+
+/// Verify C1 regression: daemon-path replace of a 600-note package over a target
+/// with the same paths / different content must land the package bytes exactly,
+/// with no watcher `drift.restored` and no drift evidence.
+#[test]
+fn backup_daemon_replace_600_notes_no_watcher_drift() {
+    case("backup_daemon_replace_600_notes_no_watcher_drift", || {
+        const N: usize = 600;
+        let package_entries = many_notes(
+            "c1pkg",
+            N,
+            "C1 Package",
+            &format!("package replace body {C1_REPLACE_MARK}"),
+        );
+        let source_dir = tempfile::tempdir().expect("source dir");
+        let source_root = source_dir.path().to_path_buf();
+        seed_many(&source_root, &package_entries);
+        let mut source = Daemon::start_with_root(source_dir, None, |_| {});
+        source.wait_index_ready(Duration::from_secs(120));
+        let package_dir = tempfile::tempdir().expect("package dir");
+        let package = package_dir.path().join("c1-replace-600.zip");
+        export_package_cli_with_retry(&source, &package);
+        source.stop();
+        let manifest = package_manifest(&package);
+        let manifest_files: Vec<(String, String)> = manifest["files"]
+            .as_array()
+            .expect("files")
+            .iter()
+            .map(|file| {
+                (
+                    file["path"].as_str().expect("path").to_string(),
+                    file["sha256"].as_str().expect("sha256").to_string(),
+                )
+            })
+            .collect();
+        assert_eq!(manifest_files.len(), N);
+
+        // Target: same paths with different bytes + 50 old-only notes that the
+        // replace must remove; an aggressive watcher debounce makes the window
+        // observable deterministically.
+        let old_entries = many_notes("c1pkg", N, "C1 Old", "old replace body oldmarkx");
+        let extra_entries = many_notes("c1old", 50, "C1 Extra", "old extra body oldmarkx");
+        let target_dir = tempfile::tempdir().expect("target dir");
+        let target_root = target_dir.path().to_path_buf();
+        seed_many(&target_root, &old_entries);
+        seed_many(&target_root, &extra_entries);
+        let ready = target_root.join("c1-replace-hold-ready");
+        let envs = [
+            ("GRAIN_E2E_IMPORT_HOLD", "applying"),
+            (
+                "GRAIN_E2E_IMPORT_HOLD_READY",
+                ready.to_str().expect("ready path"),
+            ),
+        ];
+        let mut target = Daemon::start_with_root_env(
+            target_dir,
+            None,
+            |settings| {
+                settings
+                    .set("watch.debounceMs", json!(50))
+                    .expect("watch debounce");
+            },
+            &envs,
+        );
+        target.wait_index_ready(Duration::from_secs(120));
+        let package_arg = package.to_str().expect("package path").to_string();
+        std::thread::sleep(Duration::from_millis(200));
+        let log = target.root().join("c1-replace-child.log");
+        let mut child = spawn_grain_child(
+            target.root(),
+            &[
+                "backup",
+                "import",
+                "--mode",
+                "replace",
+                "--yes",
+                "--from",
+                &package_arg,
+            ],
+            &[],
+            &log,
+        );
+        wait_for_seam(
+            &ready,
+            &mut child,
+            Duration::from_secs(240),
+            "replace applying",
+        );
+        // The window is open (package trees landed, authority still old) for
+        // >2x debounce: the watcher candidate events must all be skipped.
+        std::thread::sleep(Duration::from_millis(1200));
+        assert_no_watcher_drift(&target, "replace applying 窗口内");
+        let path_read = grain_output(target.root(), &["notes", "get", &manifest_files[0].0]);
+        assert_exit(&path_read, 3, "replace 搬移窗口按路径读");
+        assert!(
+            stderr_text(&path_read).contains("E_BUSY"),
+            "{}",
+            stderr_text(&path_read)
+        );
+
+        std::fs::remove_file(&ready).expect("release import");
+        let exit = wait_child_exit(&mut child, Duration::from_secs(240));
+        assert_eq!(exit, Some(0), "replace exit code");
+        target.wait_index_ready(Duration::from_secs(180));
+        std::thread::sleep(Duration::from_millis(1500));
+
+        // Package bytes exactly on disk (old drift restore would fail here).
+        for (path, expected_sha) in &manifest_files {
+            let bytes = std::fs::read(target.root().join(path)).expect("imported file");
+            assert_eq!(
+                sha256_hex(&bytes),
+                *expected_sha,
+                "{path} 必须等于包内字节（不得被 watcher drift.restore 覆盖）"
+            );
+            assert!(
+                String::from_utf8_lossy(&bytes).contains(C1_REPLACE_MARK),
+                "{path} 必须是包内容而不是旧内容"
+            );
+        }
+        // Authority rows agree with the package.
+        let rows = authority_files_under(&target.data, "notes/");
+        assert_eq!(rows.len(), N, "authority 行数必须等于包文件数");
+        let row_map: std::collections::BTreeMap<String, String> = rows
+            .iter()
+            .map(|row| (row.path.clone(), row.sha256.clone()))
+            .collect();
+        for (path, expected_sha) in &manifest_files {
+            assert_eq!(
+                row_map.get(path),
+                Some(expected_sha),
+                "{path} 的 authority 行必须与包一致"
+            );
+        }
+        // Reads/search reflect the imported bytes.
+        assert_eq!(notes_list_total(&target), json!(N));
+        let search = stdout_json(
+            &grain_output(
+                target.root(),
+                &["notes", "search", C1_REPLACE_MARK, "--json"],
+            ),
+            "search imported package",
+        );
+        assert_eq!(
+            search["totalHits"],
+            json!(N),
+            "包内容必须全部可检索（旧内容不得覆盖）"
+        );
+        assert!(notes_get_json(&target, &manifest_files[0].0)["body"]
+            .as_str()
+            .expect("body")
+            .contains(C1_REPLACE_MARK));
+        let old_only = grain_output(
+            target.root(),
+            &["notes", "get", "notes/grain/c1old-0000.md"],
+        );
+        assert_exit(&old_only, 3, "旧-only 笔记被 replace 移除");
+        assert_no_watcher_drift(&target, "replace 完成并等 watcher 追平后");
+        let log_text = std::fs::read_to_string(target.data.daemon_log_path()).unwrap_or_default();
+        assert_eq!(
+            log_text.matches("import.replace_completed").count(),
+            1,
+            "replace 恰好完成一次"
+        );
+        target.stop();
+        format!(
+            "daemon replace {N} notes: files+authority 与包一致，drift.restored=0，证据目录=0 通过"
+        )
+    });
+}
+
+/// Verify C1 + W5: a daemon-path merge of a 600-note package must keep reads
+/// available while the maintenance gate is held (`kb_list`/`notes list`/`notes
+/// get`/`kb_search`), never expose half-written notes, and never let the watcher
+/// classify the per-file writes as drift.
+#[test]
+fn backup_daemon_merge_600_reads_and_no_watcher_drift() {
+    case("backup_daemon_merge_600_reads_and_no_watcher_drift", || {
+        const N: usize = 600;
+        let package_entries = many_notes(
+            "c1merge",
+            N,
+            "C1 Merge",
+            &format!("package merge body {C1_MERGE_MARK}"),
+        );
+        let source_dir = tempfile::tempdir().expect("source dir");
+        let source_root = source_dir.path().to_path_buf();
+        seed_many(&source_root, &package_entries);
+        let mut source = Daemon::start_with_root(source_dir, None, |_| {});
+        source.wait_index_ready(Duration::from_secs(120));
+        let package_dir = tempfile::tempdir().expect("package dir");
+        let package = package_dir.path().join("c1-merge-600.zip");
+        export_package_cli_with_retry(&source, &package);
+        source.stop();
+        let manifest = package_manifest(&package);
+        let manifest_files: Vec<(String, String)> = manifest["files"]
+            .as_array()
+            .expect("files")
+            .iter()
+            .map(|file| {
+                (
+                    file["path"].as_str().expect("path").to_string(),
+                    file["sha256"].as_str().expect("sha256").to_string(),
+                )
+            })
+            .collect();
+        assert_eq!(manifest_files.len(), N);
+
+        // Target: same 600 paths with different old bytes + one untouched local
+        // note used to prove reads keep working during the merge.
+        let target_dir = tempfile::tempdir().expect("target dir");
+        let target_root = target_dir.path().to_path_buf();
+        seed_many(
+            &target_root,
+            &many_notes("c1merge", N, "C1 Old", "old merge body oldmarkx"),
+        );
+        let keep = merge_note_bytes(
+            "C1 Keep Local",
+            &format!("keep local body {C1_KEEP_MARK}"),
+            "",
+        );
+        seed_merge_notes(&target_root, &[("notes/grain/keep.md", keep.as_slice())]);
+        let ready = target_root.join("c1-merge-hold-ready");
+        let envs = [
+            ("GRAIN_E2E_IMPORT_HOLD", "merge"),
+            (
+                "GRAIN_E2E_IMPORT_HOLD_READY",
+                ready.to_str().expect("ready path"),
+            ),
+        ];
+        let mut target = Daemon::start_with_root_env(
+            target_dir,
+            None,
+            |settings| {
+                settings
+                    .set("watch.debounceMs", json!(50))
+                    .expect("watch debounce");
+            },
+            &envs,
+        );
+        target.wait_index_ready(Duration::from_secs(120));
+        let package_arg = package.to_str().expect("package path").to_string();
+        std::thread::sleep(Duration::from_millis(200));
+        let log = target.root().join("c1-merge-child.log");
+        let mut child = spawn_grain_child(
+            target.root(),
+            &[
+                "backup",
+                "import",
+                "--mode",
+                "merge",
+                "--on-conflict",
+                "theirs",
+                "--from",
+                &package_arg,
+            ],
+            &[],
+            &log,
+        );
+        wait_for_seam(&ready, &mut child, Duration::from_secs(240), "merge hold");
+
+        // W5: reads keep working from the current generation/authority while the
+        // writer is mid-merge (maintenance gate held, no half-written note).
+        let list = stdout_json(
+            &grain_output(target.root(), &["notes", "list", "--json"]),
+            "notes list during merge",
+        );
+        assert_eq!(list["total"], json!(N + 1), "读继续用当前权威/旧索引");
+        let local_search = stdout_json(
+            &grain_output(target.root(), &["notes", "search", C1_KEEP_MARK, "--json"]),
+            "search local note during merge",
+        );
+        assert!(
+            !local_search["hits"].as_array().expect("hits").is_empty(),
+            "检索在 merge 写入期必须可用"
+        );
+        assert_eq!(
+            notes_get_json(&target, "notes/grain/keep.md")["body"],
+            json!(format!("keep local body {C1_KEEP_MARK}\n")),
+            "按路径读在 merge 写入期必须可用"
+        );
+        // MCP `kb_search` uses the same search surface as the read path.
+        let kb_search = target.tool_call("kb_search", json!({ "query": C1_KEEP_MARK }));
+        assert_ne!(
+            kb_search["isError"],
+            json!(true),
+            "MCP kb_search 在 merge 写入期必须可用：{kb_search}"
+        );
+        // No half-written observation: either the note is not visible yet or it
+        // parses as a complete note (old or new body), never a broken note.
+        let mid = grain_output(
+            target.root(),
+            &["notes", "get", &manifest_files[0].0, "--json"],
+        );
+        if mid.status.code() == Some(0) {
+            let note = stdout_json(&mid, "mid-merge notes get");
+            let body = note["body"].as_str().expect("body");
+            assert!(
+                body.contains(C1_MERGE_MARK) || body.contains("oldmarkx"),
+                "merge 写入期按路径读只能看到完整旧/新内容，不能半写入：{body}"
+            );
+        } else {
+            assert_eq!(mid.status.code(), Some(3), "可见性只能是存在或不存在");
+        }
+        std::thread::sleep(Duration::from_millis(1200));
+        assert_no_watcher_drift(&target, "merge 写入窗口内");
+
+        std::fs::remove_file(&ready).expect("release merge");
+        let exit = wait_child_exit(&mut child, Duration::from_secs(240));
+        if exit != Some(0) {
+            let child_log = std::fs::read_to_string(&log).unwrap_or_default();
+            panic!(
+                "merge exit code {exit:?}; child stderr:
+{child_log}"
+            );
+        }
+        target.wait_index_ready(Duration::from_secs(180));
+        std::thread::sleep(Duration::from_millis(1500));
+
+        // Merge `theirs` overwrites through the §5.2 canonical note writer, so the
+        // bytes may be a normalized render of the package note; assert the package
+        // content (marker) and that no old content survives.
+        for (path, _expected_sha) in &manifest_files {
+            let bytes = std::fs::read(target.root().join(path)).expect("merged file");
+            let text = String::from_utf8_lossy(&bytes);
+            assert!(
+                text.contains(C1_MERGE_MARK),
+                "{path} 必须合并为包内容（不得保留旧内容或被 drift.restore 覆盖）"
+            );
+            assert!(
+                !text.contains("oldmarkx"),
+                "{path} 不得残留旧内容（C1 会表现为旧内容覆盖新树）"
+            );
+        }
+        assert_eq!(notes_list_total(&target), json!(N + 1));
+        let rows = authority_files_under(&target.data, "notes/");
+        assert_eq!(rows.len(), N + 1);
+        let search = stdout_json(
+            &grain_output(target.root(), &["notes", "search", C1_MERGE_MARK, "--json"]),
+            "search merged package",
+        );
+        assert_eq!(search["totalHits"], json!(N));
+        assert_eq!(
+            notes_get_json(&target, "notes/grain/keep.md")["body"],
+            json!(format!("keep local body {C1_KEEP_MARK}\n")),
+            "未触及的本地笔记必须保持不变"
+        );
+        // The merge reports the documented result shape; `skipped` is omitted
+        // when nothing was skipped (W2, covered again by the CLI e2e below).
+        assert_no_watcher_drift(&target, "merge 完成并等 watcher 追平后");
+        target.stop();
+        format!("daemon merge {N} notes: 读可用 + 无半写入 + drift.restored=0 通过")
+    });
+}
+
+/// Verify C1 (resume/curate path): a daemon-path `--resume` of a 100-note
+/// curation applies under the same maintenance gate; reads stay available, no
+/// watcher drift/evidence appears, and the applied bytes equal the package.
+#[test]
+fn backup_daemon_curate_resume_100_no_watcher_drift() {
+    case("backup_daemon_curate_resume_100_no_watcher_drift", || {
+        const N: usize = 100;
+        let package_entries = many_notes(
+            "c1resume",
+            N,
+            "C1 Resume",
+            &format!("package resume body {C1_MERGE_MARK}"),
+        );
+        let source_dir = tempfile::tempdir().expect("source dir");
+        let source_root = source_dir.path().to_path_buf();
+        seed_many(&source_root, &package_entries);
+        let mut source = Daemon::start_with_root(source_dir, None, |_| {});
+        source.wait_index_ready(Duration::from_secs(120));
+        let package_dir = tempfile::tempdir().expect("package dir");
+        let package = package_dir.path().join("c1-resume-100.zip");
+        export_package_cli_with_retry(&source, &package);
+        source.stop();
+        let manifest = package_manifest(&package);
+        let manifest_files: Vec<(String, String)> = manifest["files"]
+            .as_array()
+            .expect("files")
+            .iter()
+            .map(|file| {
+                (
+                    file["path"].as_str().expect("path").to_string(),
+                    file["sha256"].as_str().expect("sha256").to_string(),
+                )
+            })
+            .collect();
+        assert_eq!(manifest_files.len(), N);
+
+        let target_dir = tempfile::tempdir().expect("target dir");
+        let target_root = target_dir.path().to_path_buf();
+        seed_many(
+            &target_root,
+            &many_notes("c1local", 10, "C1 Local", "local resume body localmarkx"),
+        );
+        let ready = target_root.join("c1-resume-hold-ready");
+        let envs = [
+            ("GRAIN_E2E_IMPORT_HOLD", "merge"),
+            (
+                "GRAIN_E2E_IMPORT_HOLD_READY",
+                ready.to_str().expect("ready path"),
+            ),
+        ];
+        let mut target = Daemon::start_with_root_env(
+            target_dir,
+            None,
+            |settings| {
+                settings
+                    .set("watch.debounceMs", json!(50))
+                    .expect("watch debounce");
+            },
+            &envs,
+        );
+        target.wait_index_ready(Duration::from_secs(120));
+        let package_arg = package.to_str().expect("package path");
+        let phase1 = grain_output(
+            target.root(),
+            &["backup", "import", "--curate", "--from", package_arg],
+        );
+        assert_exit(&phase1, 0, "daemon --curate phase 1");
+        let sites = pending_curation_sites(target.root());
+        assert_eq!(sites.len(), 1, "curate 现场：{sites:?}");
+        let pending: Value = serde_json::from_slice(
+            &std::fs::read(sites[0].join("curation-pending.json")).expect("pending json"),
+        )
+        .expect("pending json");
+        let restore_id = pending["restoreId"]
+            .as_str()
+            .expect("restoreId")
+            .to_string();
+        let curation = json!({
+            "v": 1,
+            "restoreId": restore_id,
+            "packageSha256": pending["packageSha256"],
+            "sourceSetSha256": pending["sourceSetSha256"],
+            "items": [],
+            "secrets": [],
+        });
+        std::fs::write(
+            sites[0].join("curation.json"),
+            serde_json::to_vec_pretty(&curation).expect("curation json"),
+        )
+        .expect("write curation.json");
+
+        let log = target.root().join("c1-resume-child.log");
+        let mut child = spawn_grain_child(
+            target.root(),
+            &["backup", "import", "--resume", &restore_id],
+            &[],
+            &log,
+        );
+        wait_for_seam(&ready, &mut child, Duration::from_secs(240), "resume hold");
+        let list = stdout_json(
+            &grain_output(target.root(), &["notes", "list", "--json"]),
+            "notes list during resume",
+        );
+        assert_eq!(list["total"], json!(10), "resume 写入期读继续可用");
+        std::thread::sleep(Duration::from_millis(1200));
+        assert_no_watcher_drift(&target, "resume 写入窗口内");
+        std::fs::remove_file(&ready).expect("release resume");
+        let exit = wait_child_exit(&mut child, Duration::from_secs(240));
+        assert_eq!(exit, Some(0), "resume exit code");
+        target.wait_index_ready(Duration::from_secs(180));
+        std::thread::sleep(Duration::from_millis(1500));
+
+        // Curation `add` writes new notes with provenance injected, so the
+        // imported bytes legitimately differ from the package bytes; assert the
+        // content marker, provenance and that no old/partial bytes remain.
+        for (path, _expected_sha) in &manifest_files {
+            let bytes = std::fs::read(target.root().join(path)).expect("resumed file");
+            let text = String::from_utf8_lossy(&bytes);
+            assert!(
+                text.contains(C1_MERGE_MARK),
+                "{path} 必须是包内容（curate add 会注入 provenance，不比较原字节 sha）"
+            );
+            assert!(
+                text.contains("original_path:"),
+                "{path} 必须是 curate add 写入并带 provenance"
+            );
+        }
+        assert_eq!(notes_list_total(&target), json!(10 + N));
+        assert!(pending_curation_sites(target.root()).is_empty());
+        assert_no_watcher_drift(&target, "resume 完成并等 watcher 追平后");
+        target.stop();
+        format!("daemon curate+resume {N} notes: 读可用 + drift.restored=0 通过")
+    });
+}
+
+/// Verify S7: process-level CLI contract branches for `backup import` —
+/// `--mode replace` without `--yes` exits 2 with `E_INVALID` and zero change;
+/// an unknown `--resume` site exits 3 with `E_NOT_FOUND` and zero change.
+#[test]
+fn backup_import_cli_contract_branches() {
+    case("backup_import_cli_contract_branches", || {
+        let (_package_dir, package) = offline_package_with_notes(&[(
+            "notes/grain/cli_contract.md",
+            merge_note_bytes("CLI Contract", &format!("cli {C1_KEEP_MARK}"), ""),
+        )]);
+        let target_dir = tempfile::tempdir().expect("target dir");
+        let target_root = target_dir.path().to_path_buf();
+        seed_merge_notes(
+            &target_root,
+            &[(
+                "notes/grain/local.md",
+                merge_note_bytes("Local", "local body", "").as_slice(),
+            )],
+        );
+        let mut target = Daemon::start_with_root(target_dir, None, |_| {});
+        target.wait_index_ready(Duration::from_secs(120));
+        let before = content_snapshot(target.root());
+        let package_arg = package.to_str().expect("package path");
+
+        // `--mode replace` without `--yes` → exit 2 / E_INVALID, zero change.
+        let output = run_grain_retry(
+            target.root(),
+            &[
+                "backup",
+                "import",
+                "--mode",
+                "replace",
+                "--from",
+                package_arg,
+            ],
+        );
+        assert_exit(&output, 2, "replace without --yes");
+        assert!(
+            stderr_text(&output).contains("E_INVALID"),
+            "无 --yes 必须 E_INVALID：{}",
+            stderr_text(&output)
+        );
+        assert_eq!(content_snapshot(target.root()), before, "无 --yes 零改动");
+
+        // Unknown `--resume` site → exit 3 / E_NOT_FOUND, zero change.
+        let unknown = "a".repeat(32);
+        let output = run_grain_retry(target.root(), &["backup", "import", "--resume", &unknown]);
+        assert_exit(&output, 3, "unknown resume site");
+        assert!(
+            stderr_text(&output).contains("E_NOT_FOUND"),
+            "未知现场必须 E_NOT_FOUND：{}",
+            stderr_text(&output)
+        );
+        assert_eq!(content_snapshot(target.root()), before, "未知现场零改动");
+
+        // `--curate` + `--mode replace` is rejected as invalid (merge semantics
+        // only) with zero change.
+        let output = run_grain_retry(
+            target.root(),
+            &[
+                "backup",
+                "import",
+                "--curate",
+                "--mode",
+                "replace",
+                "--from",
+                package_arg,
+            ],
+        );
+        assert_exit(&output, 2, "curate+replace");
+        assert_eq!(content_snapshot(target.root()), before);
+        assert!(
+            backup_snapshot_dirs(target.root()).is_empty(),
+            "被拒绝的分支不得创建 backup-<ts>"
+        );
+        target.stop();
+        "CLI 进程级：replace 无 --yes 退 2、未知 --resume 退 3、curate+replace 退 2，均零改动 通过"
+            .to_string()
+    });
+}
+
+/// Verify W-1 regression (real binary): a crashed replace site (`applying`) must
+/// be converged when the next `--offline` import opens the data directory, so the
+/// offline import is not silently rolled back by the following daemon start.
+#[test]
+fn backup_offline_converges_crashed_restore_site_before_import() {
+    case(
+        "backup_offline_converges_crashed_restore_site_before_import",
+        || {
+            // Package A crashes at `applying`; package B is the offline import.
+            let (_dir_a, package_a) = offline_package_with_notes(&[(
+                "notes/grain/crash-a.md",
+                merge_note_bytes("Crash A", "crash a body", ""),
+            )]);
+            let (_dir_b, package_b) = offline_package_with_notes(&[(
+                "notes/grain/after-crash.md",
+                merge_note_bytes("After Crash", &format!("after crash {C1_KEEP_MARK}"), ""),
+            )]);
+            let target_dir = tempfile::tempdir().expect("target dir");
+            let target_root = target_dir.path().to_path_buf();
+            seed_replace_target(&target_root, "notes/grain/local.md", REPLACE_OLD_BYTES);
+            let ready = target_root.join("w1-helper-ready");
+            let helper_log = target_root.join("w1-helper.log");
+            let log_file = std::fs::File::create(&helper_log).expect("helper log");
+            let mut child = Command::new(std::env::current_exe().expect("test binary path"))
+                .args([
+                    "--exact",
+                    "e2e_internal_replace_phase_crash_helper",
+                    "--ignored",
+                    "--test-threads=1",
+                ])
+                .env(REPLACE_HELPER_ROOT_ENV, &target_root)
+                .env(REPLACE_HELPER_PACKAGE_ENV, &package_a)
+                .env("GRAIN_E2E_REPLACE_PAUSE", "applying")
+                .env("GRAIN_E2E_REPLACE_READY", &ready)
+                .env_remove("GRAIN_HOME")
+                .stdin(Stdio::null())
+                .stdout(Stdio::null())
+                .stderr(Stdio::from(log_file))
+                .spawn()
+                .expect("spawn replace crash helper");
+            wait_for_seam(
+                &ready,
+                &mut child,
+                Duration::from_secs(120),
+                "applying crash",
+            );
+            kill_pid(child.id());
+            let _ = wait_child_exit(&mut child, Duration::from_secs(30));
+            assert!(ready.is_file());
+            let sites = restore_site_dirs_e2e(&target_root);
+            assert_eq!(sites.len(), 1, "crashed site kept: {sites:?}");
+            let journal: Value = serde_json::from_slice(
+                &std::fs::read(sites[0].join("journal.json")).expect("journal"),
+            )
+            .expect("journal json");
+            assert_eq!(journal["phase"], json!("applying"));
+
+            // Offline import of package B: the session must converge the crashed
+            // site first (rollback A) and then apply B.
+            let package_b_arg = package_b.to_str().expect("package path");
+            let output = grain_output(
+                &target_root,
+                &[
+                    "backup",
+                    "import",
+                    "--offline",
+                    "--mode",
+                    "replace",
+                    "--yes",
+                    "--from",
+                    package_b_arg,
+                ],
+            );
+            assert_exit(&output, 0, "offline import after crashed site");
+            assert!(
+                restore_site_dirs_e2e(&target_root).is_empty(),
+                "both the crashed site and the new restore site are cleaned"
+            );
+            assert_eq!(
+                std::fs::read(target_root.join("notes/grain/after-crash.md")).expect("B note"),
+                merge_note_bytes("After Crash", &format!("after crash {C1_KEEP_MARK}"), ""),
+                "package B content is on disk"
+            );
+            assert!(
+                !target_root.join("notes/grain/crash-a.md").exists(),
+                "the crashed package A content was rolled back, not merged forward"
+            );
+
+            // The next daemon start must NOT roll the offline import back. The
+            // offline convergence itself legitimately logged one rollback for the
+            // crashed site; the daemon-start portion must add none.
+            let rollback_events_before = std::fs::read_to_string(
+                DataDir::resolve_with(Some(&target_root), None, None)
+                    .expect("data dir")
+                    .daemon_log_path(),
+            )
+            .unwrap_or_default()
+            .matches("recovery.backup_site_rolled_back")
+            .count();
+            let mut target = Daemon::start_with_root(target_dir, None, |_| {});
+            target.wait_index_ready(Duration::from_secs(120));
+            let note = notes_get_json(&target, "notes/grain/after-crash.md");
+            assert!(
+                note["body"].as_str().expect("body").contains(C1_KEEP_MARK),
+                "offline import survives the next daemon start: {note}"
+            );
+            assert_eq!(notes_list_total(&target), json!(1));
+            let search = stdout_json(
+                &grain_output(target.root(), &["notes", "search", C1_KEEP_MARK, "--json"]),
+                "search offline-imported note",
+            );
+            assert_eq!(search["totalHits"], json!(1));
+            let log_text =
+                std::fs::read_to_string(target.data.daemon_log_path()).unwrap_or_default();
+            assert_eq!(
+                log_text.matches("recovery.backup_site_rolled_back").count(),
+                rollback_events_before,
+                "next daemon start must not roll the offline import back:\n{log_text}"
+            );
+            assert!(
+                !log_text.contains("drift.restored"),
+                "watcher must not touch the offline import:\n{log_text}"
+            );
+            let doctor = grain_output(target.root(), &["doctor", "check", "--json"]);
+            let doctor_text = stdout_text(&doctor);
+            assert!(
+                !doctor_text.contains("backup.restore_incomplete")
+                    && !doctor_text.contains("backup.rollback_failed"),
+                "doctor must not report an unconverged restore site: {doctor_text}"
+            );
+            target.stop();
+            "offline 导入先收敛 applying 崩溃现场 → daemon start 不回滚、无 rolled_back、doctor 无未收敛提示 通过"
+                .to_string()
+        },
+    );
+}
+
+/// Verify round 3 W-2.1 (real binary): startup recovery rolls back a replace that
+/// had landed a *different* vault; the running daemon must immediately report and
+/// unlock the restored old vault (no restart), because rollback invalidates the
+/// VaultManager cached at `Engine::open`.
+#[test]
+fn backup_vault_rollback_restores_vault_session_in_running_daemon() {
+    case(
+        "backup_vault_rollback_restores_vault_session_in_running_daemon",
+        || {
+            const OLD_PASSWORD: &str = "Old-Daemon-Rollback-Pass-9!";
+            const NEW_PASSWORD: &str = "New-Daemon-Rollback-Pass-9!";
+            const OLD_TITLE: &str = "Old Daemon Secret";
+            const NEW_TITLE: &str = "New Daemon Secret";
+            const OLD_VALUE: &str = "old-daemon-secret-value";
+            const NEW_VALUE: &str = "new-daemon-secret-value";
+            let agent_dir = tempfile::tempdir().expect("agent dir");
+            let agent_dir_text = agent_dir.path().to_string_lossy().into_owned();
+            let envs = vault_test_env(&agent_dir_text);
+
+            // Target: old vault + old secret (real vault, no unlock remains needed
+            // for the assertion path after the crash).
+            let target_dir = tempfile::tempdir().expect("target dir");
+            let mut target = Daemon::start_with_root_env(target_dir, None, |_| {}, &envs);
+            target.wait_index_ready(Duration::from_secs(120));
+            assert_exit(
+                &grain_cli(
+                    target.root(),
+                    &["vault", "init", "--password-stdin"],
+                    Some(OLD_PASSWORD),
+                    &envs,
+                ),
+                0,
+                "old vault init",
+            );
+            assert_exit(
+                &grain_cli(
+                    target.root(),
+                    &["vault", "unlock", "--password-stdin"],
+                    Some(OLD_PASSWORD),
+                    &envs,
+                ),
+                0,
+                "old vault unlock",
+            );
+            let old_payload = format!(
+                "{{\"v\":1,\"fields\":[{{\"key\":\"password\",\"value\":\"{OLD_VALUE}\"}}]}}"
+            );
+            assert_exit(
+                &grain_cli(
+                    target.root(),
+                    &["secret", "set", OLD_TITLE, "--fields-stdin"],
+                    Some(&old_payload),
+                    &envs,
+                ),
+                0,
+                "old secret set",
+            );
+            let old_status = stdout_json(
+                &grain_cli(target.root(), &["vault", "status", "--json"], None, &envs),
+                "old vault status",
+            );
+            let old_vault_id = old_status["vault"]["vaultId"]
+                .as_str()
+                .expect("old vaultId")
+                .to_string();
+            target.stop();
+
+            // Package with a *different* vault + secret.
+            let source_dir = tempfile::tempdir().expect("source dir");
+            let mut source = Daemon::start_with_root_env(source_dir, None, |_| {}, &envs);
+            source.wait_index_ready(Duration::from_secs(120));
+            assert_exit(
+                &grain_cli(
+                    source.root(),
+                    &["vault", "init", "--password-stdin"],
+                    Some(NEW_PASSWORD),
+                    &envs,
+                ),
+                0,
+                "new vault init",
+            );
+            assert_exit(
+                &grain_cli(
+                    source.root(),
+                    &["vault", "unlock", "--password-stdin"],
+                    Some(NEW_PASSWORD),
+                    &envs,
+                ),
+                0,
+                "new vault unlock",
+            );
+            let new_payload = format!(
+                "{{\"v\":1,\"fields\":[{{\"key\":\"password\",\"value\":\"{NEW_VALUE}\"}}]}}"
+            );
+            assert_exit(
+                &grain_cli(
+                    source.root(),
+                    &["secret", "set", NEW_TITLE, "--fields-stdin"],
+                    Some(&new_payload),
+                    &envs,
+                ),
+                0,
+                "new secret set",
+            );
+            let new_status = stdout_json(
+                &grain_cli(source.root(), &["vault", "status", "--json"], None, &envs),
+                "new vault status",
+            );
+            let new_vault_id = new_status["vault"]["vaultId"]
+                .as_str()
+                .expect("new vaultId")
+                .to_string();
+            let package_dir = tempfile::tempdir().expect("package dir");
+            let package = package_dir.path().join("vault-replace.zip");
+            export_package_cli_with_retry(&source, &package);
+            source.stop();
+
+            // Crash the replace at `applying`: old tree (old vault) in
+            // `backup-<ts>/`, package tree (new vault) live, journal `applying`.
+            let ready = target.root().join("w2-helper-ready");
+            let helper_log = target.root().join("w2-helper.log");
+            let log_file = std::fs::File::create(&helper_log).expect("helper log");
+            let mut child = Command::new(std::env::current_exe().expect("test binary path"))
+                .args([
+                    "--exact",
+                    "e2e_internal_replace_phase_crash_helper",
+                    "--ignored",
+                    "--test-threads=1",
+                ])
+                .env(REPLACE_HELPER_ROOT_ENV, target.root())
+                .env(REPLACE_HELPER_PACKAGE_ENV, &package)
+                .env("GRAIN_E2E_REPLACE_PAUSE", "applying")
+                .env("GRAIN_E2E_REPLACE_READY", &ready)
+                .env_remove("GRAIN_HOME")
+                .stdin(Stdio::null())
+                .stdout(Stdio::null())
+                .stderr(Stdio::from(log_file))
+                .spawn()
+                .expect("spawn replace crash helper");
+            wait_for_seam(
+                &ready,
+                &mut child,
+                Duration::from_secs(120),
+                "vault applying crash",
+            );
+            kill_pid(child.id());
+            let _ = wait_child_exit(&mut child, Duration::from_secs(30));
+            let live_meta: Value = serde_json::from_slice(
+                &std::fs::read(target.root().join("secrets/.vault/meta.json")).expect("live meta"),
+            )
+            .expect("live meta json");
+            assert_eq!(
+                live_meta["vaultId"],
+                json!(new_vault_id),
+                "crash precondition: the package (new) vault is live, old vault is in backup-<ts>/"
+            );
+
+            // Daemon starts: recovery rolls the crash back to the old vault. The
+            // same running process must then serve the restored vault (W-2.1).
+            target.start_process_with_env(&envs);
+            target.wait_index_ready(Duration::from_secs(180));
+            let pid = target.pid();
+            let status = stdout_json(
+                &grain_cli(target.root(), &["vault", "status", "--json"], None, &envs),
+                "vault status after recovery rollback",
+            );
+            assert_eq!(
+                status["vault"]["vaultId"],
+                json!(old_vault_id),
+                "W-2.1: rollback must invalidate the cached vault meta (no restart)"
+            );
+            assert_eq!(
+                target.pid(),
+                pid,
+                "no daemon restart between recovery and reads"
+            );
+            assert_exit(
+                &grain_cli(
+                    target.root(),
+                    &["vault", "unlock", "--password-stdin"],
+                    Some(OLD_PASSWORD),
+                    &envs,
+                ),
+                0,
+                "old master password unlocks after rollback",
+            );
+            let got = stdout_json(
+                &grain_cli(
+                    target.root(),
+                    &["secret", "get", OLD_TITLE, "--json"],
+                    None,
+                    &envs,
+                ),
+                "old secret after rollback",
+            );
+            assert_eq!(got["entry"]["fields"][0]["value"], json!(OLD_VALUE));
+            let new_secret = grain_cli(
+                target.root(),
+                &["secret", "get", NEW_TITLE, "--json"],
+                None,
+                &envs,
+            );
+            assert_exit(
+                &new_secret,
+                3,
+                "abandoned new secret is gone after rollback",
+            );
+            let log_text =
+                std::fs::read_to_string(target.data.daemon_log_path()).unwrap_or_default();
+            assert_eq!(
+                log_text.matches("recovery.backup_site_rolled_back").count(),
+                1,
+                "exactly one startup-recovery rollback of the crashed site"
+            );
+            assert!(
+                restore_site_dirs_e2e(target.root()).is_empty(),
+                "restore site cleaned after recovery"
+            );
+            target.stop();
+            format!(
+                "startup recovery rollback restored old vault {old_vault_id}；同进程 vault status/unlock/secret_get 正确（W-2.1）通过"
+            )
+        },
+    );
 }
