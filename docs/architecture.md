@@ -912,19 +912,21 @@ CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT NOT NULL);
 
 ### 6.8 备份导出与导入
 
-**导出** `grain backup export --out <zip|dir> [--part-max-bytes <n>]`：
+**导出** `grain backup export --out <zip|dir> [--part-max-bytes <n>] [--yes]`：
 - 内容：`manifest.json`（单包）或 `backup.json`（分包目录）+ `notes/**` + `secrets/**`（含 `secrets/.vault/**`）+ `authority.json`（仅现存 `files` 记录，不含回收站与对象字节）。
 - **不含** `.grain/` 其余内容（索引、审计、日志、设置、分享、同步状态）。
 - 流式写 zip 并同时计算逐文件 sha256；写完 fsync + 原子 rename。**一致性与并发**：导出只需在写锁内生成 `files` 行快照与清单（毫秒级），随后释放写锁，按快照 sha256 流式读不可变对象；`secrets/.vault/**` 不在 `files` 表，须在同一快照窗口按磁盘字节读取并校验；导出期间被快照引用的对象与 `.vault` 文件不得被 GC/清理（临时引用登记或 GC 排除近期对象）；源数据在导出期间变化不影响本次快照。**确定性写出**：条目按 `path` 码点升序、mtime 显式固定为 `createdAt`、权限显式固定 `0644`（目录 `0755`）、不写平台相关 extra 字段；`zip` 的默认 mtime 是"当前时间"、默认权限不固定，必须显式设置。同一内容在 Windows/Linux 产出字节一致的包（便于分享校验与去重）。
 - 读取端 MUST 支持 Zip64（第三方/历史包可能使用）；默认限额（单卷 ≤2 GiB、文件数 ≤20000）不依赖 Zip64；若 `backup.partMaxBytes` 配置到 >4 GiB−余量，写出端必须显式启用 Zip64（`large_file(true)`）。
 - 导出不需要解锁 vault（只搬运密文）；输出文件权限受限；覆盖已存在文件必须 `--yes`。
+- **未登记文件（`skipped`）**：`notes/**/*.md`、`secrets/*.md` 中**未登记**（不在 `files` 表）的漂移文件，以及内容域内为符号链接/逃逸项的条目，不进入包并计入返回的 `skipped` 计数，人类输出提示先 `index rebuild --accept-external` 收编；`secrets/.vault/**` 不在 `files` 表，其普通文件按本节内容条款**按磁盘字节入包**（只排除符号链接/逃逸项）。`manifest.files`/`backup.json.files` 与包内内容文件因此严格相等，`authority.json` 只含当前 `files` 记录。
+- **目标存在语义**：单包目标文件或分包目标目录已存在时，**无 `--yes` MUST 返回 `E_CONFLICT`**（`data.context.reason: target_exists`），目标字节/内容不变且不残留临时文件；`--yes` 才允许覆盖/替换。
 - **单包**：`--out` 以 `.zip` 结尾且总字节 ≤ `backup.partMaxBytes`（默认 2 GiB）→ 一个 zip，内含 `manifest.json`。
 - **分包目录**：总字节超过阈值或 `--out` 是目录 → 写多卷目录：
   - `backup.json` v1（顶层清单：`backupId`、`createdAt`、`counts`、完整 `files[]`、`parts[{name,bytes,sha256}]`）；
-  - `part-0001.zip`、`part-0002.zip`…（每卷 ≤ `backup.partMaxBytes`，卷内只放文件，不放清单；`authority.json` 只放在第 1 卷）；
+  - 卷名固定为 `part-<四位零填充序号>.zip`（`part-0001.zip` 起，`parts[]` 按名称升序）；每卷 ≤ `backup.partMaxBytes`，卷内只放内容文件与 `authority.json`（仅第 1 卷），不放清单；
   - 分包前先按计划计算总字节，超限且 `--out` 是文件 → `E_INVALID`（`context.reason: size_limit`，提示改用目录），**零写入**；
-  - 目标目录已存在时必须为空或带 `--yes`；`--yes` 先读旧 `backup.json`，导出成功后只删除旧 `parts[]` 中不再被新清单引用的 `part-*.zip`，不删除目录内其他文件。
-- **限额**：单文件 ≤64 MiB、单卷 ≤`backup.partMaxBytes`（默认 2 GiB）、总字节 ≤`backup.maxBytes`（默认 128 GiB）、文件数 ≤20000、卷数 ≤`backup.maxParts`（默认 64）、manifest/backup.json ≤8 MiB；超限 → `E_INVALID`（`context.reason: size_limit`）。
+  - 目标目录已存在时：无 `--yes` → `E_CONFLICT`（`target_exists`，不修改目录）；`--yes` 先读旧 `backup.json`，导出成功后**只删除旧 `parts[]` 中列出且新清单不再引用的 `part-*.zip`**，不删除目录内其它文件（命名/清理规则不作用于非 `part-NNNN.zip` 形态的文件）。**失败的 `--yes` 重导不得破坏已有可用包**：旧 `backup.json` 只能在新清单成功发布后被替换/删除；新清单尚未发布前失败，必须保留旧清单与旧卷，使上一份备份仍可按旧清单读取（新写出的临时卷清理即可）。
+- **限额**：单文件 ≤64 MiB、单卷 ≤`backup.partMaxBytes`（默认 2 GiB）、总字节 ≤`backup.maxBytes`（默认 128 GiB）、文件数 ≤20000、卷数 ≤`backup.maxParts`（默认 64）、manifest/backup.json ≤8 MiB（`authority.json` 防御性同限 8 MiB）；超限 → `E_INVALID`（`context.reason: size_limit`）。
 
 **导入** `grain backup import --from <zip|dir> [--offline]`；两阶段恢复用 `grain backup import --resume <restoreId> [--offline]`（现场已含包，`--from` 可省略）：
 - 单包：读 `manifest.json`；分包目录：读 `backup.json`，先按 `parts[]` 校验每卷 sha256/字节，再把各卷解到 `.grain/backup-restore/<restoreId>/data/`，最后用顶层 `files[]` 做逐文件校验（路径白名单、集合严格相等、各卷文件不重叠、sha256/bytes、zip-slip/符号链接、限额）。
@@ -1294,6 +1296,7 @@ CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT NOT NULL);
     - 规则：`remote` 只给布尔，远端 URL（含 userinfo/凭据）**不输出**；`backend=none` 返回 `repo.configured=false` 且**不 spawn git**（`git.available=false`、`version=null`，不得为探测版本启动子进程）；`git.available=false` 时 `version=null`。
   - `sync.init{remote}` → `{ok:true,backend:"git"}`；`sync.config{任意子集}` → `{ok:true,settings}`（只回显 `sync.*` 有效值）；`sync.pull`/`sync.push` → `{ok:true,result}`（`result` 为本次操作的结构化摘要，含 `op/result/at` 与受影响计数）；`sync.doctor` → `{ok,issues,checkedAt,durationMs,summary}`（issue code 见 §7.7）；`sync.trust` → `{host,fingerprint,written}`（未确认时 `E_INVALID`，见 §7.4 参数 `{host,force?,confirm?}`）。
 - 长任务（重建、备份、分享、合并）不设全局请求超时；客户端按需设置。
+- **`backup.export`（`p2-backup-export` 登记）**：参数 `{out,partMaxBytes?,confirm?}`，返回 `{createdAt,counts,bytes,parts?,skipped}`（`counts` 含 `notes`/`secrets`/`files`；`parts` 仅在分包时存在，元素为 `{name,bytes,sha256}`；`bytes` 为包内内容文件字节合计）。`confirm` 对应 CLI `--yes`；目标已存在且未确认 → `E_CONFLICT`（`data.context.reason: target_exists`），不修改目标。`skipped` 为未登记/符号链接等被排除的磁盘条目数（不进入包）。方法集以 `protocol.rs::IPC_METHODS` 为单一来源（登记见任务 7.1）；未登记方法仍 `E_UNSUPPORTED`。`backup.import` 由 `p2-backup-restore` 登记。
 - `ipc.mode` 控制本机通道：`auto`（默认）= Linux 用 AF_UNIX、Windows 用 `127.0.0.1` + Bearer；`socket` 在 Linux 强制 AF_UNIX（失败即启动失败）、在 Windows 不支持（启动失败并给出可操作原因）；`http` 强制回环 HTTP + Bearer。启动日志与 `daemon.json.ipcMode` 记录实际通道。
 - `share.*` 参数：`share.create{selection:{projects?,tags?,since?,withSecrets?},out?,remote?}`、`share.update{snapshotId,message?}`、`share.list{}`、`share.status{snapshotId}`、`share.delete{snapshotId,remote?,confirm?}`、`share.export{snapshotId,out,format?:zip\|dir,embedKey?,confirm?}`、`share.rotate{snapshotId}`、`share.key.show{snapshotId?\|keyId?}`、`share.key.export{snapshotId?\|keyId?,out,confirm?}`、`share.key.import{stagingId,file}`、`share.pull{source,kind?}`、`share.importFile{files,group?}`、`share.verify{stagingId}`、`share.staging.list{}`、`share.staging.inspect{stagingId}`、`share.clean{stagingId}`、`share.review{stagingId}`、`share.merge{stagingId,mode:"decisions"\|"curated"\|"force",decisions?,force?,dryRun?,keepStaging?,confirm?}`。
 - 列表方法（`notes.list`/`vault.list`/`drift.list`/`trash.list`）统一分页：`limit` 默认 100、上限 1000，`offset` 默认 0；越界返回空数组。`vault.list` 在无 vault 时返回空页（`entries:[]`、`total:0`，退出 0），结果按 `path` 升序；条目元数据从权威对象外壳读取（§5.5：不回退磁盘 `secrets/*.md`），不创建 `secrets/` 骨架、不解锁、不取写锁、不写审计。`vault.get`/`vault.set`/`vault.delete`/`vault.resolve` 与 MCP `secret_*` 同源实现（返回明文前需审计 fail-closed）；`p1-vault-core` 只提供 `vault.status/list/create/unlock/lock/passwd` 与 `vault.agent.create/list/revoke` 的底层能力。
@@ -1321,6 +1324,7 @@ CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT NOT NULL);
 - 不回显 token、密钥、明文、完整 argv、堆栈。
 - 检索零命中的 `E_NOT_FOUND` 额外带 `data.context.reason`：`no_results`（完整执行且确实没有）、`index_stale`（索引不完整）、`fallback_skipped`（兜底未执行）、`fallback_truncated`（兜底被截断）；文案规则见 §6.4，只有 `no_results` 才允许"知识库没有"。
 - 同步（`sync.*`）**不新增错误码**，只用上表既有码：参数/未配置/未确认信任 `E_INVALID`（`data.context.reason` 取 `remote_missing|detached_head|no_commits|not_ssh_remote|host_key_changed|confirmation_required|sync_not_configured`）；rebase 冲突与非快进 push `E_CONFLICT`（`data.items` 给出冲突路径；`non_fast_forward`）；git 不存在、超时、IO 失败、诊断输出截断标志、路径清单超限、收敛失败、SSH 工具失败 `E_IO`（`data.context.reason` 取 `git_unavailable|timeout|git_failed|git_spawn|paths_overflow|sync_converge|sync_read|sync_state_encode|sync_result_decode|index|dir_fsync_failed|ssh_unavailable|ssh_keyscan_failed|ssh_fingerprint_failed|ssh_tool_io|ssh_tool_failed|known_hosts_read`；`paths_overflow` 即 §6.7 流式路径清单上限，丢弃部分结果、未应用收敛；`sync_converge` 表示窗口收敛失败并置 stuck）；窗口卡住/维护中/同步单飞忙时 `E_BUSY`（`window_stuck|maintenance|sync_busy`；`sync_busy` = 已有手动/调度同步操作在进行且单飞 gate 等待超时，区别于 `window_stuck` 的“窗口未收敛”）；未登记 IPC 方法 `E_UNSUPPORTED`。诊断 stdout/stderr 被截断本身是内部标志，**不再**作为 `context.reason`；旧的 output_truncated reason 已移除，不得再产生。`§7.6` 退出码不变。
+- 备份导出（`backup.*`）**不新增错误码**，只用上表既有码：参数非法、限额或清单超限 `E_INVALID`（`data.context.reason: size_limit`；`backup.json` 写出阶段才发现超限时同样零残留）、目标已存在且未确认 `E_CONFLICT`（`target_exists`）、对象/`.vault` 字节缺失或哈希不符、磁盘满、目录 fsync 失败与其它 I/O 失败 `E_IO`（`object_integrity|vault_integrity|disk_full|dir_fsync_failed`，以及导出内部阶段 `backup_snapshot|backup_target|backup_plan|backup_write|backup_zip|part_overflow|cleanup_failed`）、维护门占用导致快照不可取 `E_BUSY`（`maintenance`）。`chmod`/`mkdir` 等平台级 reason 仅在对应系统调用失败时出现。`§7.6` 退出码不变。
 
 ### 7.6 退出码
 

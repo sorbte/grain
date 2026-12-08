@@ -1,0 +1,34 @@
+{
+  "task": "3-1.3/2.3 (dependency volume evaluation)",
+  "platform": "windows-x64",
+  "informational": true,
+  "description": "release `grain` binary size before/after the p2-backup-export change (zip dependency + export code)",
+  "measurement": {
+    "profile": "workspace [profile.release]: lto=\"thin\", codegen-units=1, strip=\"symbols\"",
+    "artifact": "target/release/grain.exe (single binary)",
+    "baselineTree": "committed HEAD 4d847160d433a78832938e39414f104451c37a6b via 'git archive HEAD' (same machine/profile)",
+    "baselineWorkaround": "baseline is built with CARGO_TARGET_DIR in an isolated work tree; current is built in the repository target dir",
+    "caveat": "informational volume check only; not a §9.1 performance budget. Both are shipped-artifact builds under [profile.release] (thin LTO, codegen-units=1, strip=symbols); sha256 may differ between builds due to embedded build/version metadata even for identical source."
+  },
+  "baseline": {
+    "path": "<path>/baseline-target/release/grain",
+    "bytes": 20094976,
+    "sha256": "27c4408f692a9edce19b5ce9c5a9cd65786480c00501b806895d731c99ea1963"
+  },
+  "current": {
+    "path": "<repo>/target/release/grain",
+    "bytes": 20449280,
+    "sha256": "f2328ab23ec8ccdb54efef3b1be3aa8695de5c745a6b13c49b0fc9501145bf98"
+  },
+  "deltaBytes": 354304,
+  "deltaPercent": 1.7631,
+  "commands": {
+    "baseline": "git archive HEAD | tar -x -> CARGO_TARGET_DIR=<path>/baseline-target cargo build --release -p grain",
+    "current": "cargo build --release -p grain"
+  },
+  "buildTimesMs": {
+    "baseline": 197414,
+    "current": 105556
+  },
+  "head": "4d847160d433a78832938e39414f104451c37a6b"
+}

@@ -1,0 +1,13 @@
+
+# command: cargo test -p grain --test e2e_acceptance backup_export -- --test-threads=1 --nocapture
+# exit: 0 elapsedMs: 20193
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.48s
+     Running tests/e2e_acceptance.rs (target/debug/build/grain/8f826f2b562ac050/out/e2e_acceptance-8f826f2b562ac050)
+
+running 2 tests
+test backup_export_single_package_strict_verifier ... E2E_CASE	backup_export_single_package_strict_verifier	pass	2264	单包 files=5 note_paths=2 bytes=2461 skipped_hint=ok 严格校验通过
+ok
+test backup_export_split_overwrite_and_disk_full ... E2E_CASE	backup_export_split_overwrite_and_disk_full	pass	17412	分包 parts=2->1 bytes=1731820->288640 覆盖/旧卷清理/无关文件保留/无--yes冲突/size_limit零写入/disk_full零写入 全部通过
+ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 32 filtered out; finished in 19.68s

@@ -44,7 +44,7 @@ P2「数据保命」要求“备份恢复、灾难重建”（`docs/architecture
 ## Impact
 
 - **代码**：新增 `crates/grain-core/src/backup/`（快照、清单、zip 写出、分包、确定性元数据）；`objects.rs`（快照 pin 注册表）；`engine/read.rs` 或新 `engine/backup.rs`（导出入口）；`protocol.rs`（`backup.export` 登记与参数/结果类型）；`grain-server/src/ipc.rs`（dispatch）；`grain-cli`（`backup` 命令组、human）；`layout.rs`（输出目录辅助/临时文件名）。
-- **依赖**：新增 `zip = "=9.9.0"`（preflight 已核对版本存在；MIT 许可、纯 Rust 生态；需评估二进制体积并记录）。不引入 flate2 之外的压缩依赖（zip 默认 miniz_oxide，确定性可预期）。
+- **依赖**：新增 `zip = "=9.9.0"`（preflight 已核对版本存在；MIT 许可、纯 Rust 生态；`default-features=false` + 纯 Rust 的 `deflate-flate2-zlib-rs` 后端，不引入其它压缩后端；需评估二进制体积并记录）。
 - **契约/文档**：先更新 `docs/architecture.md` §6.8/§7.4/§7.5；新增 `docs/p2-backup-export-acceptance.md` 与 `preflight/results/p2-backup-export/` 证据索引，登记 `docs/README.md`。
 - **架构不变量**：Markdown 事实源（按权威记录导出对象字节，不回读可能被外部改动的文件）；单写者（快照在写锁内、流式读不可变对象）；索引可重建（不进包）；密钥不落地（只搬 `.vault` 密文与 wrap，不解锁、不导明文）；MCP stateless 不变。
 - **双平台**：Windows（长路径、输出 ACL、`ReplaceFileW`/`MoveFileExW` 原子替换、NTFS 上 zip 元数据显式设置）；Linux（ext4、`0600/0700`、`rename` 后 fsync 父目录；目录 fsync 失败 `E_IO`/`dir_fsync_failed`）。两平台共同行为：包内路径一律 `/` 分隔、无符号链接、无平台 extra 字段。

@@ -289,6 +289,12 @@ pub fn ensure_private_dir(path: &Path) -> Result<()> {
 /// apply path (fail-closed: a path that cannot be *confirmed* private is fixed
 /// by the explicit DACL replacement, never silently accepted).
 pub fn set_private_perms(path: &Path, is_dir: bool) -> Result<()> {
+    if take_injected_private_perms_failure() {
+        return Err(GrainError::io_reason(
+            "chmod",
+            format!("设置权限失败（测试注入）{}: 模拟权限不足", path.display()),
+        ));
+    }
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
@@ -1051,6 +1057,24 @@ pub fn atomic_write(path: &Path, bytes: &[u8]) -> Result<()> {
     }
 }
 
+/// Persist the directory entry published by a caller-managed rename/replace.
+///
+/// [`atomic_write`] handles the durability of small in-memory writes; streaming
+/// writers (backup package parts, manifest files) create their temp file
+/// themselves but must still honour `§5.11`: on Linux a rename only publishes the
+/// entry, so the parent directory MUST be fsynced and a failure MUST surface as
+/// `E_IO`/`dir_fsync_failed` (never a false success). Windows has no documented
+/// directory fsync, so the flush is best effort and never fails the caller.
+pub fn persist_parent_after_rename(path: &Path) -> Result<()> {
+    let parent = path.parent().ok_or_else(|| {
+        GrainError::io_reason(
+            DIR_FSYNC_FAILED_REASON,
+            format!("路径没有父目录，无法确认目录持久化：{}", path.display()),
+        )
+    })?;
+    fsync_parent_after_rename(parent)
+}
+
 /// Persist the directory entry published by the rename.
 ///
 /// Linux: rename only publishes the entry; without a parent-directory fsync a
@@ -1107,6 +1131,88 @@ thread_local! {
 #[cfg(all(test, target_os = "linux"))]
 pub fn fail_next_dir_fsync() {
     FAIL_DIR_FSYNC.with(|flag| flag.set(1));
+}
+
+/// Test-only fault injection: the next [`replace_with_retry`] fails with a real
+/// `replace_failed` error whose message contains absolute paths (used by the
+/// backup-export error-sanitizer test, task W5).
+#[cfg(test)]
+pub fn fail_next_replace() {
+    fail_replace_on_calls(&[1]);
+}
+
+/// Test-only fault injection: allow `successes` calls of [`replace_with_retry`]
+/// and fail the following one (used to exercise the split-package publish-order
+/// rollback, W-1).
+#[cfg(test)]
+pub fn fail_replace_after(successes: u32) {
+    fail_replace_on_calls(&[successes.saturating_add(1)]);
+}
+
+/// Test-only fault injection: fail the `replace_with_retry` calls at the given
+/// 1-based positions relative to now (e.g. `[4, 5]` fails the 4th and 5th call;
+/// used by the WARNING-1 double-fault rollback test).
+#[cfg(test)]
+pub fn fail_replace_on_calls(calls: &[u32]) {
+    let base = REPLACE_CALLS.with(std::cell::Cell::get);
+    REPLACE_SCHEDULE.with(|schedule| {
+        let mut schedule = schedule.borrow_mut();
+        schedule.extend(calls.iter().map(|call| base.saturating_add(*call)));
+        schedule.sort_unstable();
+    });
+}
+
+#[cfg(test)]
+thread_local! {
+    static REPLACE_CALLS: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
+    static REPLACE_SCHEDULE: std::cell::RefCell<Vec<u32>> =
+        const { std::cell::RefCell::new(Vec::new()) };
+}
+
+#[cfg(test)]
+fn take_injected_replace_failure() -> bool {
+    let call = REPLACE_CALLS.with(|count| {
+        let next = count.get().saturating_add(1);
+        count.set(next);
+        next
+    });
+    REPLACE_SCHEDULE.with(|schedule| {
+        let mut schedule = schedule.borrow_mut();
+        if schedule.first() == Some(&call) {
+            schedule.remove(0);
+            true
+        } else {
+            false
+        }
+    })
+}
+
+#[cfg(not(test))]
+fn take_injected_replace_failure() -> bool {
+    false
+}
+
+/// Test-only fault injection: the next `set_private_perms` fails with a real
+/// `chmod`/`acl_apply`-shaped path-bearing error (backup-export W-2 sanitizer
+/// test).
+#[cfg(test)]
+pub fn fail_next_private_perms() {
+    FAIL_PRIVATE_PERMS.with(|flag| flag.set(true));
+}
+
+#[cfg(test)]
+thread_local! {
+    static FAIL_PRIVATE_PERMS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+#[cfg(test)]
+fn take_injected_private_perms_failure() -> bool {
+    FAIL_PRIVATE_PERMS.with(|flag| flag.replace(false))
+}
+
+#[cfg(not(test))]
+fn take_injected_private_perms_failure() -> bool {
+    false
 }
 
 /// Test-only fault injection: the next `count` [`atomic_write`] directory
@@ -1247,7 +1353,21 @@ fn rename_once(source: &Path, target: &Path) -> std::io::Result<()> {
 /// retry policy is shared: `FS_RETRY_ATTEMPTS` attempts with an exponential
 /// `FS_RETRY_MIN_MS`..=`FS_RETRY_MAX_MS` backoff. When the retries are exhausted
 /// the caller gets `E_IO` with the last OS error, never a false success.
+///
+/// The test-only injection [`fail_next_replace`] returns the same path-bearing
+/// `replace_failed` error the real implementation produces, so the backup-export
+/// boundary sanitizer (task W5) is exercised through the real call path.
 pub fn replace_with_retry(source: &Path, target: &Path) -> Result<()> {
+    if take_injected_replace_failure() {
+        return Err(GrainError::io_reason(
+            "replace_failed",
+            format!(
+                "原子替换失败（测试注入）{} -> {}: 模拟共享冲突",
+                source.display(),
+                target.display()
+            ),
+        ));
+    }
     let mut delay = FS_RETRY_MIN_MS;
     let mut last_error = None;
     for attempt in 0..FS_RETRY_ATTEMPTS {

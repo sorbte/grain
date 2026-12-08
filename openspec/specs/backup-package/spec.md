@@ -1,6 +1,10 @@
-# Spec Delta
+# backup-package Specification
 
-## ADDED Requirements
+## Purpose
+
+Defines the backup package Grain produces: contents and exclusions, manifests and the authority projection, single versus split packages, deterministic archive bytes, snapshot pinning, safe output handling, limits and the export error surface.
+
+## Requirements
 
 ### Requirement: Package contents and exclusions
 A backup package SHALL contain exactly the current content files (`notes/**`, `secrets/**`, including `secrets/.vault/**`) and the two metadata files (`authority.json`, plus `manifest.json` for a single package or `backup.json` for a split package). It MUST NOT contain other `.grain/` content (index, audit, logs, settings, shares, sync state), trash rows, object bytes, temporary files or symbolic links. Exporting SHALL NOT require unlocking the vault and MUST NOT decrypt or re-encrypt any secret; `secrets/.vault/**` SHALL be copied as ciphertext with a verified sha256.
@@ -50,9 +54,11 @@ The export SHALL compute the planned total bytes from the snapshot before writin
 ### Requirement: Deterministic archive bytes
 For the same content and metadata, export SHALL produce byte-identical output on repeated runs on the same platform: entries sorted by path code point, mtime fixed to `createdAt`, file permissions fixed to `0644` (directories `0755`), no platform-specific extra fields, forward-slash entry names, and a fixed compression level. Export SHALL be reproducible across Windows and Linux for the same content (cross-platform equality is a target verified only when both platform runs are recorded).
 
-#### Scenario: Two exports are byte-identical
-- **WHEN** the same unchanged data directory is exported twice to different output paths
+#### Scenario: Repeated export with identical metadata is byte-identical
+- **WHEN** the same unchanged content and the same metadata (`backupId`/`createdAt`) are exported twice to different output paths
 - **THEN** the two packages have identical sha256 and identical entry metadata
+
+> Normal exports take a fresh `backupId`/`createdAt` per run, so two ordinary exports are intentionally different packages; byte-identical output is required for identical content **and** metadata (as verified by the determinism spike), not for two independent runs.
 
 #### Scenario: Entry metadata is platform independent
 - **WHEN** the package is inspected

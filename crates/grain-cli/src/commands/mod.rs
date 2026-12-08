@@ -31,6 +31,7 @@ use crate::{
 };
 
 mod audit;
+mod backup;
 mod daemon;
 mod secret;
 mod sync;
@@ -77,9 +78,10 @@ const M_SYNC_PULL: &str = "sync.pull";
 const M_SYNC_PUSH: &str = "sync.push";
 const M_SYNC_DOCTOR: &str = "sync.doctor";
 const M_SYNC_TRUST: &str = "sync.trust";
+const M_BACKUP_EXPORT: &str = "backup.export";
 
 #[cfg(test)]
-const ALL_METHODS: [&str; 39] = [
+const ALL_METHODS: [&str; 40] = [
     M_NOTES_LIST,
     M_NOTES_GET,
     M_NOTES_SEARCH,
@@ -119,6 +121,7 @@ const ALL_METHODS: [&str; 39] = [
     M_SYNC_PUSH,
     M_SYNC_DOCTOR,
     M_SYNC_TRUST,
+    M_BACKUP_EXPORT,
 ];
 
 /// Execute an ordinary command and return the documented exit code.
@@ -226,6 +229,10 @@ fn dispatch(cli: &Cli) -> Result<i32> {
         Command::Sync(cmd) => {
             let data_dir = resolve_data_dir(cli)?;
             sync::run(&data_dir, &cmd.command)
+        }
+        Command::Backup(cmd) => {
+            let data_dir = resolve_data_dir(cli)?;
+            backup::run(&data_dir, &cmd.command)
         }
     }
 }

@@ -77,6 +77,8 @@ pub enum Command {
     Secret(SecretCmd),
     /// Git sync backend (`init`/`config`/`pull`/`push`/`status`/`doctor`/`trust-host`).
     Sync(SyncCmd),
+    /// Backup package export (`backup export`; import belongs to a later change).
+    Backup(BackupCmd),
     /// Print the built-in usage manual (same source as MCP `kb_man`).
     Skill,
     /// Deterministic search/index benchmark in a temporary directory.
@@ -533,6 +535,36 @@ pub enum SyncSub {
     },
 }
 
+/// `grain backup ...`: backup package commands (`docs/architecture.md` §6.8).
+///
+/// Only the export half exists in `p2-backup-export`; `backup import` and
+/// `--offline` restore belong to `p2-backup-restore`. Export is a write command,
+/// so `--json` is not registered (passing it is an unknown option, exit 2).
+#[derive(Debug, Clone, Args)]
+pub struct BackupCmd {
+    #[command(subcommand)]
+    pub command: BackupSub,
+}
+
+#[derive(Debug, Clone, Subcommand)]
+pub enum BackupSub {
+    /// Export a backup package (single `.zip` or split directory).
+    ///
+    /// Long task: no global request timeout. Existing targets require `--yes`
+    /// (otherwise `E_CONFLICT`, exit 3).
+    Export {
+        /// `.zip` path for a single package, or a directory for a split package.
+        #[arg(long, value_name = "ZIP|DIR")]
+        out: PathBuf,
+        /// Split volume limit override (1 MiB–64 GiB); a small value forces parts.
+        #[arg(long = "part-max-bytes", value_name = "BYTES")]
+        part_max_bytes: Option<u64>,
+        /// Replace an existing target and remove stale old `part-NNNN.zip` volumes.
+        #[arg(long)]
+        yes: bool,
+    },
+}
+
 #[derive(Debug, Clone, Args)]
 pub struct BenchCmd {
     /// 生成确定性语料的文档数（`--corpus` 只读模式忽略此项）。
@@ -660,7 +692,7 @@ fn exit_clap_error(error: clap::Error) -> ! {
             let _ = error.print();
             eprintln!();
             eprintln!(
-                "可用命令：notes, index, doctor, settings, daemon, mcp, drift, trash, disk, audit, vault, secret, sync, skill, bench"
+                "可用命令：notes, index, doctor, settings, daemon, mcp, drift, trash, disk, audit, vault, secret, sync, backup, skill, bench"
             );
             eprintln!("查看子命令选项：grain <命令> --help");
             std::process::exit(2);

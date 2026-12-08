@@ -28,11 +28,12 @@ use grain_core::layout::DataDir;
 use grain_core::platform;
 use grain_core::protocol::{
     method_not_found_response, AuditLine, AuditSummaryParams, AuditSummaryResult, AuditTailParams,
-    AuditTailResult, DoctorParams, DriftRestoreParams, JsonRpcRequest, JsonRpcResponse, PageParams,
-    PathParams, PurgeParams, RebuildParams, RotateTokenResult, SettingsGetParams,
-    SettingsSetParams, SyncInitParams, TrashRestoreParams, TsParams, VaultAgentCreateParams,
-    VaultAgentRevokeParams, VaultCreateParams, VaultPasswdParams, VaultUnlockParams, IPC_METHODS,
-    JSONRPC_INVALID_PARAMS, JSONRPC_METHOD_NOT_FOUND, JSONRPC_SERVER_ERROR,
+    AuditTailResult, BackupExportParams, DoctorParams, DriftRestoreParams, JsonRpcRequest,
+    JsonRpcResponse, PageParams, PathParams, PurgeParams, RebuildParams, RotateTokenResult,
+    SettingsGetParams, SettingsSetParams, SyncInitParams, TrashRestoreParams, TsParams,
+    VaultAgentCreateParams, VaultAgentRevokeParams, VaultCreateParams, VaultPasswdParams,
+    VaultUnlockParams, IPC_METHODS, JSONRPC_INVALID_PARAMS, JSONRPC_METHOD_NOT_FOUND,
+    JSONRPC_SERVER_ERROR,
 };
 use grain_core::sync::{SyncConfigParams, SyncTrustParams};
 use grain_core::types::{ListQuery, McpInfo, SearchQuery};
@@ -43,7 +44,7 @@ use tokio::io::{AsyncBufRead, AsyncBufReadExt, AsyncRead, AsyncWrite, AsyncWrite
 use tokio::sync::watch;
 
 use crate::daemon::DaemonState;
-use crate::writer::{run_blocking, WriteOp};
+use crate::writer::{busy_error as writer_busy_error, run_blocking, WriteOp};
 
 /// Linux `sun_path` is 108 bytes including the trailing NUL; leave headroom.
 #[cfg(unix)]
@@ -895,6 +896,49 @@ async fn dispatch(
                 .submit_maintenance(WriteOp::SyncTrust { params })
                 .await
         }
+        // ---------------------------------------------------------------
+        // Backup export (`§6.8`/`§7.4`, `p2-backup-export`). Two-phase on
+        // purpose: the writer thread only runs the millisecond snapshot, then
+        // the streaming phase runs on the blocking pool with the write lock
+        // released (business reads/writes stay available).
+        // ---------------------------------------------------------------
+        "backup.export" => {
+            let params: BackupExportParams = match request.params_as() {
+                Ok(params) => params,
+                Err(error) => return (error_response(id, &error), false),
+            };
+            if params.out.trim().is_empty() {
+                let error = GrainError::invalid_field("out", "out 不能为空");
+                return (error_response(id, &error), false);
+            }
+            let export_request = grain_core::backup::BackupExportRequest {
+                out: std::path::PathBuf::from(&params.out),
+                part_max_bytes: params.part_max_bytes,
+                confirm: params.confirm,
+            };
+            // local-daemon spec: `E_BUSY` only when the snapshot itself cannot
+            // be taken. Fail fast instead of queueing behind a long rebuild/
+            // import/sync operation (the job would otherwise succeed after the
+            // maintenance gate was released).
+            if state.writer.maintenance_gate_active() || state.engine.maintenance_active() {
+                return (error_response(id, &writer_busy_error()), false);
+            }
+            let snapshot = match state.writer.backup_snapshot().await {
+                Ok(snapshot) => snapshot,
+                Err(error) => return (error_response(id, &error), false),
+            };
+            let engine = state.engine.clone();
+            match run_blocking(engine, move |engine| {
+                engine.export_backup_from_snapshot(snapshot, &export_request)
+            })
+            .await
+            {
+                Ok(result) => serde_json::to_value(result).map_err(|error| {
+                    GrainError::io_reason("ipc_encode", format!("序列化 IPC 结果失败: {error}"))
+                }),
+                Err(error) => Err(error),
+            }
+        }
         other if IPC_METHODS.contains(&other) => Err(GrainError::unsupported(format!(
             "P0 尚未实现 IPC 方法：{other}（计划在后续阶段提供）"
         ))),
@@ -1177,6 +1221,83 @@ mod tests {
         for key in ["host", "fingerprint", "written"] {
             assert!(trust_json.get(key).is_some(), "sync.trust 缺少 {key}");
         }
+    }
+
+    /// `§7.4`/`§6.8` (`p2-backup-export`, task 7.1): `backup.export` is
+    /// registered exactly once, its params deserialize, and the result JSON is
+    /// the documented `{createdAt,counts,bytes,parts?,skipped}` shape. Unknown
+    /// methods still map to `E_UNSUPPORTED`.
+    #[test]
+    fn backup_export_ipc_method_and_result_shape_match_architecture() {
+        assert!(IPC_METHODS.contains(&"backup.export"));
+        assert_eq!(
+            IPC_METHODS
+                .iter()
+                .filter(|method| **method == "backup.export")
+                .count(),
+            1,
+            "backup.export 只能登记一次"
+        );
+        // Only the export half is in this change; `backup.import` belongs to
+        // `p2-backup-restore` and must stay unregistered here.
+        assert!(!IPC_METHODS.contains(&"backup.import"));
+
+        // Params: `{out,partMaxBytes?,confirm?}`.
+        let params: BackupExportParams = serde_json::from_value(json!({
+            "out": "parts",
+            "partMaxBytes": 1048576,
+            "confirm": true
+        }))
+        .unwrap();
+        assert_eq!(params.out, "parts");
+        assert_eq!(params.part_max_bytes, Some(1_048_576));
+        assert!(params.confirm);
+        let params: BackupExportParams = serde_json::from_value(json!({"out": "b.zip"})).unwrap();
+        assert_eq!(params.part_max_bytes, None);
+        assert!(!params.confirm);
+
+        // Result: the documented top-level keys; `parts` is omitted for a
+        // single package and carries `{name,bytes,sha256}` for split volumes.
+        let result = grain_core::backup::BackupExportResult {
+            created_at: "2026-01-02T03:04:06.000Z".to_string(),
+            counts: grain_core::backup::BackupCounts {
+                notes: 2,
+                secrets: 1,
+                files: 3,
+            },
+            bytes: 42,
+            parts: None,
+            skipped: 1,
+        };
+        let value = serde_json::to_value(&result).unwrap();
+        for key in ["createdAt", "counts", "bytes", "skipped"] {
+            assert!(value.get(key).is_some(), "backup.export 结果缺少 {key}");
+        }
+        assert_eq!(
+            value["counts"],
+            json!({"notes": 2, "secrets": 1, "files": 3})
+        );
+        assert!(
+            value.get("parts").is_none(),
+            "单包不得输出 parts 字段：{value}"
+        );
+
+        let split = grain_core::backup::BackupExportResult {
+            parts: Some(vec![grain_core::backup::BackupPart {
+                name: "part-0001.zip".to_string(),
+                bytes: 10,
+                sha256: "ab".repeat(32),
+            }]),
+            ..result
+        };
+        let value = serde_json::to_value(&split).unwrap();
+        assert_eq!(value["parts"][0]["name"], json!("part-0001.zip"));
+        assert_eq!(value["parts"][0]["bytes"], json!(10));
+        assert_eq!(value["parts"][0]["sha256"], json!("ab".repeat(32)));
+
+        // Unknown methods still map to E_UNSUPPORTED (§7.4).
+        let response = method_not_found_response(Value::from(9), "no.such.backup");
+        assert_eq!(response.to_grain_error().code, ErrorCode::Unsupported);
     }
 
     /// Every `context.reason` literal produced by the sync IPC surface of this

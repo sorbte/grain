@@ -29,6 +29,7 @@
 //! loopback port written to that directory's `.grain/settings.json` (the machine
 //! default port may be occupied, e.g. by `wslrelay.exe`).
 
+use std::collections::BTreeMap;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
@@ -5489,5 +5490,684 @@ fn cli_secret_flow() {
         daemon.stop();
         "set/list/get/delete/restore + vault get 全链路；stdout 纪律/退出码/审计 cli 通道正确"
             .to_string()
+    });
+}
+
+// ---------------------------------------------------------------------------
+// Backup export acceptance (`p2-backup-export` tasks 8.1/8.2)
+//
+// The verifier below is deliberately independent of the export implementation:
+// it reads the produced zip/`backup.json` with the `zip` crate, recomputes every
+// sha256/byte count from the data directory itself and re-asserts the documented
+// package format (`docs/architecture.md` §5.13/§6.8). It never calls
+// `grain_core::backup` helpers.
+// ---------------------------------------------------------------------------
+
+/// Read every regular file under `dir` (recursively, `/`-joined names) and hash
+/// them independently; symbolic links / non-files make the test fail.
+fn read_tree_files(dir: &Path, prefix: &str, out: &mut BTreeMap<String, Vec<u8>>) {
+    let entries = match std::fs::read_dir(dir) {
+        Ok(entries) => entries,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return,
+        Err(error) => panic!("读取 {} 失败：{error}", dir.display()),
+    };
+    for entry in entries {
+        let entry = entry.expect("dir entry");
+        let name = entry
+            .file_name()
+            .to_str()
+            .unwrap_or_else(|| panic!("非 UTF-8 文件名：{:?}", entry.file_name()))
+            .to_string();
+        let relative = format!("{prefix}/{name}");
+        let file_type = entry.file_type().expect("file type");
+        assert!(!file_type.is_symlink(), "{relative} 不得是符号链接");
+        if file_type.is_dir() {
+            read_tree_files(&entry.path(), &relative, out);
+        } else if file_type.is_file() {
+            out.insert(relative, std::fs::read(entry.path()).expect("read file"));
+        }
+    }
+}
+
+/// Expected package content: the current note files on disk (source of truth)
+/// plus every `secrets/.vault/**` ciphertext file.
+fn expected_package_content(root: &Path, note_paths: &[String]) -> BTreeMap<String, Vec<u8>> {
+    let mut expected = BTreeMap::new();
+    for path in note_paths {
+        let bytes = std::fs::read(root.join(path))
+            .unwrap_or_else(|error| panic!("读取源笔记 {path} 失败：{error}"));
+        expected.insert(path.clone(), bytes);
+    }
+    read_tree_files(
+        &root.join("secrets/.vault"),
+        "secrets/.vault",
+        &mut expected,
+    );
+    expected
+}
+
+/// Read all entries of a zip into `(names in archive order, file bytes)`.
+fn read_zip_entries(path: &Path) -> (Vec<String>, BTreeMap<String, Vec<u8>>) {
+    let file = std::fs::File::open(path)
+        .unwrap_or_else(|error| panic!("打开 zip {} 失败：{error}", path.display()));
+    let mut archive = zip::ZipArchive::new(file)
+        .unwrap_or_else(|error| panic!("解析 zip {} 失败：{error}", path.display()));
+    let mut names = Vec::new();
+    let mut files = BTreeMap::new();
+    for index in 0..archive.len() {
+        let mut entry = archive.by_index(index).expect("zip entry");
+        let name = entry.name().expect("zip entry name").to_string();
+        assert!(!entry.is_dir(), "备份包不得写显式目录条目：{name}");
+        let mut bytes = Vec::new();
+        entry.read_to_end(&mut bytes).expect("read zip entry");
+        names.push(name.clone());
+        files.insert(name, bytes);
+    }
+    (names, files)
+}
+
+/// Strict verifier for a single-package export (`manifest.json`).
+fn verify_single_package(zip_path: &Path, root: &Path, note_paths: &[String]) -> (usize, u64) {
+    let expected = expected_package_content(root, note_paths);
+    let (names, files) = read_zip_entries(zip_path);
+
+    // Determinism rule: entries sorted by path code point, no host extras.
+    let mut sorted = names.clone();
+    sorted.sort();
+    assert_eq!(names, sorted, "zip 条目必须按 path 码点升序");
+
+    let manifest_bytes = files
+        .get("manifest.json")
+        .unwrap_or_else(|| panic!("单包缺少 manifest.json：{names:?}"))
+        .clone();
+    let authority_bytes = files
+        .get("authority.json")
+        .unwrap_or_else(|| panic!("单包缺少 authority.json：{names:?}"))
+        .clone();
+    assert_eq!(
+        names
+            .iter()
+            .filter(|name| *name == "authority.json")
+            .count(),
+        1
+    );
+
+    // Content entries (everything except the two metadata files) must be exactly
+    // the expected set from the data directory.
+    let mut content: BTreeMap<String, Vec<u8>> = BTreeMap::new();
+    for (name, bytes) in &files {
+        if name == "manifest.json" || name == "authority.json" {
+            continue;
+        }
+        assert!(
+            !name.starts_with(".grain/") && !name.contains("objects/") && !name.contains("index"),
+            "备份包不得包含 .grain/ 索引/对象/审计内容：{name}"
+        );
+        content.insert(name.clone(), bytes.clone());
+    }
+    assert_eq!(
+        content.keys().cloned().collect::<Vec<_>>(),
+        expected.keys().cloned().collect::<Vec<_>>(),
+        "包内内容文件集合必须与数据目录当前内容严格相等"
+    );
+    for (name, bytes) in &expected {
+        assert_eq!(&content[name], bytes, "包内 {name} 字节必须与源文件一致");
+    }
+
+    // manifest.json (§5.13): kind/v/id/createdAt/counts/files sorted by path.
+    let manifest: Value = serde_json::from_slice(&manifest_bytes).expect("manifest.json JSON");
+    assert_eq!(manifest["kind"], json!("backup"));
+    assert_eq!(manifest["v"], json!(1));
+    let backup_id = manifest["backupId"].as_str().expect("backupId");
+    assert_eq!(backup_id.len(), 32);
+    assert!(backup_id.chars().all(|ch| ch.is_ascii_hexdigit()));
+    let created_at = manifest["createdAt"].as_str().expect("createdAt");
+    assert!(
+        created_at.ends_with('Z') && created_at.contains('T'),
+        "createdAt 必须是 RFC3339 UTC：{created_at}"
+    );
+    let listed = manifest["files"].as_array().expect("files[]");
+    let listed_paths: Vec<String> = listed
+        .iter()
+        .map(|file| file["path"].as_str().expect("files[].path").to_string())
+        .collect();
+    let mut listed_sorted = listed_paths.clone();
+    listed_sorted.sort();
+    assert_eq!(
+        listed_paths, listed_sorted,
+        "manifest.files 必须按 path 升序"
+    );
+    assert_eq!(
+        listed_paths,
+        expected.keys().cloned().collect::<Vec<_>>(),
+        "manifest.files 必须与包内内容文件严格相等"
+    );
+    for file in listed {
+        let path = file["path"].as_str().expect("path");
+        assert!(
+            path != "manifest.json" && path != "authority.json",
+            "manifest.files 不得列出清单自身"
+        );
+        let bytes = &expected[path];
+        assert_eq!(
+            file["sha256"].as_str().expect("sha256"),
+            sha256_hex(bytes),
+            "{path} sha256"
+        );
+        assert_eq!(file["bytes"].as_u64().expect("bytes"), bytes.len() as u64);
+    }
+    let notes_count = expected
+        .keys()
+        .filter(|name| name.starts_with("notes/"))
+        .count();
+    assert_eq!(manifest["counts"]["notes"], json!(notes_count));
+    assert_eq!(
+        manifest["counts"]["secrets"],
+        json!(expected.len() - notes_count)
+    );
+
+    // authority.json (§5.13): only current `files` rows — no vault entries, no
+    // trash rows from the deleted note, no object bytes.
+    let authority: Value = serde_json::from_slice(&authority_bytes).expect("authority.json JSON");
+    assert_eq!(authority["v"], json!(1));
+    let records = authority["records"].as_array().expect("records[]");
+    let record_paths: Vec<String> = records
+        .iter()
+        .map(|record| record["path"].as_str().expect("record path").to_string())
+        .collect();
+    let mut note_paths_sorted = note_paths.to_vec();
+    note_paths_sorted.sort();
+    assert_eq!(
+        record_paths, note_paths_sorted,
+        "authority.json 必须只含当前 files 记录（不含回收站/回收站路径）"
+    );
+    for record in records {
+        let path = record["path"].as_str().expect("path");
+        let bytes = std::fs::read(root.join(path))
+            .unwrap_or_else(|error| panic!("authority 引用的笔记 {path} 不可读：{error}"));
+        assert_eq!(record["domain"], json!("notes"));
+        assert_eq!(record["sha256"], json!(sha256_hex(&bytes)));
+        assert_eq!(record["size"], json!(bytes.len() as u64));
+        for field in ["writtenBy", "writtenAt"] {
+            assert!(!record[field].is_null(), "authority record 缺少 {field}");
+        }
+    }
+
+    let total_bytes = expected.values().map(|bytes| bytes.len() as u64).sum();
+    (expected.len(), total_bytes)
+}
+
+/// Names of the `part-*.zip` volumes in a split directory, sorted.
+fn part_files(dir: &Path) -> Vec<String> {
+    let mut names: Vec<String> = std::fs::read_dir(dir)
+        .expect("read split dir")
+        .filter_map(|entry| {
+            let name = entry.ok()?.file_name().to_str()?.to_string();
+            if name.starts_with("part-") && name.ends_with(".zip") {
+                Some(name)
+            } else {
+                None
+            }
+        })
+        .collect();
+    names.sort();
+    names
+}
+
+fn assert_no_temp_files(dir: &Path) {
+    for entry in std::fs::read_dir(dir).expect("read temp-check dir") {
+        let name = entry
+            .expect("entry")
+            .file_name()
+            .to_string_lossy()
+            .into_owned();
+        assert!(
+            !name.contains(".tmp-"),
+            "导出失败/覆盖后不得残留临时文件：{name}"
+        );
+    }
+}
+
+/// Strict verifier for a split-package export (`backup.json` + parts). Returns
+/// the number of volumes and the total content bytes.
+fn verify_split_package(
+    dir: &Path,
+    root: &Path,
+    note_paths: &[String],
+    part_limit: u64,
+) -> (usize, u64) {
+    let expected = expected_package_content(root, note_paths);
+    let backup_bytes = std::fs::read(dir.join("backup.json")).expect("backup.json");
+    let backup: Value = serde_json::from_slice(&backup_bytes).expect("backup.json JSON");
+    assert_eq!(backup["kind"], json!("backup"));
+    assert_eq!(backup["v"], json!(1));
+    assert_eq!(backup["backupId"].as_str().expect("backupId").len(), 32);
+
+    // Top-level files[]: sorted, strict set equality with the data directory.
+    let listed = backup["files"].as_array().expect("files[]");
+    let listed_paths: Vec<String> = listed
+        .iter()
+        .map(|file| file["path"].as_str().expect("path").to_string())
+        .collect();
+    let mut listed_sorted = listed_paths.clone();
+    listed_sorted.sort();
+    assert_eq!(listed_paths, listed_sorted);
+    assert_eq!(
+        listed_paths,
+        expected.keys().cloned().collect::<Vec<_>>(),
+        "backup.json.files 必须与数据目录当前内容严格相等"
+    );
+    for file in listed {
+        let path = file["path"].as_str().expect("path");
+        let bytes = &expected[path];
+        assert_eq!(file["sha256"].as_str().unwrap(), sha256_hex(bytes));
+        assert_eq!(file["bytes"].as_u64().unwrap(), bytes.len() as u64);
+    }
+    let notes_count = expected
+        .keys()
+        .filter(|name| name.starts_with("notes/"))
+        .count();
+    assert_eq!(backup["counts"]["notes"], json!(notes_count));
+    assert_eq!(
+        backup["counts"]["secrets"],
+        json!(expected.len() - notes_count)
+    );
+    assert_eq!(backup["counts"]["files"], json!(expected.len()));
+
+    // parts[]: zero-padded, sorted, sequential from 0001; each volume ≤ limit.
+    let parts = backup["parts"].as_array().expect("parts[]");
+    assert!(!parts.is_empty(), "分包清单必须至少有一个卷");
+    let part_names: Vec<String> = parts
+        .iter()
+        .map(|part| part["name"].as_str().expect("part name").to_string())
+        .collect();
+    let mut sorted_names = part_names.clone();
+    sorted_names.sort();
+    assert_eq!(part_names, sorted_names, "parts[] 必须按名称升序");
+    assert_eq!(part_names, part_files(dir), "磁盘卷集合必须与 parts[] 相等");
+    for (index, part) in parts.iter().enumerate() {
+        let name = part["name"].as_str().expect("name");
+        let expected_name = format!("part-{:04}.zip", index + 1);
+        assert_eq!(name, expected_name, "卷名必须是四位零填充连续序号");
+        let path = dir.join(name);
+        let bytes = std::fs::read(&path).expect("read volume");
+        assert_eq!(part["bytes"].as_u64().unwrap(), bytes.len() as u64);
+        assert_eq!(part["sha256"].as_str().unwrap(), sha256_hex(&bytes));
+        assert!(
+            bytes.len() as u64 <= part_limit,
+            "{name} 超过 --part-max-bytes={part_limit}"
+        );
+    }
+
+    // Each volume is a valid zip; the union of content entries equals files[]
+    // and `authority.json` appears only in the first volume.
+    let mut union: BTreeMap<String, Vec<u8>> = BTreeMap::new();
+    let mut authority_volumes: Vec<String> = Vec::new();
+    for name in &part_names {
+        let (names, files) = read_zip_entries(&dir.join(name));
+        let mut sorted = names.clone();
+        sorted.sort();
+        assert_eq!(names, sorted, "{name} 条目必须按 path 码点升序");
+        for (entry, bytes) in files {
+            if entry == "authority.json" {
+                authority_volumes.push(name.clone());
+                continue;
+            }
+            assert!(
+                entry != "backup.json" && entry != "manifest.json",
+                "卷内不得放清单：{entry}"
+            );
+            assert!(
+                union.insert(entry.clone(), bytes).is_none(),
+                "内容条目在多个卷重复：{entry}"
+            );
+        }
+    }
+    assert_eq!(
+        authority_volumes,
+        vec![part_names[0].clone()],
+        "authority.json 只能出现在第 1 卷"
+    );
+    assert_eq!(
+        union.keys().cloned().collect::<Vec<_>>(),
+        expected.keys().cloned().collect::<Vec<_>>()
+    );
+    for (name, bytes) in &expected {
+        assert_eq!(&union[name], bytes, "{name} 跨卷内容必须与源文件一致");
+    }
+
+    // The manifest is written last (its mtime is not older than any volume).
+    let manifest_mtime = std::fs::metadata(dir.join("backup.json"))
+        .expect("backup.json metadata")
+        .modified()
+        .expect("mtime");
+    for name in &part_names {
+        let part_mtime = std::fs::metadata(dir.join(name))
+            .expect("part metadata")
+            .modified()
+            .expect("mtime");
+        assert!(
+            manifest_mtime >= part_mtime,
+            "backup.json 必须在所有卷之后写出"
+        );
+    }
+    assert_no_temp_files(dir);
+
+    let total_bytes = expected.values().map(|bytes| bytes.len() as u64).sum();
+    (part_names.len(), total_bytes)
+}
+
+/// 8.1: real CLI export → independent strict verifier. Covers the single-package
+/// format, the vault ciphertext (`secrets/.vault/**`) inclusion, trash exclusion
+/// and the human stdout contract (path/counts/bytes, never note bodies).
+#[test]
+fn backup_export_single_package_strict_verifier() {
+    case("backup_export_single_package_strict_verifier", || {
+        const NOTE_MARKER: &str = "e2e-note-body-marker-7f3a";
+        let agent_dir = tempfile::tempdir().expect("agent dir");
+        let agent_dir_text = agent_dir.path().to_string_lossy().into_owned();
+        let envs = vault_test_env(&agent_dir_text);
+        let mut daemon = Daemon::start_with_env(|_| {}, &envs);
+        daemon.wait_index_ready(Duration::from_secs(60));
+
+        // A real vault gives the package real `secrets/.vault/**` ciphertext
+        // (export must copy it without unlocking).
+        assert_exit(
+            &grain_cli(
+                daemon.root(),
+                &["vault", "init", "--password-stdin"],
+                Some("Correct-Horse-Battery-Staple-9!"),
+                &envs,
+            ),
+            0,
+            "vault init",
+        );
+
+        // Two current notes + one deleted note (trash must not be exported).
+        let mut note_paths = Vec::new();
+        for index in 0..3 {
+            let body = format!("{NOTE_MARKER} #{index} {}", "颗粒".repeat(128));
+            note_paths.push(daemon.store_note(&format!("单包导出 {index}"), "backup-e2e", &body));
+        }
+        let deleted = note_paths.pop().expect("deleted note path");
+        daemon.tool_call_ok("kb_delete", json!({ "path": deleted }));
+
+        let zip_path = daemon.root().join("export-out").join("single.zip");
+        let output = grain_output(
+            daemon.root(),
+            &["backup", "export", "--out", zip_path.to_str().unwrap()],
+        );
+        assert_exit(&output, 0, "backup export 单包");
+        let stdout = stdout_text(&output);
+        assert!(
+            stdout.contains("备份包已导出：") && stdout.contains("single.zip"),
+            "人类输出必须包含输出路径：{stdout}"
+        );
+        assert!(
+            stdout.contains("内容文件："),
+            "人类输出必须包含计数：{stdout}"
+        );
+        assert!(
+            stdout.contains("内容字节："),
+            "人类输出必须包含字节：{stdout}"
+        );
+        assert!(stdout.contains("单包"), "人类输出必须包含包类型：{stdout}");
+        assert!(
+            !stdout.contains(NOTE_MARKER),
+            "人类输出不得打印笔记正文：{stdout}"
+        );
+        assert!(
+            !stdout.contains("secrets/.vault"),
+            "不得打印 vault 内部路径"
+        );
+
+        let (files, total_bytes) = verify_single_package(&zip_path, daemon.root(), &note_paths);
+        assert!(
+            files >= note_paths.len() + 2,
+            "包内必须包含笔记与 .vault 密文（files={files}, notes={}）",
+            note_paths.len()
+        );
+        assert!(total_bytes > 0);
+
+        // `skipped` semantics: an unregistered disk note is excluded and counted.
+        let unregistered = daemon
+            .data
+            .notes_dir()
+            .join("backup-e2e")
+            .join("unregistered.md");
+        std::fs::create_dir_all(unregistered.parent().unwrap()).unwrap();
+        std::fs::write(&unregistered, b"# unregistered e2e").unwrap();
+        let skipped_zip = daemon.root().join("export-out").join("skipped.zip");
+        let skipped_output = grain_output(
+            daemon.root(),
+            &["backup", "export", "--out", skipped_zip.to_str().unwrap()],
+        );
+        assert_exit(&skipped_output, 0, "backup export skipped");
+        let skipped_stdout = stdout_text(&skipped_output);
+        assert!(
+            skipped_stdout.contains("index rebuild --accept-external"),
+            "skipped>0 必须提示收编命令：{skipped_stdout}"
+        );
+        let skipped_files = read_zip_entries(&skipped_zip).0;
+        assert!(
+            !skipped_files
+                .iter()
+                .any(|name| name.ends_with("unregistered.md")),
+            "未登记文件不得进入包"
+        );
+        // The unregistered file is external drift evidence; remove it so the
+        // daemon does not keep reporting it after this case.
+        std::fs::remove_file(&unregistered).ok();
+
+        daemon.stop();
+        format!(
+            "单包 files={files} note_paths={} bytes={total_bytes} skipped_hint=ok 严格校验通过",
+            note_paths.len()
+        )
+    });
+}
+
+/// 8.2: split-package e2e with a small `--part-max-bytes` (acceptance item 16's
+/// export half), `--yes` overwrite + stale-volume cleanup, disk-full injection
+/// (`storage.minFreeBytes` = 1 TiB) and the oversized-target `size_limit` path.
+#[test]
+fn backup_export_split_overwrite_and_disk_full() {
+    case("backup_export_split_overwrite_and_disk_full", || {
+        const PART_LIMIT: u64 = 1024 * 1024;
+        let mut daemon = Daemon::start(|_| {});
+        daemon.wait_index_ready(Duration::from_secs(60));
+
+        // ~1.7 MiB of content (24 notes × ~72 KiB) so a 1 MiB volume limit forces
+        // multiple parts; the threshold is the documented minimum (1 MiB).
+        let mut note_paths = Vec::new();
+        for index in 0..24 {
+            let body = format!("分包正文 #{index} {}", "颗粒数据".repeat(6000));
+            note_paths.push(daemon.store_note(
+                &format!("分包导出 {index}"),
+                "backup-e2e-split",
+                &body,
+            ));
+        }
+
+        // Oversized single-package target: total > part limit with a `.zip` path
+        // → E_INVALID/size_limit, exit 2, zero writes (spec scenario). The human
+        // CLI message does not print `context.reason`, so the IPC surface is
+        // queried for the documented `size_limit` reason.
+        let oversized = daemon.root().join("oversized.zip");
+        let refused = grain_output(
+            daemon.root(),
+            &[
+                "backup",
+                "export",
+                "--out",
+                oversized.to_str().unwrap(),
+                "--part-max-bytes",
+                &PART_LIMIT.to_string(),
+            ],
+        );
+        assert_exit(&refused, 2, "单包超限");
+        assert!(
+            stderr_text(&refused).contains("E_INVALID"),
+            "单包超限必须是 E_INVALID：{}",
+            stderr_text(&refused)
+        );
+        let mut ipc = daemon.ipc();
+        let oversized_error = ipc
+            .call_raw(
+                "backup.export",
+                Some(json!({
+                    "out": oversized.to_str().unwrap(),
+                    "partMaxBytes": PART_LIMIT,
+                })),
+            )
+            .expect_err("单包超限 IPC 必须失败");
+        assert_eq!(oversized_error.code, grain_core::ErrorCode::Invalid);
+        assert_eq!(
+            oversized_error.reason(),
+            Some("size_limit"),
+            "IPC 必须带 data.context.reason=size_limit：{oversized_error}"
+        );
+        assert!(!oversized.exists(), "size_limit 必须零写入");
+        assert_no_temp_files(daemon.root());
+
+        // Normal split export into a directory.
+        let split_dir = daemon.root().join("split-out");
+        let split_args = [
+            "backup",
+            "export",
+            "--out",
+            split_dir.to_str().unwrap(),
+            "--part-max-bytes",
+            "1048576",
+        ];
+        let first = grain_output(daemon.root(), &split_args);
+        assert_exit(&first, 0, "分包导出");
+        let first_stdout = stdout_text(&first);
+        assert!(
+            first_stdout.contains("分包卷数："),
+            "分包人类输出必须包含卷数：{first_stdout}"
+        );
+        let (first_parts, first_bytes) =
+            verify_split_package(&split_dir, daemon.root(), &note_paths, PART_LIMIT);
+        assert!(
+            first_parts >= 2,
+            "小卷上限必须强制分包（parts={first_parts}）"
+        );
+
+        // Unrelated files in the split directory survive every re-export.
+        std::fs::write(split_dir.join("keep.txt"), b"keep me").expect("keep.txt");
+        let backup_before = std::fs::read(split_dir.join("backup.json")).expect("backup.json");
+        let old_parts = part_files(&split_dir);
+
+        // Existing target without `--yes` → E_CONFLICT, exit 3, byte-identical.
+        let conflict = grain_output(daemon.root(), &split_args);
+        assert_exit(&conflict, 3, "无 --yes 覆盖");
+        assert!(
+            stderr_text(&conflict).contains("E_CONFLICT"),
+            "{}",
+            stderr_text(&conflict)
+        );
+        let conflict_error = ipc
+            .call_raw(
+                "backup.export",
+                Some(json!({
+                    "out": split_dir.to_str().unwrap(),
+                    "partMaxBytes": PART_LIMIT,
+                })),
+            )
+            .expect_err("无 --yes 覆盖 IPC 必须失败");
+        assert_eq!(conflict_error.code, grain_core::ErrorCode::Conflict);
+        assert_eq!(
+            conflict_error.reason(),
+            Some("target_exists"),
+            "IPC 必须带 data.context.reason=target_exists：{conflict_error}"
+        );
+        assert_eq!(
+            std::fs::read(split_dir.join("backup.json")).expect("backup.json"),
+            backup_before,
+            "无 --yes 时目标必须字节不变"
+        );
+        assert_no_temp_files(&split_dir);
+
+        // Delete most notes, then `--yes`: fewer parts; stale old volumes are
+        // deleted, unrelated files are kept.
+        let remaining = note_paths.split_off(20);
+        for path in &note_paths {
+            daemon.tool_call_ok("kb_delete", json!({ "path": path }));
+        }
+        let mut yes_args = split_args.to_vec();
+        yes_args.push("--yes");
+        let overwrite = grain_output(daemon.root(), &yes_args);
+        assert_exit(&overwrite, 0, "--yes 覆盖");
+        let (parts_after, bytes_after) =
+            verify_split_package(&split_dir, daemon.root(), &remaining, PART_LIMIT);
+        assert!(
+            parts_after < first_parts,
+            "--yes 后内容变少必须减少卷数（{first_parts} -> {parts_after}）"
+        );
+        assert_eq!(
+            part_files(&split_dir).len(),
+            parts_after,
+            "旧多余卷必须删除"
+        );
+        for stale in &old_parts {
+            if !part_files(&split_dir).contains(stale) {
+                assert!(!split_dir.join(stale).exists(), "旧卷 {stale} 必须被清理");
+            }
+        }
+        assert!(
+            split_dir.join("keep.txt").exists(),
+            "目录内无关文件必须保留"
+        );
+
+        // Disk-full pre-check: `storage.minFreeBytes` = 1 TiB (appendix A max)
+        // can never be satisfied → E_IO/disk_full, exit 3, zero writes.
+        let set = grain_output(
+            daemon.root(),
+            &["settings", "set", "storage.minFreeBytes", "1099511627776"],
+        );
+        assert_exit(&set, 0, "settings set storage.minFreeBytes");
+        let disk_full_target = daemon.root().join("disk-full.zip");
+        let disk_full = grain_output(
+            daemon.root(),
+            &[
+                "backup",
+                "export",
+                "--out",
+                disk_full_target.to_str().unwrap(),
+            ],
+        );
+        assert_exit(&disk_full, 3, "磁盘满预检");
+        assert!(
+            stderr_text(&disk_full).contains("E_IO"),
+            "磁盘满必须是 E_IO：{}",
+            stderr_text(&disk_full)
+        );
+        let disk_full_error = ipc
+            .call_raw(
+                "backup.export",
+                Some(json!({ "out": disk_full_target.to_str().unwrap() })),
+            )
+            .expect_err("磁盘满 IPC 必须失败");
+        assert_eq!(disk_full_error.code, grain_core::ErrorCode::Io);
+        assert_eq!(
+            disk_full_error.reason(),
+            Some("disk_full"),
+            "IPC 必须带 data.context.reason=disk_full：{disk_full_error}"
+        );
+        assert!(!disk_full_target.exists(), "磁盘满必须零写入");
+        assert_no_temp_files(daemon.root());
+        // Restore a normal threshold so the daemon stays usable.
+        let reset = grain_output(
+            daemon.root(),
+            &["settings", "set", "storage.minFreeBytes", "268435456"],
+        );
+        assert_exit(&reset, 0, "settings reset storage.minFreeBytes");
+
+        daemon.stop();
+        format!(
+            "分包 parts={first_parts}->{parts_after} bytes={first_bytes}->{bytes_after} \
+             覆盖/旧卷清理/无关文件保留/无--yes冲突/size_limit零写入/disk_full零写入 全部通过"
+        )
     });
 }

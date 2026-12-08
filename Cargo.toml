@@ -51,6 +51,13 @@ parking_lot = "0.12"
 unicode-normalization = "0.1"
 zstd = "0.13"
 fs2 = "0.4"
+# Backup package writer (`p2-backup-export`): pinned per docs/architecture.md §6.8
+# and the preflight version check. Only the pure-Rust DEFLATE backend is enabled:
+# the crate's default feature set pulls every compression backend (bzip2/lzma/
+# ppmd/xz/zstd/aes) which the backup format never uses.
+zip = { version = "=9.9.0", default-features = false, features = [
+    "deflate-flate2-zlib-rs",
+] }
 tempfile = "3"
 libc = "0.2"
 tower = { version = "0.5", features = ["util"] }

@@ -20,6 +20,7 @@ pub mod vault;
 
 pub mod audit;
 pub mod authority;
+pub mod backup;
 pub mod doctor;
 pub mod index;
 pub mod objects;

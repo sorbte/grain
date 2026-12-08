@@ -17,6 +17,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use grain_core::backup::BackupSnapshot;
 use grain_core::engine::Engine;
 use grain_core::error::{GrainError, Result};
 use grain_core::types::{RenameInput, StoreInput, UpdateInput};
@@ -182,6 +183,14 @@ pub(crate) enum WriteJob {
         op: WriteOp,
         reply: oneshot::Sender<Result<Value>>,
     },
+    /// `backup.export` phase 1 (`§6.8`/`§7.4`): take the authoritative snapshot
+    /// on the writer thread so no business write can interleave, then hand it
+    /// back to the caller. The streaming phase runs on the blocking pool with
+    /// the write lock released, so business reads/writes are only blocked for
+    /// the milliseconds this job takes.
+    BackupSnapshot {
+        reply: oneshot::Sender<Result<BackupSnapshot>>,
+    },
     Barrier(std::sync::mpsc::Sender<()>),
     Shutdown(std::sync::mpsc::Sender<()>),
     #[cfg(test)]
@@ -227,6 +236,32 @@ impl WriterClient {
             .await
             .map_err(|_| writer_stopped())?;
         receiver.await.map_err(|_| writer_stopped())?
+    }
+
+    /// Run the `backup.export` snapshot phase on the writer thread (`§6.8`).
+    ///
+    /// The job is only queued (not executed) here; it fails with `E_BUSY` when
+    /// the daemon gate or the engine maintenance gate is held (index rebuild,
+    /// restore, sync window, startup recovery), matching the local-daemon spec:
+    /// `E_BUSY` only when the snapshot itself cannot be taken. The long
+    /// streaming phase is NOT submitted here — see [`crate::ipc`].
+    pub async fn backup_snapshot(&self) -> Result<BackupSnapshot> {
+        if self.rejecting.load(Ordering::SeqCst) {
+            return Err(writer_stopped());
+        }
+        let (reply, receiver) = oneshot::channel();
+        self.tx
+            .send(WriteJob::BackupSnapshot { reply })
+            .await
+            .map_err(|_| writer_stopped())?;
+        receiver.await.map_err(|_| writer_stopped())?
+    }
+
+    /// `true` while a maintenance job holds the writer gate (or startup recovery
+    /// raised it). Callers that must fail fast instead of queueing behind a long
+    /// job (e.g. the export snapshot) check this before submitting.
+    pub fn maintenance_gate_active(&self) -> bool {
+        self.maintenance.load(Ordering::SeqCst)
     }
 
     fn ensure_accepting(&self) -> Result<()> {
@@ -448,6 +483,41 @@ fn writer_loop(
                 notify_if_tracked(&notifier, notify, &result);
                 let _ = reply.send(result);
             }
+            WriteJob::BackupSnapshot { reply } => {
+                // Fail fast when a maintenance operation owns the writer: the
+                // snapshot must not silently wait for a long rebuild/import and
+                // then succeed after the gate is gone (local-daemon spec).
+                let blocked = maintenance.load(Ordering::SeqCst)
+                    || engine
+                        .as_ref()
+                        .map(|engine| engine.maintenance_active() || engine.sync_window_stuck())
+                        .unwrap_or(false);
+                let started = Instant::now();
+                let result = if blocked {
+                    Err(busy_error())
+                } else {
+                    match engine.as_ref() {
+                        Some(engine) => engine.backup_snapshot(),
+                        None => Err(writer_no_engine()),
+                    }
+                };
+                if let Some(logger) = &logger {
+                    let elapsed = started.elapsed().as_millis();
+                    match &result {
+                        Ok(snapshot) => logger.info(format!(
+                            "write backup.snapshot 完成 {elapsed}ms entries={} skipped={}",
+                            snapshot.counts().files,
+                            snapshot.skipped()
+                        )),
+                        Err(error) => logger.error(format!(
+                            "write backup.snapshot 失败 code={} reason={} {elapsed}ms",
+                            error.code.as_str(),
+                            error.reason().unwrap_or("-")
+                        )),
+                    }
+                }
+                let _ = reply.send(result);
+            }
             WriteJob::Barrier(ack) => {
                 let _ = ack.send(());
             }
@@ -593,11 +663,18 @@ fn notify_if_tracked(notifier: &Option<WriteNotifier>, tracked: bool, result: &R
 
 pub(crate) fn busy_error() -> GrainError {
     GrainError::busy("daemon 维护中或正在退出，写操作暂不可用；请稍后重试")
-        .with_reason("maintenance")
+        .with_reason(grain_core::backup::MAINTENANCE_REASON)
 }
 
 pub(crate) fn writer_stopped() -> GrainError {
     GrainError::busy("daemon 正在停止，写操作未执行").with_reason("shutting_down")
+}
+
+/// Test-only: the `spawn_probe` writer has no Engine. A running daemon always
+/// binds one, so this reason can never surface through IPC and is **not** part of
+/// the production error/reason contract.
+fn writer_no_engine() -> GrainError {
+    GrainError::io_reason("writer_no_engine", "writer 未绑定 Engine（仅在测试中出现）")
 }
 
 /// Run a synchronous Engine read on the blocking pool (never on an async worker).
@@ -681,6 +758,31 @@ mod tests {
         assert!(runtime
             .block_on(client.submit_probe(0, 0, log, in_flight, overlaps))
             .is_ok());
+        assert!(writer.shutdown(Duration::from_secs(2)));
+    }
+
+    #[test]
+    fn backup_snapshot_is_busy_while_maintenance_gate_is_held() {
+        // `§6.8`/local-daemon spec: the snapshot phase must fail fast with
+        // `E_BUSY` while a maintenance operation owns the writer instead of
+        // queueing behind it (and then succeeding after the gate is released).
+        let writer = WriterHandle::spawn_probe();
+        let client = writer.client();
+        client.begin_maintenance();
+        assert!(client.maintenance_gate_active());
+        let runtime = runtime();
+        let error = runtime.block_on(client.backup_snapshot()).unwrap_err();
+        assert_eq!(error.code, grain_core::ErrorCode::Busy);
+        assert_eq!(error.reason(), Some("maintenance"));
+        client.end_maintenance();
+        assert!(!client.maintenance_gate_active());
+
+        // Without an engine bound (probe writer) the job reaches the writer
+        // thread and fails as an internal error instead of hanging.
+        let error = runtime.block_on(client.backup_snapshot()).unwrap_err();
+        assert_eq!(error.code, grain_core::ErrorCode::Io);
+        assert_eq!(error.reason(), Some("writer_no_engine"));
+
         assert!(writer.shutdown(Duration::from_secs(2)));
     }
 

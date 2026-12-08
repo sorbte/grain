@@ -28,7 +28,7 @@ use crate::constants::{PROTOCOL_VERSION, VERSION};
 use crate::error::Result;
 use crate::index::IndexManager;
 use crate::layout::DataDir;
-use crate::objects::ObjectStore;
+use crate::objects::{ObjectStore, PinSet};
 use crate::platform;
 use crate::types::{Health, HealthState, RuntimeInfo};
 use crate::vault::VaultManager;
@@ -77,6 +77,10 @@ pub struct Engine {
     /// Sync runtime view (`sync-state.json` window/last-run mirror plus the
     /// daemon-owned scheduler view, §6.7/§7.4).
     pub(crate) sync: crate::sync::SyncRuntime,
+    /// In-process snapshot pins (`§5.5`/§6.8): object `sha256` values and
+    /// `secrets/.vault/**` paths referenced by an in-flight backup/share
+    /// snapshot. Cleanup/GC MUST consult this set before deleting bytes.
+    pub(crate) pins: Arc<PinSet>,
     pub(crate) state: Mutex<EngineState>,
     event_sink: parking_lot::RwLock<Option<EventSink>>,
 }
@@ -118,7 +122,14 @@ impl Engine {
             ),
         };
         let authority = Authority::open(&data_dir)?;
-        let objects = ObjectStore::new(data_dir.objects_dir(), settings.zstd_objects());
+        // One pin registry shared by the object store (GC consults it) and the
+        // backup/share snapshot guards (§5.5/§6.8).
+        let pins = PinSet::new();
+        let objects = ObjectStore::with_pins(
+            data_dir.objects_dir(),
+            settings.zstd_objects(),
+            Arc::clone(&pins),
+        );
         let index = IndexManager::open(&data_dir, &settings)?;
         let vault = VaultManager::open_readonly(&data_dir, &settings)?;
         // `sync-state.json` is runtime/resettable state (§5.1): a missing,
@@ -135,6 +146,7 @@ impl Engine {
             vault,
             audit,
             sync,
+            pins,
             state: Mutex::new(EngineState {
                 lifecycle: HealthState::Starting,
                 index_ready: false,
@@ -256,6 +268,12 @@ impl Engine {
 
     pub fn objects(&self) -> &ObjectStore {
         &self.objects
+    }
+
+    /// Process-wide snapshot pin registry (`§5.5`/§6.8). Cleanup/GC MUST treat
+    /// pinned tokens as referenced; backup/share snapshots hold guards.
+    pub fn pins(&self) -> &Arc<PinSet> {
+        &self.pins
     }
 
     pub fn index(&self) -> &IndexManager {

@@ -1,0 +1,8 @@
+# p2-backup-export 8.4 cross-platform determinism spike (linux-x64)
+# command: cargo test -p grain-core --lib backup::tests::deterministic_spike_same_bytes_and_metadata -- --nocapture
+# exit: 0
+# fixed corpus: 2 notes + 1 secret + secrets/.vault/meta.json + wraps/wrap1.json;
+# fixed backupId/createdAt (2026-01-02T03:04:06.000Z) and authority written_at.
+# conclusion: the package sha256 below must equal the other platform line for byte equality.
+
+GRAIN_BACKUP_SPIKE packageSha256=db242d8e03f69e496d7d401322e6b9a71f6b89a16c85ae79340ba8d7c0244de8 entries=7 systemByte=3 versionMadeBy=(2, 0) extraDataLen=None compression=Deflated mode=100644 mtime=2026-01-02 03:04:06

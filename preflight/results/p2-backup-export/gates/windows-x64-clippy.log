@@ -1,0 +1,420 @@
+
+# command: cargo clippy --all-targets -- -D warnings
+# exit: 101  elapsedMs: 2697
+# environment: 
+    Checking windows-sys v0.61.2
+    Checking rand_core v0.6.4
+   Compiling syn v2.0.119
+   Compiling serde_derive v1.0.229
+   Compiling futures-macro v0.3.34
+   Compiling synstructure v0.14.0
+   Compiling zerovec-derive v0.11.7
+   Compiling darling_core v0.24.1
+   Compiling zstd-sys v2.2.0+zstd.1.6.0
+   Compiling rustversion v1.0.23
+   Compiling displaydoc v0.2.7
+   Compiling async-trait v0.1.92
+    Checking block-buffer v0.10.4
+    Checking aho-corasick v1.1.5
+    Checking indexmap v2.14.2
+    Checking inout v0.1.4
+error[E0461]: couldn't find crate `getrandom` with expected target triple x86_64-pc-windows-msvc
+  --> <home>\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\rand_core-0.6.4\src\os.rs:12:5
+   |
+12 | use getrandom::getrandom;
+   |     ^^^^^^^^^
+   |
+   = note: the following crate versions were found:
+           crate `getrandom`, target triple x86_64-pc-windows-gnu: \\?\<repo>\target\debug\build\getrandom\e6d28e3bdc8e4be1\out\libgetrandom-e6d28e3bdc8e4be1.rmeta
+
+For more information about this error, try `rustc --explain E0461`.
+error: could not compile `rand_core` (lib) due to 1 previous error
+warning: build failed, waiting for other jobs to finish...
+error[E0461]: couldn't find crate `syn` with expected target triple x86_64-pc-windows-msvc
+   --> <home>\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\synstructure-0.14.0\src\lib.rs:166:5
+    |
+166 | use syn::parse::{ParseStream, Parser};
+    |     ^^^
+    |
+    = note: the following crate versions were found:
+            crate `syn`, target triple x86_64-pc-windows-gnu: \\?\<repo>\target\debug\build\syn\d6289fea0670b8c7\out\libsyn-d6289fea0670b8c7.rmeta
+
+error[E0461]: couldn't find crate `quote` with expected target triple x86_64-pc-windows-msvc
+   --> <home>\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\synstructure-0.14.0\src\lib.rs:179:9
+    |
+179 | pub use quote::quote;
+    |         ^^^^^
+    |
+    = note: the following crate versions were found:
+            crate `quote`, target triple x86_64-pc-windows-gnu: \\?\<repo>\target\debug\build\quote\cd3e764a0de1574f\out\libquote-cd3e764a0de1574f.rmeta
+
+error[E0461]: couldn't find crate `proc_macro2` with expected target triple x86_64-pc-windows-msvc
+   --> <home>\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\synstructure-0.14.0\src\lib.rs:181:5
+    |
+181 | use proc_macro2::{Span, TokenStream, TokenTree};
+    |     ^^^^^^^^^^^
+    |
+    = note: the following crate versions were found:
+            crate `proc_macro2`, target triple x86_64-pc-windows-gnu: \\?\<repo>\target\debug\build\proc-macro2\85f4c467a37d5156\out\libproc_macro2-85f4c467a37d5156.rmeta
+
+error[E0461]: couldn't find crate `proc_macro2` with expected target triple x86_64-pc-windows-msvc
+ --> <home>\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\futures-macro-0.3.34\src\executor.rs:2:5
+  |
+2 | use proc_macro2::Span;
+  |     ^^^^^^^^^^^
+  |
+  = note: the following crate versions were found:
+          crate `proc_macro2`, target triple x86_64-pc-windows-gnu: \\?\<repo>\target\debug\build\proc-macro2\85f4c467a37d5156\out\libproc_macro2-85f4c467a37d5156.rlib
+
+error[E0461]: couldn't find crate `quote` with expected target triple x86_64-pc-windows-msvc
+ --> <home>\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\futures-macro-0.3.34\src\executor.rs:3:5
+  |
+3 | use quote::{quote, quote_spanned, ToTokens};
+  |     ^^^^^
+  |
+  = note: the following crate versions were found:
+          crate `quote`, target triple x86_64-pc-windows-gnu: \\?\<repo>\target\debug\build\quote\cd3e764a0de1574f\out\libquote-cd3e764a0de1574f.rlib
+
+error[E0461]: couldn't find crate `syn` with expected target triple x86_64-pc-windows-msvc
+ --> <home>\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\futures-macro-0.3.34\src\select.rs:6:5
+  |
+6 | use syn::parse::{Parse, ParseStream};
+  |     ^^^
+  |
+  = note: the following crate versions were found:
+          crate `syn`, target triple x86_64-pc-windows-gnu: \\?\<repo>\target\debug\build\syn\d6289fea0670b8c7\out\libsyn-d6289fea0670b8c7.rlib
+
+error[E0461]: couldn't find crate `proc_macro2` with expected target triple x86_64-pc-windows-msvc
+  --> <home>\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\serde_derive-1.0.229\src\lib.rs:69:1
+   |
+69 | extern crate proc_macro2;
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: the following crate versions were found:
+           crate `proc_macro2`, target triple x86_64-pc-windows-gnu: \\?\<repo>\target\debug\build\proc-macro2\85f4c467a37d5156\out\libproc_macro2-85f4c467a37d5156.rlib
+
+error[E0461]: couldn't find crate `quote` with expected target triple x86_64-pc-windows-msvc
+  --> <home>\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\serde_derive-1.0.229\src\lib.rs:70:1
+   |
+70 | extern crate quote;
+   | ^^^^^^^^^^^^^^^^^^^
+   |
+   = note: the following crate versions were found:
+           crate `quote`, target triple x86_64-pc-windows-gnu: \\?\<repo>\target\debug\build\quote\cd3e764a0de1574f\out\libquote-cd3e764a0de1574f.rlib
+
+error[E0461]: couldn't find crate `syn` with expected target triple x86_64-pc-windows-msvc
+  --> <home>\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\serde_derive-1.0.229\src\lib.rs:71:1
+   |
+71 | extern crate syn;
+   | ^^^^^^^^^^^^^^^^^
+   |
+   = note: the following crate versions were found:
+           crate `syn`, target triple x86_64-pc-windows-gnu: \\?\<repo>\target\debug\build\syn\d6289fea0670b8c7\out\libsyn-d6289fea0670b8c7.rlib
+
+error: could not compile `futures-macro` (lib) due to 3 previous errors
+error: could not compile `synstructure` (lib) due to 3 previous errors
+error[E0461]: couldn't find crate `syn` with expected target triple x86_64-pc-windows-msvc
+  --> <home>\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\zerovec-derive-0.11.7\src\lib.rs:21:5
+   |
+21 | use syn::{parse_macro_input, DeriveInput, Ident};
+   |     ^^^
+   |
+   = note: the following crate versions were found:
+           crate `syn`, target triple x86_64-pc-windows-gnu: \\?\<repo>\target\debug\build\syn\d6289fea0670b8c7\out\libsyn-d6289fea0670b8c7.rlib
+
+error[E0461]: couldn't find crate `proc_macro2` with expected target triple x86_64-pc-windows-msvc
+ --> <home>\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\zerovec-derive-0.11.7\src\make_ule.rs:5:5
+  |
+5 | use proc_macro2::TokenStream as TokenStream2;
+  |     ^^^^^^^^^^^
+  |
+  = note: the following crate versions were found:
+          crate `proc_macro2`, target triple x86_64-pc-windows-gnu: \\?\<repo>\target\debug\build\proc-macro2\85f4c467a37d5156\out\libproc_macro2-85f4c467a37d5156.rlib
+
+error[E0461]: couldn't find crate `quote` with expected target triple x86_64-pc-windows-msvc
+ --> <home>\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\zerovec-derive-0.11.7\src\make_ule.rs:6:5
+  |
+6 | use quote::quote;
+  |     ^^^^^
+  |
+  = note: the following crate versions were found:
+          crate `quote`, target triple x86_64-pc-windows-gnu: \\?\<repo>\target\debug\build\quote\cd3e764a0de1574f\out\libquote-cd3e764a0de1574f.rlib
+
+error[E0461]: couldn't find crate `proc_macro2` with expected target triple x86_64-pc-windows-msvc
+ --> <home>\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\displaydoc-0.2.7\src\expand.rs:2:5
+  |
+2 | use proc_macro2::{Span, TokenStream};
+  |     ^^^^^^^^^^^
+  |
+  = note: the following crate versions were found:
+          crate `proc_macro2`, target triple x86_64-pc-windows-gnu: \\?\<repo>\target\debug\build\proc-macro2\85f4c467a37d5156\out\libproc_macro2-85f4c467a37d5156.rlib
+
+error[E0461]: couldn't find crate `quote` with expected target triple x86_64-pc-windows-msvc
+ --> <home>\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\displaydoc-0.2.7\src\expand.rs:3:5
+  |
+3 | use quote::{format_ident, quote};
+  |     ^^^^^
+  |
+  = note: the following crate versions were found:
+          crate `quote`, target triple x86_64-pc-windows-gnu: \\?\<repo>\target\debug\build\quote\cd3e764a0de1574f\out\libquote-cd3e764a0de1574f.rlib
+
+error[E0461]: couldn't find crate `syn` with expected target triple x86_64-pc-windows-msvc
+ --> <home>\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\displaydoc-0.2.7\src\expand.rs:4:5
+  |
+4 | use syn::{
+  |     ^^^
+  |
+  = note: the following crate versions were found:
+          crate `syn`, target triple x86_64-pc-windows-gnu: \\?\<repo>\target\debug\build\syn\d6289fea0670b8c7\out\libsyn-d6289fea0670b8c7.rlib
+
+error: could not compile `zerovec-derive` (lib) due to 3 previous errors
+error[E0461]: couldn't find crate `generic_array` with expected target triple x86_64-pc-windows-msvc
+ --> <home>\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\block-buffer-0.10.4\src\lib.rs:9:9
+  |
+9 | pub use generic_array;
+  |         ^^^^^^^^^^^^^
+  |
+  = note: the following crate versions were found:
+          crate `generic_array`, target triple x86_64-pc-windows-gnu: \\?\<repo>\target\debug\build\generic-array\a19c43c0ad64762c\out\libgeneric_array-a19c43c0ad64762c.rmeta
+
+error: could not compile `displaydoc` (lib) due to 3 previous errors
+warning: zstd-sys@2.2.0+zstd.1.6.0: Compiler family detection failed due to error: ToolNotFound: failed to find tool "cl.exe": program not found (see https://docs.rs/cc/latest/cc/#compile-time-requirements for help)
+warning: zstd-sys@2.2.0+zstd.1.6.0: Compiler family detection failed due to error: ToolNotFound: failed to find tool "cl.exe": program not found (see https://docs.rs/cc/latest/cc/#compile-time-requirements for help)
+warning: zstd-sys@2.2.0+zstd.1.6.0: Compiler family detection failed due to error: ToolNotFound: failed to find tool "cl.exe": program not found (see https://docs.rs/cc/latest/cc/#compile-time-requirements for help)
+error: failed to run custom build command for `zstd-sys v2.2.0+zstd.1.6.0`
+
+Caused by:
+  process didn't exit successfully: `<repo>\target\debug\build\zstd-sys/8bcf5cc10e806aac\out\build_script_build` (exit code: 1)
+  --- stdout
+  cargo:rerun-if-env-changed=ZSTD_SYS_USE_PKG_CONFIG
+  cargo:rerun-if-env-changed=ZSTD_SYS_NO_HIDE_SYMBOLS
+  cargo:rerun-if-env-changed=CC_FORCE_DISABLE
+  CC_FORCE_DISABLE = None
+  cargo:rerun-if-env-changed=CC_PREFER_CLANG_CL_OVER_MSVC
+  CC_PREFER_CLANG_CL_OVER_MSVC = None
+  cargo:rerun-if-env-changed=VCINSTALLDIR
+  VCINSTALLDIR = None
+  cargo:rerun-if-env-changed=VSTEL_MSBuildProjectFullPath
+  VSTEL_MSBuildProjectFullPath = None
+  cargo:rerun-if-env-changed=ProgramFiles(x86)
+  ProgramFiles(x86) = Some(C:\Program Files (x86))
+  cargo:rerun-if-env-changed=VCToolsVersion
+  VCToolsVersion = None
+  cargo:rerun-if-env-changed=CC_x86_64-pc-windows-msvc
+  CC_x86_64-pc-windows-msvc = None
+  cargo:rerun-if-env-changed=CC_x86_64_pc_windows_msvc
+  CC_x86_64_pc_windows_msvc = None
+  cargo:rerun-if-env-changed=HOST_CC
+  HOST_CC = None
+  cargo:rerun-if-env-changed=CC
+  CC = None
+  cargo:rerun-if-env-changed=CC_ENABLE_DEBUG_OUTPUT
+  cargo:warning=Compiler family detection failed due to error: ToolNotFound: failed to find tool "cl.exe": program not found (see https://docs.rs/cc/latest/cc/#compile-time-requirements for help)
+  cargo:rerun-if-env-changed=INCLUDE
+  cargo:rerun-if-env-changed=EXTERNAL_INCLUDE
+  cargo:rerun-if-env-changed=CL
+  cargo:rerun-if-env-changed=_CL_
+  cargo:rerun-if-env-changed=LIBPATH
+  cargo:rerun-if-env-changed=CRATE_CC_NO_DEFAULTS
+  CRATE_CC_NO_DEFAULTS = None
+  cargo:rerun-if-env-changed=CPPFLAGS
+  CPPFLAGS = None
+  cargo:rerun-if-env-changed=HOST_CPPFLAGS
+  HOST_CPPFLAGS = None
+  cargo:rerun-if-env-changed=CPPFLAGS_x86_64_pc_windows_msvc
+  CPPFLAGS_x86_64_pc_windows_msvc = None
+  cargo:rerun-if-env-changed=CPPFLAGS_x86_64-pc-windows-msvc
+  CPPFLAGS_x86_64-pc-windows-msvc = None
+  cargo:rerun-if-env-changed=CFLAGS
+  CFLAGS = None
+  cargo:rerun-if-env-changed=HOST_CFLAGS
+  HOST_CFLAGS = None
+  cargo:rerun-if-env-changed=CFLAGS_x86_64_pc_windows_msvc
+  CFLAGS_x86_64_pc_windows_msvc = None
+  cargo:rerun-if-env-changed=CFLAGS_x86_64-pc-windows-msvc
+  CFLAGS_x86_64-pc-windows-msvc = None
+  cargo:rerun-if-env-changed=CC_ENABLE_DEBUG_OUTPUT
+  cargo:warning=Compiler family detection failed due to error: ToolNotFound: failed to find tool "cl.exe": program not found (see https://docs.rs/cc/latest/cc/#compile-time-requirements for help)
+  CRATE_CC_NO_DEFAULTS = None
+  CPPFLAGS = None
+  HOST_CPPFLAGS = None
+  CPPFLAGS_x86_64_pc_windows_msvc = None
+  CPPFLAGS_x86_64-pc-windows-msvc = None
+  CFLAGS = None
+  HOST_CFLAGS = None
+  CFLAGS_x86_64_pc_windows_msvc = None
+  CFLAGS_x86_64-pc-windows-msvc = None
+  cargo:rerun-if-env-changed=CC_ENABLE_DEBUG_OUTPUT
+  cargo:warning=Compiler family detection failed due to error: ToolNotFound: failed to find tool "cl.exe": program not found (see https://docs.rs/cc/latest/cc/#compile-time-requirements for help)
+  CRATE_CC_NO_DEFAULTS = None
+  CPPFLAGS = None
+  HOST_CPPFLAGS = None
+  CPPFLAGS_x86_64_pc_windows_msvc = None
+  CPPFLAGS_x86_64-pc-windows-msvc = None
+  CFLAGS = None
+  HOST_CFLAGS = None
+  CFLAGS_x86_64_pc_windows_msvc = None
+  CFLAGS_x86_64-pc-windows-msvc = None
+
+  --- stderr
+
+
+  error occurred in cc-rs: failed to find tool "cl.exe": program not found (see https://docs.rs/cc/latest/cc/#compile-time-requirements for help)
+
+
+error[E0461]: couldn't find crate `generic_array` with expected target triple x86_64-pc-windows-msvc
+ --> <home>\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\inout-0.1.4\src\inout.rs:3:5
+  |
+3 | use generic_array::{ArrayLength, GenericArray};
+  |     ^^^^^^^^^^^^^
+  |
+  = note: the following crate versions were found:
+          crate `generic_array`, target triple x86_64-pc-windows-gnu: \\?\<repo>\target\debug\build\generic-array\a19c43c0ad64762c\out\libgeneric_array-a19c43c0ad64762c.rmeta
+
+error[E0461]: couldn't find crate `proc_macro2` with expected target triple x86_64-pc-windows-msvc
+ --> <home>\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\async-trait-0.1.92\src\bound.rs:1:5
+  |
+1 | use proc_macro2::{Ident, Span, TokenStream};
+  |     ^^^^^^^^^^^
+  |
+  = note: the following crate versions were found:
+          crate `proc_macro2`, target triple x86_64-pc-windows-gnu: \\?\<repo>\target\debug\build\proc-macro2\85f4c467a37d5156\out\libproc_macro2-85f4c467a37d5156.rlib
+
+error: could not compile `block-buffer` (lib) due to 1 previous error
+error: could not compile `serde_derive` (lib) due to 3 previous errors
+error[E0461]: couldn't find crate `quote` with expected target triple x86_64-pc-windows-msvc
+ --> <home>\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\async-trait-0.1.92\src\bound.rs:2:5
+  |
+2 | use quote::{quote, ToTokens};
+  |     ^^^^^
+  |
+  = note: the following crate versions were found:
+          crate `quote`, target triple x86_64-pc-windows-gnu: \\?\<repo>\target\debug\build\quote\cd3e764a0de1574f\out\libquote-cd3e764a0de1574f.rlib
+
+error[E0461]: couldn't find crate `syn` with expected target triple x86_64-pc-windows-msvc
+ --> <home>\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\async-trait-0.1.92\src\bound.rs:3:5
+  |
+3 | use syn::punctuated::Punctuated;
+  |     ^^^
+  |
+  = note: the following crate versions were found:
+          crate `syn`, target triple x86_64-pc-windows-gnu: \\?\<repo>\target\debug\build\syn\d6289fea0670b8c7\out\libsyn-d6289fea0670b8c7.rlib
+
+error: could not compile `inout` (lib) due to 1 previous error
+error: could not compile `async-trait` (lib) due to 3 previous errors
+error[E0461]: couldn't find crate `hashbrown` with expected target triple x86_64-pc-windows-msvc
+  --> <home>\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\indexmap-2.14.2\src\inner.rs:16:5
+   |
+16 | use hashbrown::hash_table;
+   |     ^^^^^^^^^
+   |
+   = note: the following crate versions were found:
+           crate `hashbrown`, target triple x86_64-pc-windows-gnu: \\?\<repo>\target\debug\build\hashbrown\e534f81f63ed1f65\out\libhashbrown-e534f81f63ed1f65.rmeta
+
+error[E0461]: couldn't find crate `serde_core` with expected target triple x86_64-pc-windows-msvc
+ --> <home>\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\indexmap-2.14.2\src\serde.rs:3:5
+  |
+3 | use serde_core::de::value::{MapDeserializer, SeqDeserializer};
+  |     ^^^^^^^^^^
+  |
+  = note: the following crate versions were found:
+          crate `serde_core`, target triple x86_64-pc-windows-gnu: \\?\<repo>\target\debug\build\serde_core\91f7e4104969bcb1\out\libserde_core-91f7e4104969bcb1.rmeta
+
+error[E0461]: couldn't find crate `proc_macro2` with expected target triple x86_64-pc-windows-msvc
+ --> <home>\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\darling_core-0.24.1\src\codegen\attr_extractor.rs:1:5
+  |
+1 | use proc_macro2::TokenStream;
+  |     ^^^^^^^^^^^
+  |
+  = note: the following crate versions were found:
+          crate `proc_macro2`, target triple x86_64-pc-windows-gnu: \\?\<repo>\target\debug\build\proc-macro2\85f4c467a37d5156\out\libproc_macro2-85f4c467a37d5156.rmeta
+
+error[E0461]: couldn't find crate `quote` with expected target triple x86_64-pc-windows-msvc
+ --> <home>\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\darling_core-0.24.1\src\codegen\attr_extractor.rs:2:5
+  |
+2 | use quote::{quote, ToTokens};
+  |     ^^^^^
+  |
+  = note: the following crate versions were found:
+          crate `quote`, target triple x86_64-pc-windows-gnu: \\?\<repo>\target\debug\build\quote\cd3e764a0de1574f\out\libquote-cd3e764a0de1574f.rmeta
+
+error[E0461]: couldn't find crate `syn` with expected target triple x86_64-pc-windows-msvc
+ --> <home>\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\darling_core-0.24.1\src\codegen\from_derive_impl.rs:5:5
+  |
+5 | use syn::{parse_quote, parse_quote_spanned, spanned::Spanned, Ident};
+  |     ^^^
+  |
+  = note: the following crate versions were found:
+          crate `syn`, target triple x86_64-pc-windows-gnu: \\?\<repo>\target\debug\build\syn\d6289fea0670b8c7\out\libsyn-d6289fea0670b8c7.rmeta
+
+error[E0461]: couldn't find crate `ident_case` with expected target triple x86_64-pc-windows-msvc
+ --> <home>\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\darling_core-0.24.1\src\options\core.rs:1:5
+  |
+1 | use ident_case::RenameRule;
+  |     ^^^^^^^^^^
+  |
+  = note: the following crate versions were found:
+          crate `ident_case`, target triple x86_64-pc-windows-gnu: \\?\<repo>\target\debug\build\ident_case\5af254b841d82791\out\libident_case-5af254b841d82791.rmeta
+
+error: could not compile `indexmap` (lib) due to 2 previous errors
+error: could not compile `darling_core` (lib) due to 4 previous errors
+error[E0461]: couldn't find crate `memchr` with expected target triple x86_64-pc-windows-msvc
+   --> <home>\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\aho-corasick-1.1.5\src\util\prefilter.rs:354:17
+    |
+354 |                 memchr::memmem::Finder::new(pattern).into_owned(),
+    |                 ^^^^^^
+    |
+    = note: the following crate versions were found:
+            crate `memchr`, target triple x86_64-pc-windows-gnu: \\?\<repo>\target\debug\build\memchr\dc689d187f0f7e4c\out\libmemchr-dc689d187f0f7e4c.rmeta
+
+error[E0461]: couldn't find crate `proc_macro2` with expected target triple x86_64-pc-windows-msvc
+ --> <home>\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\syn-2.0.119\src\group.rs:4:5
+  |
+4 | use proc_macro2::extra::DelimSpan;
+  |     ^^^^^^^^^^^
+  |
+  = note: the following crate versions were found:
+          crate `proc_macro2`, target triple x86_64-pc-windows-gnu: \\?\<repo>\target\debug\build\proc-macro2\85f4c467a37d5156\out\libproc_macro2-85f4c467a37d5156.rmeta
+
+error[E0461]: couldn't find crate `quote` with expected target triple x86_64-pc-windows-msvc
+   --> <home>\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\syn-2.0.119\src\token.rs:119:5
+    |
+119 | use quote::{ToTokens, TokenStreamExt as _};
+    |     ^^^^^
+    |
+    = note: the following crate versions were found:
+            crate `quote`, target triple x86_64-pc-windows-gnu: \\?\<repo>\target\debug\build\quote\cd3e764a0de1574f\out\libquote-cd3e764a0de1574f.rmeta
+
+error: could not compile `syn` (lib) due to 2 previous errors
+error: linker `link.exe` not found
+  |
+  = note: program not found
+
+note: the msvc targets depend on the msvc linker but `link.exe` was not found
+
+note: please ensure that Visual Studio 2017 or later, or Build Tools for Visual Studio were installed with the Visual C++ option
+
+note: VS Code is a different product, and is not sufficient
+
+error: could not compile `rustversion` (lib) due to 1 previous error
+error[E0461]: couldn't find crate `windows_link` with expected target triple x86_64-pc-windows-msvc
+ --> <home>\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\windows-sys-0.61.2\src\Windows\Wdk\Foundation\mod.rs:1:1
+  |
+1 | windows_link::link!("ntdll.dll" "system" fn NtClose(handle : super::super::Win32::Foundation:: HANDLE) -> super::super::Win32::Founda...
+  | ^^^^^^^^^^^^
+  |
+  = note: the following crate versions were found:
+          crate `windows_link`, target triple x86_64-pc-windows-gnu: \\?\<repo>\target\debug\build\windows-link\c32467643df7a35c\out\libwindows_link-c32467643df7a35c.rmeta
+
+error: could not compile `aho-corasick` (lib) due to 1 previous error
+error: could not compile `windows-sys` (lib) due to 1 previous error
+
+# command: cargo check --workspace --all-targets
+# exit: 0  elapsedMs: 5507
+# environment: RUSTC_WORKSPACE_WRAPPER=C:\Program Files\Rust stable GNU 1.100\bin\clippy-driver.exe RUSTFLAGS=-D warnings
+    Checking grain-core v0.1.0 (<repo>\crates\grain-core)
+    Checking grain-cli v0.1.0 (<repo>\crates\grain-cli)
+    Checking grain-bench v0.1.0 (<repo>\crates\grain-bench)
+    Checking grain-server v0.1.0 (<repo>\crates\grain-server)
+    Checking grain v0.1.0 (<repo>\crates\grain)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 5.45s

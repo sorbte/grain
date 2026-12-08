@@ -1,0 +1,42 @@
+{
+  "task": "8.5",
+  "platform": "linux-x64",
+  "informational": true,
+  "budget": "none (§9.1 budgets are NOT applied; rejection at the §6.8 file-count limit is the expected result)",
+  "corpus": {
+    "notes": 50110,
+    "registeredRows": 50110,
+    "source": "reused prepared 50k data directory (preflight P0 corpus; copied, runtime residue removed)",
+    "preparation": "copied prepared corpus (no rebuild run; see corpus.source)",
+    "fileCreationMs": -1
+  },
+  "daemonStartMs": 422,
+  "indexReadyPollMs": 199,
+  "rebuild": {
+    "skipped": true,
+    "reason": "prepared corpus already registered; rebuild not run (see corpus.source)"
+  },
+  "export": {
+    "command": "grain --data-dir <path> backup export --out <path>",
+    "exitCode": 2,
+    "durationMs": 494,
+    "errorCode": "E_INVALID",
+    "ipcErrorCode": "E_INVALID",
+    "contextReason": "size_limit",
+    "errorReasonSource": "IPC backup.export structured error (CLI human output does not print data.context.reason)",
+    "outputCreated": false,
+    "tempFileResidue": 0,
+    "expected": "E_INVALID with context.reason=size_limit and zero writes (§6.8 file count ≤20000)",
+    "matchedExpectation": true,
+    "busyRetries": 5,
+    "busyWaitMs": 1250,
+    "stderr": "错误 [E_INVALID]: 内容文件数 50110 超过上限 20000（§6.8）；请减少文件或拆分备份"
+  },
+  "daemonRssBytes": {
+    "beforeExport": 80662528,
+    "afterRebuild": 80662528,
+    "afterExport": 114229248,
+    "note": "VmRSS of the isolated daemon process (temp data dir on ext4); the CLI process only sends the IPC request, so the CLI RSS is not the export working set"
+  },
+  "scopeNote": "whole-vault export of 50k notes cannot succeed by design; no limit was relaxed. A ≤20000-file successful export is covered by the e2e suite."
+}

@@ -39,7 +39,7 @@
 
 ### D3. zip 写出：固定库版本与显式元数据
 
-- 新增依赖 `zip = "=9.9.0"`（preflight 已核对；MIT；默认 deflate 后端为纯 Rust `miniz_oxide`），不启用额外压缩 feature，保证同版本跨平台行为可预期。
+- 新增依赖 `zip = "=9.9.0"`（preflight 已核对；MIT；`default-features=false`，只启用纯 Rust 的 `deflate-flate2-zlib-rs` 压缩后端，避免 zip 默认 feature 拉入 aes/bzip2/lzma/zstd 等非必需后端），固定后端与压缩级别，保证同版本跨平台行为可预期。
 - 每个条目：`FileOptions::default().compression_method(Deflated).compression_level(Some(6)).unix_permissions(0o644).last_modified_time(fixed_time)`；目录条目不写（zip 不需要显式目录项），条目名统一 `/`；最后不写 zip 注释。
 - `fixed_time` 取 `createdAt`（RFC3339 解析后按 UTC 转 DOS 时间，2 秒精度；早于 1980 时钳到 1980-01-01）。
 - 条目顺序 = `path` 码点升序；`large_file(true)` 只在单文件/单卷可能超过 4 GiB−余量时启用。
@@ -54,9 +54,9 @@
 
 ### D5. 覆盖与原子落盘
 
-- 单包：临时文件 `.<name>.tmp-<pid>-<rand>` 在输出目录；写完 `sync_all`；已存在时用 `platform::replace_with_retry`（Windows `ReplaceFileW`）或先 `rename`（Unix）原子替换；替换后 Linux `fsync_dir(输出目录)`。
-- 分包目录：先写 `part-*.zip.tmp-*`，全部成功后逐个 rename；`backup.json.tmp` → rename 最后；旧 `backup.json` 先解析出旧 parts 列表（`--yes` 时才允许覆盖）；成功后再删除不再引用的旧 `part-*.zip`（只匹配 `part-\d{4}.zip`，不碰其它文件）。
-- 目录 fsync 失败 → 删除新产物（单包）或回滚已 rename 的卷（尽力）并返回 `E_IO dir_fsync_failed`，不报告成功。
+- 单包：临时文件 `.<name>.tmp-<pid>-<rand>` 在输出目录；写完 `sync_all`；已存在时用 `platform::replace_with_retry`（Windows `ReplaceFileW`）或先 `rename`（Unix）原子替换；替换后 Linux `fsync_dir(输出目录)`。替换成功后目录 fsync 失败时**保留完整新产物**并返回 `E_IO dir_fsync_failed`（不得删除，否则旧包已被替换、会同时丢掉新旧两份）。
+- 分包目录（失败不得破坏上一份包）：先写 `part-*.zip.tmp-*`，全部成功后把旧同名卷 rename 为 `.prev-*`（不删、不覆盖）→ 发布新卷 → 旧 `backup.json` **最后**替换（`--yes` 时才允许覆盖）→ 成功后删除 `.prev-*` 与旧 `parts[]` 中不再引用的 `part-*.zip`（只匹配 `part-\d{4}.zip`，不碰其它文件）；任何发布期失败只回滚本次新卷并**恢复 `.prev-*` 旧卷**，旧清单/旧卷保持可用；回滚恢复失败时保留 `.prev-*` 副本供人工恢复，不得删除唯一幸存副本。
+- 分包 `backup.json` 发布后目录 fsync 失败：保留新包并报 `E_IO dir_fsync_failed`（不删除 `.prev-*` 之外的任何用户可见产物；清理策略与上一条一致）。
 - 输出权限：Unix `0600`，Windows 复用 `platform` 的私有 DACL；导出目录 `0700`。
 
 ### D6. 快照 pin 与 GC 钩子
@@ -74,7 +74,7 @@
 ### D8. IPC 与 CLI
 
 - `protocol.rs::IPC_METHODS` 加法登记 `backup.export`（§7.4 已定义参数 `{out,partMaxBytes?,confirm?}` 与返回 `{createdAt,counts,bytes,parts?,skipped}`，本 change 只实现导出；`backup.import` 由 `p2-backup-restore` 登记）。
-- dispatch 转 `writer.submit_maintenance`（长任务），返回结构化结果；`confirm` 对应 `--yes`。
+- dispatch 两阶段（`p2-backup-export` 定稿）：维护门/同步窗口/恢复已占用时快速 `E_BUSY`；否则 writer 线程只执行短任务 `WriteJob::BackupSnapshot`（毫秒级快照 + pin、释放写锁），随后 blocking pool 执行流式导出，**不把整段导出放进维护门**（否则业务写会被全程冻结，违反 local-daemon spec）；`confirm` 对应 `--yes`。
 - CLI：`grain backup export --out ... [--part-max-bytes] [--yes]`；人类输出摘要 + `skipped` 提示；不注册 `--json`。
 - 错误映射：`E_INVALID`（参数/限额/`size_limit`）、`E_CONFLICT`（目标存在无 `--yes`）、`E_IO`（完整性/磁盘满/fsync）、`E_BUSY`（快照被维护门挡住）。
 

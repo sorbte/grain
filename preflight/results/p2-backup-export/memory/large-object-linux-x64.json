@@ -1,0 +1,12 @@
+{
+  "task": "evidence-4.2",
+  "platform": "linux-x64",
+  "description": "50 MiB single-object export streaming memory bound (child-process peak working set)",
+  "command": "cargo test -p grain-core --lib backup::tests::large_object_export_keeps_memory_bounded -- --nocapture",
+  "peakBeforeB": 18292736,
+  "peakAfterB": 22667264,
+  "objectBytes": 52428800,
+  "deltaB": 4374528,
+  "assertion": "after - before < 24 MiB (streaming, whole object never buffered)",
+  "rawLog": "memory/large-object-linux-x64.log"
+}

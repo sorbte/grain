@@ -1,0 +1,15 @@
+# p2-backup-export 8.3 gates (linux-x64)
+# 'cargo test --all-targets' was executed as the documented per-test-target serial
+# sequence: the parallel runner hits a pre-existing hang in this environment. The
+# sequence covers all workspace test targets (grain-core, grain-server, grain-cli
+# lib + cli_contract, grain vault_cli_e2e + e2e_acceptance).
+
+cargo fmt --all --check                                  pass exit=0   
+cargo clippy --all-targets -- -D warnings                pass exit=0   standard entry (Linux)
+cargo build -p grain                                     pass exit=0   
+grain-core lib                                           pass exit=0   passed=657 failed=0 ignored=1
+grain-server lib                                         pass exit=0   passed=74 failed=0 ignored=2
+grain-cli lib                                            pass exit=0   passed=62 failed=0 ignored=0
+cli_contract                                             pass exit=0   passed=17 failed=0 ignored=4
+vault_cli_e2e                                            pass exit=0   passed=2 failed=0 ignored=0
+e2e_acceptance                                           pass exit=0   passed=34 failed=0 ignored=0

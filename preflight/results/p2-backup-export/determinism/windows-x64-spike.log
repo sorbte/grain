@@ -1,0 +1,13 @@
+
+# command: cargo test -p grain-core --lib backup::tests::deterministic_spike_same_bytes_and_metadata -- --nocapture
+# exit: 0  elapsedMs: 1222
+# environment: 
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.41s
+     Running unittests src\lib.rs (target\debug\build\grain-core/ecf7402e7c5a7a0e\out\grain_core-ecf7402e7c5a7a0e.exe)
+
+running 1 test
+GRAIN_BACKUP_SPIKE packageSha256=db242d8e03f69e496d7d401322e6b9a71f6b89a16c85ae79340ba8d7c0244de8 entries=7 systemByte=3 versionMadeBy=(2, 0) extraDataLen=None compression=Deflated mode=100644 mtime=2026-01-02 03:04:06
+test backup::tests::deterministic_spike_same_bytes_and_metadata ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 659 filtered out; finished in 0.75s
+

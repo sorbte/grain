@@ -89,6 +89,7 @@ pub(crate) fn json_mode(command: &Command) -> bool {
             | crate::SyncSub::Push
             | crate::SyncSub::TrustHost { .. } => false,
         },
+        Command::Backup(_) => false,
         Command::Skill | Command::Bench(_) => false,
     }
 }

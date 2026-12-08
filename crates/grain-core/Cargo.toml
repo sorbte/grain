@@ -24,6 +24,7 @@ tantivy.workspace = true
 notify.workspace = true
 zstd.workspace = true
 fs2.workspace = true
+zip.workspace = true
 argon2.workspace = true
 aes-gcm.workspace = true
 hkdf.workspace = true

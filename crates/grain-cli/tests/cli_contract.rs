@@ -149,6 +149,7 @@ fn json_is_rejected_on_write_commands() {
         &["trash", "restore", "trash-1", "--json"][..],
         &["trash", "purge", "--json"][..],
         &["drift", "purge", "--json"][..],
+        &["backup", "export", "--out", "backup.zip", "--json"][..],
     ] {
         let error = parse_error(args);
         assert_eq!(error.exit_code(), 2, "args {args:?} must be a usage error");
@@ -157,6 +158,77 @@ fn json_is_rejected_on_write_commands() {
     assert!(matches!(
         cli(&["bench", "--json"]).command,
         Command::Bench(_)
+    ));
+}
+
+#[test]
+fn backup_export_options_and_help_follow_the_contract() {
+    // `§7.1`/`§6.8`: `grain backup export --out <zip|dir> [--part-max-bytes <n>] [--yes]`.
+    let parsed = cli(&[
+        "backup",
+        "export",
+        "--out",
+        "backup.zip",
+        "--part-max-bytes",
+        "1048576",
+        "--yes",
+    ]);
+    match &parsed.command {
+        Command::Backup(cmd) => match &cmd.command {
+            grain_cli::BackupSub::Export {
+                out,
+                part_max_bytes,
+                yes,
+            } => {
+                assert_eq!(out, &PathBuf::from("backup.zip"));
+                assert_eq!(*part_max_bytes, Some(1_048_576));
+                assert!(*yes);
+            }
+        },
+        _ => panic!("expected backup export, got {:?}", parsed.command),
+    }
+
+    // Defaults: no override, no confirmation.
+    let parsed = cli(&["backup", "export", "--out", "parts"]);
+    match &parsed.command {
+        Command::Backup(cmd) => match &cmd.command {
+            grain_cli::BackupSub::Export {
+                out,
+                part_max_bytes,
+                yes,
+            } => {
+                assert_eq!(out, &PathBuf::from("parts"));
+                assert_eq!(*part_max_bytes, None);
+                assert!(!*yes);
+            }
+        },
+        _ => panic!("expected backup export"),
+    }
+
+    // `--out` is required (usage error, exit 2) and unknown options are rejected.
+    for args in [
+        &["backup", "export"][..],
+        &["backup", "export", "--out", "b.zip", "--bogus"][..],
+    ] {
+        assert_eq!(parse_error(args).exit_code(), 2, "args {args:?}");
+    }
+
+    // Help lists the documented options and the top-level help lists `backup`.
+    let help = parse_error(&["backup", "export", "--help"]).to_string();
+    for option in ["--out", "--part-max-bytes", "--yes"] {
+        assert!(
+            help.contains(option),
+            "backup export --help misses {option}"
+        );
+    }
+    let top = parse_error(&["--help"]).to_string();
+    assert!(top.contains("backup"), "top-level help misses backup");
+
+    // Export is a write command: no `--json` registration (`human::json_mode`
+    // reports false for every backup command).
+    assert!(matches!(
+        cli(&["backup", "export", "--out", "b.zip"]).command,
+        Command::Backup(_)
     ));
 }
 

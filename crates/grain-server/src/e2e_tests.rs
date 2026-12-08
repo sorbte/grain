@@ -1112,3 +1112,118 @@ fn stdio_proxy_round_trips_ndjson_and_exits_zero_on_eof() {
     );
     daemon.stop();
 }
+
+/// `local-daemon` spec: "Long export does not block writes" (task W2).
+///
+/// Deterministic seam: `grain-core`'s debug-only
+/// `GRAIN_TEST_BACKUP_STREAM_HOLD=<prefix>` hook pauses the export **inside the
+/// streaming phase after the first archive entry was written**. While paused, a
+/// real MCP `kb_store` (which goes through the single writer thread) must succeed;
+/// only then the export is released and must complete normally. This proves the
+/// write lock is not held for the whole export.
+#[test]
+fn backup_export_streaming_does_not_block_business_writes() {
+    struct EnvGuard;
+    impl Drop for EnvGuard {
+        fn drop(&mut self) {
+            std::env::remove_var("GRAIN_TEST_BACKUP_STREAM_HOLD");
+        }
+    }
+
+    let hold_dir = TempDir::new().expect("hold dir");
+    let prefix = hold_dir.path().join("stream-hold");
+    std::env::set_var("GRAIN_TEST_BACKUP_STREAM_HOLD", &prefix);
+    let _env_guard = EnvGuard;
+
+    let daemon = Daemon::start();
+    let token = daemon.token();
+    let port = daemon.port;
+    let export_out = hold_dir
+        .path()
+        .join("stream-export.zip")
+        .to_string_lossy()
+        .into_owned();
+    let data = daemon.data.clone();
+    let export = std::thread::spawn(move || {
+        let mut client = IpcClient::connect(&data).expect("connect IPC");
+        client.call_raw("backup.export", Some(json!({ "out": export_out })))
+    });
+
+    // Wait until the export has entered the streaming phase.
+    let started = hold_dir.path().join("stream-hold.started");
+    let deadline = Instant::now() + Duration::from_secs(60);
+    while !started.exists() {
+        assert!(
+            Instant::now() < deadline,
+            "export did not reach the streaming phase within 60s"
+        );
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert!(
+        !export.is_finished(),
+        "export must still be streaming while the hold is active"
+    );
+
+    // Business write through the real MCP surface: must succeed while the export
+    // is paused inside the streaming phase.
+    let stored = {
+        let body = tools_call_body(
+            7,
+            "kb_store",
+            json!({
+                "title": "并发写",
+                "project": "w2-stream",
+                "keywords": ["并发"],
+                "body": "并发业务写在导出流式期间必须成功"
+            }),
+        );
+        let reply = valid_mcp_post(
+            port,
+            &token,
+            &body,
+            &[
+                ("Mcp-Method", "tools/call".to_string()),
+                ("Mcp-Name", "kb_store".to_string()),
+            ],
+        );
+        assert_eq!(reply.status, 200, "kb_store HTTP 状态：{}", reply.body);
+        let value: Value = serde_json::from_str(&reply.body).expect("kb_store JSON");
+        assert!(
+            value.get("error").is_none(),
+            "流式导出期间 kb_store 必须成功：{value}"
+        );
+        let result = value["result"].clone();
+        assert_ne!(
+            result["isError"],
+            json!(true),
+            "kb_store 返回错误：{result}"
+        );
+        result
+    };
+    assert!(
+        !export.is_finished(),
+        "business write must complete before the export finishes"
+    );
+
+    // Release the streaming phase and let the export finish.
+    std::fs::write(hold_dir.path().join("stream-hold.release"), b"1").expect("release hold");
+    let result = export
+        .join()
+        .expect("export thread joins")
+        .expect("export succeeds after the paused streaming phase");
+    for key in ["createdAt", "counts", "bytes", "skipped"] {
+        assert!(
+            result.get(key).is_some(),
+            "backup.export 结果缺少 {key}: {result}"
+        );
+    }
+    assert!(
+        hold_dir.path().join("stream-export.zip").is_file(),
+        "export package must be created after the release"
+    );
+    assert_eq!(
+        stored["structuredContent"]["path"],
+        json!("notes/w2-stream/并发写.md")
+    );
+    daemon.stop();
+}

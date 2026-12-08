@@ -1,0 +1,39 @@
+
+# command: cargo test -p grain-core --lib backup::tests::large_object_export_keeps_memory_bounded -- --nocapture
+# exit: 0  elapsedMs: 3686
+# environment: 
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.36s
+     Running unittests src\lib.rs (target\debug\build\grain-core/ecf7402e7c5a7a0e\out\grain_core-ecf7402e7c5a7a0e.exe)
+
+running 1 test
+GRAIN_BACKUP_MEMORY peakBefore=10903552 peakAfter=14077952 objectBytes=52428800 delta=3174400
+test backup::tests::large_object_export_keeps_memory_bounded ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 652 filtered out; finished in 3.28s
+
+
+# command: cargo test -p grain-core --lib backup::tests::large_object_export_keeps_memory_bounded -- --nocapture
+# exit: 0  elapsedMs: 5400
+# environment: 
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.34s
+     Running unittests src\lib.rs (target\debug\build\grain-core/ecf7402e7c5a7a0e\out\grain_core-ecf7402e7c5a7a0e.exe)
+
+running 1 test
+GRAIN_BACKUP_MEMORY peakBefore=10956800 peakAfter=14045184 objectBytes=52428800 delta=3088384
+test backup::tests::large_object_export_keeps_memory_bounded ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 658 filtered out; finished in 5.01s
+
+
+# command: cargo test -p grain-core --lib backup::tests::large_object_export_keeps_memory_bounded -- --nocapture
+# exit: 0  elapsedMs: 5604
+# environment: 
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.34s
+     Running unittests src\lib.rs (target\debug\build\grain-core/ecf7402e7c5a7a0e\out\grain_core-ecf7402e7c5a7a0e.exe)
+
+running 1 test
+GRAIN_BACKUP_MEMORY peakBefore=10919936 peakAfter=14028800 objectBytes=52428800 delta=3108864
+test backup::tests::large_object_export_keeps_memory_bounded ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 659 filtered out; finished in 5.21s
+

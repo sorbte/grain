@@ -7,9 +7,9 @@ use serde_json::{json, Value};
 
 use crate::error::GrainError;
 
-/// Every IPC method registered by the P0/P1 daemon. Used by the contract tests
-/// and by clients to fail fast on typos.
-pub const IPC_METHODS: [&str; 42] = [
+/// Every IPC method registered by the P0/P1/P2 daemon. Used by the contract
+/// tests and by clients to fail fast on typos.
+pub const IPC_METHODS: [&str; 43] = [
     "runtime.info",
     "daemon.stop",
     "mcp.info",
@@ -50,6 +50,7 @@ pub const IPC_METHODS: [&str; 42] = [
     "sync.push",
     "sync.doctor",
     "sync.trust",
+    "backup.export",
     "audit.tail",
     "audit.summary",
 ];
@@ -351,6 +352,22 @@ pub struct SyncInitParams {
     pub remote: Option<String>,
 }
 
+/// Params for `backup.export` (`§7.4`): `{out,partMaxBytes?,confirm?}`.
+///
+/// `out` is a `.zip` path for a single package or a directory for a split
+/// package. `confirm` is the IPC/CLI `--yes` flag; an existing target without it
+/// is `E_CONFLICT` (`data.context.reason: target_exists`) and stays unchanged.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BackupExportParams {
+    pub out: String,
+    /// `--part-max-bytes` override (appendix A range 1 MiB–64 GiB).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub part_max_bytes: Option<u64>,
+    #[serde(default)]
+    pub confirm: bool,
+}
+
 /// One line of the `audit.tail` result (`§7.4`/§7.7).
 ///
 /// The public shape intentionally omits `hash`/`prev_hash`/`v`: the chain is an
@@ -469,6 +486,53 @@ mod tests {
     }
 
     #[test]
+    fn backup_export_method_and_params_follow_the_contract() {
+        // `§7.4`: `backup.export` is registered exactly once (`p2-backup-export`,
+        // task 7.1) and is not part of the empty-params set.
+        assert!(IPC_METHODS.contains(&"backup.export"));
+        assert_eq!(
+            IPC_METHODS
+                .iter()
+                .filter(|method| **method == "backup.export")
+                .count(),
+            1
+        );
+        assert!(!IPC_EMPTY_PARAMS.contains(&"backup.export"));
+
+        // `{out}` is the only required field; `partMaxBytes`/`confirm` default.
+        let params: BackupExportParams = serde_json::from_value(json!({"out": "b.zip"})).unwrap();
+        assert_eq!(params.out, "b.zip");
+        assert_eq!(params.part_max_bytes, None);
+        assert!(!params.confirm);
+
+        let params: BackupExportParams = serde_json::from_value(json!({
+            "out": "parts",
+            "partMaxBytes": 1048576,
+            "confirm": true
+        }))
+        .unwrap();
+        assert_eq!(params.out, "parts");
+        assert_eq!(params.part_max_bytes, Some(1_048_576));
+        assert!(params.confirm);
+
+        // Missing `out` is `E_INVALID` at the params layer (`field=params`).
+        let error = serde_json::from_value::<BackupExportParams>(json!({})).unwrap_err();
+        assert!(error.to_string().contains("out"));
+
+        // Serialization keeps the documented camelCase keys.
+        let value = serde_json::to_value(BackupExportParams {
+            out: "backup.zip".to_string(),
+            part_max_bytes: Some(2 * 1024 * 1024),
+            confirm: false,
+        })
+        .unwrap();
+        assert_eq!(
+            value,
+            json!({"out": "backup.zip", "partMaxBytes": 2097152, "confirm": false})
+        );
+    }
+
+    #[test]
     fn audit_methods_and_shapes_follow_the_contract() {
         assert!(IPC_METHODS.contains(&"audit.tail"));
         assert!(IPC_METHODS.contains(&"audit.summary"));
@@ -507,6 +571,64 @@ mod tests {
         assert_eq!(
             serde_json::to_value(&summary).unwrap(),
             json!({"total":2,"byChannel":{"cli":2},"byOp":{"read":2},"lastAt":null})
+        );
+    }
+
+    /// S-3: the registered method set must equal the `§7.4` table minus the
+    /// methods explicitly documented as belonging to a later change. Catches both
+    /// "implemented but undocumented" and "documented but not registered" drift.
+    #[test]
+    fn ipc_methods_match_architecture_table() {
+        const ARCHITECTURE: &str = include_str!("../../../docs/architecture.md");
+        let from = ARCHITECTURE
+            .find("### 7.4 本机 IPC 协议")
+            .expect("architecture.md §7.4");
+        let rest = &ARCHITECTURE[from..];
+        let section = match rest.find("### 7.5 错误码") {
+            Some(to) => &rest[..to],
+            None => rest,
+        };
+        let mut documented: std::collections::BTreeSet<String> = std::collections::BTreeSet::new();
+        for line in section.lines() {
+            let Some(row) = line.strip_prefix("| ") else {
+                continue;
+            };
+            let Some((first_cell, _)) = row.split_once(" |") else {
+                continue;
+            };
+            // First cells may list several methods (`sync.pull` / `sync.push`).
+            for span in first_cell.split('`').skip(1).step_by(2) {
+                let name = span.trim();
+                let looks_like_method = name.contains('.')
+                    && name.starts_with(|ch: char| ch.is_ascii_lowercase())
+                    && name
+                        .chars()
+                        .all(|ch| ch.is_ascii_alphanumeric() || ch == '.' || ch == '_');
+                if looks_like_method {
+                    documented.insert(name.to_string());
+                }
+            }
+        }
+        assert!(
+            documented.len() >= IPC_METHODS.len(),
+            "§7.4 方法表解析异常（只解析到 {} 个方法）",
+            documented.len()
+        );
+        // Documented but intentionally registered by a later change.
+        const DOCUMENTED_PENDING: &[&str] = &["backup.import"];
+        for pending in DOCUMENTED_PENDING {
+            assert!(
+                documented.remove(*pending),
+                "§7.4 方法表缺少后续 change 的方法 {pending}（契约不应被删除）"
+            );
+        }
+        let registered: std::collections::BTreeSet<String> = IPC_METHODS
+            .iter()
+            .map(|method| method.to_string())
+            .collect();
+        assert_eq!(
+            documented, registered,
+            "§7.4 方法表与 protocol.rs::IPC_METHODS 必须一致（新增/删除方法需同时改文档与登记）"
         );
     }
 }

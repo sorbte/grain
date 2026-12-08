@@ -1,0 +1,11 @@
+{
+  "task": "8.1",
+  "case": "backup_export_single_package_strict_verifier",
+  "status": "pass",
+  "durationMs": 9369,
+  "detail": "单包 files=5 note_paths=2 bytes=2461 skipped_hint=ok 严格校验通过",
+  "verifier": "independent: zip crate + sha256/bytes recomputed from the data directory; no grain_core::backup export helpers are used",
+  "command": "cargo test -p grain --test e2e_acceptance backup_export -- --test-threads=1 --nocapture",
+  "platform": "windows-x64",
+  "rawLog": "e2e/backup-export-windows-x64.log"
+}

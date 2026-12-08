@@ -1,0 +1,11 @@
+{
+  "task": "8.2",
+  "case": "backup_export_split_overwrite_and_disk_full",
+  "status": "pass",
+  "durationMs": 17412,
+  "detail": "分包 parts=2->1 bytes=1731820->288640 覆盖/旧卷清理/无关文件保留/无--yes冲突/size_limit零写入/disk_full零写入 全部通过",
+  "coverage": "split volumes (small --part-max-bytes) / authority only in part 1 / manifest last / --yes overwrite + stale volume cleanup / unrelated file retained / no --yes E_CONFLICT unchanged / size_limit zero writes / disk_full zero writes",
+  "platform": "linux-x64",
+  "command": "cargo test -p grain --test e2e_acceptance backup_export -- --test-threads=1 --nocapture",
+  "rawLog": "e2e/backup-export-linux-x64.log"
+}

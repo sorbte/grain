@@ -21,3 +21,7 @@ tokio.workspace = true
 [dev-dependencies]
 tempfile.workspace = true
 serde_json.workspace = true
+# Read-only zip inspection for the backup-export acceptance verifier (8.1/8.2):
+# the strict verifier parses packages independently instead of reusing the
+# export-side manifest/zip helpers.
+zip.workspace = true
